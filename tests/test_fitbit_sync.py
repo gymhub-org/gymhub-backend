@@ -1,13 +1,22 @@
 """Tests for fitbit_sync.py — route handlers and _activity_matches_any_workout branches."""
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app import models
 from app.fitbit_utils import FitbitSyncFailure
-from app.routers.fitbit_sync import _activity_matches_any_workout
+from app.routers.fitbit_sync import _activity_matches_any_workout, _fitbit_sync_cutoff
+
+
+@pytest.fixture(autouse=True)
+def fitbit_catalog():
+    with patch(
+        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
+        return_value=[],
+    ) as catalog:
+        yield catalog
 
 
 def _get_user(db):
@@ -26,8 +35,8 @@ def _fitbit_tokens(db, user_id):
 
 
 def _make_workout(db, user_id, *, title="Test", start=None, end=None, fitbit_log_id=None):
-    start = start or datetime(2026, 6, 10, 10, 0)
-    end = end or datetime(2026, 6, 10, 11, 0)
+    start = start or datetime.utcnow() - timedelta(hours=2)
+    end = end or start + timedelta(hours=1)
     w = models.Workout(user_id=user_id, title=title, start_time=start, end_time=end)
     db.add(w)
     db.flush()
@@ -178,9 +187,10 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
     }
     with (
         patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
     ):
         resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    probe.assert_not_called()
     assert resp.status_code == 200
     assert resp.json()["synced"] == 1
     db.expire_all()
@@ -300,8 +310,10 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
 ):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
-    _make_workout(db, user.id, start=datetime(2026, 6, 11, 10), end=datetime(2026, 6, 11, 11))
-    valid_workout = _make_workout(db, user.id)
+    valid_workout = _make_workout(
+        db, user.id, start=datetime(2026, 6, 11, 10), end=datetime(2026, 6, 11, 11)
+    )
+    _make_workout(db, user.id)
     valid = {
         "logId": 123,
         "duration": 1000,
@@ -317,7 +329,7 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
         ),
         patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-fitbit-bulk?days=365", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "partial"
@@ -346,7 +358,7 @@ async def test_sync_fitbit_bulk_aborts_after_provider_failure(client, auth_heade
     with patch(
         "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", side_effect=failure
     ) as get_activity:
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-fitbit-bulk?days=365", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "partial"
@@ -483,11 +495,57 @@ async def test_sync_fitbit_create_missing_creates_run(client, auth_headers, db):
     ]
     with (
         patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=activities),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
     ):
         resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    probe.assert_not_called()
     assert resp.status_code == 200
     assert resp.json()["created"] == 1
+
+
+@pytest.mark.anyio
+async def test_fitbit_sync_cutoff_uses_latest_linked_timestamp_not_log_id(auth_headers, db):
+    user = _get_user(db)
+    older = _make_workout(db, user.id, start=datetime(2026, 7, 1), fitbit_log_id="999")
+    latest = _make_workout(db, user.id, start=datetime(2026, 7, 8), fitbit_log_id="100")
+    assert older.start_time < latest.start_time
+    assert _fitbit_sync_cutoff(db, user.id, None) == latest.start_time - timedelta(days=2)
+
+
+@pytest.mark.anyio
+async def test_bulk_reuses_catalog_and_never_probes_tcx(client, auth_headers, db, fitbit_catalog):
+    user = _get_user(db)
+    _fitbit_tokens(db, user.id)
+    _make_workout(db, user.id)
+    _make_workout(db, user.id, start=datetime.utcnow() - timedelta(hours=4))
+    activities = [
+        {"logId": 1, "duration": 1000, "activityName": "Weights"},
+        {"logId": 2, "duration": 1000, "activityName": "Weights"},
+    ]
+    fitbit_catalog.return_value = activities
+    with (
+        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", side_effect=activities),
+        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
+    ):
+        response = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    assert response.json()["synced"] == 2
+    assert fitbit_catalog.call_count == 1
+    probe.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_bulk_stops_all_provider_work_after_rate_limit(client, auth_headers, db, fitbit_catalog):
+    user = _get_user(db)
+    _fitbit_tokens(db, user.id)
+    _make_workout(db, user.id)
+    fitbit_catalog.side_effect = FitbitSyncFailure(
+        "fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429, 0, 120
+    )
+    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity") as match:
+        response = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    assert response.json()["issues"][0]["code"] == "FITBIT_API_RATE_LIMITED"
+    assert fitbit_catalog.call_count == 1
+    match.assert_not_called()
 
 
 @pytest.mark.anyio

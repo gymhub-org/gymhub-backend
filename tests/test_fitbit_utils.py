@@ -317,6 +317,10 @@ def test_fitbit_get_strict_classifies_provider_status(provider_status, code, sta
     db = _make_db()
     tokens = _new_tokens(db)
     response = MagicMock(status_code=provider_status, text="private provider body")
+    response.headers = {
+        "fitbit-rate-limit-remaining": "0",
+        "fitbit-rate-limit-reset": "120",
+    }
     with (
         patch("app.fitbit_utils.requests.get", return_value=response),
         pytest.raises(FitbitSyncFailure) as raised,
@@ -326,6 +330,9 @@ def test_fitbit_get_strict_classifies_provider_status(provider_status, code, sta
     assert raised.value.code == code
     assert raised.value.status_code == status
     assert raised.value.provider_status == provider_status
+    if provider_status == 429:
+        assert raised.value.rate_limit_remaining == 0
+        assert raised.value.rate_limit_reset_seconds == 120
     assert "private provider body" not in str(raised.value)
 
 
@@ -458,6 +465,41 @@ def test_get_fitbit_activities_range_strict_counts_malformed_activity():
 
     assert result == []
     assert failures == ["FITBIT_ACTIVITY_PROCESSING_FAILED"]
+
+
+def test_get_fitbit_activities_range_skips_walk_without_truncating_runs():
+    db = _make_db()
+    tokens = _new_tokens(db)
+    now = datetime.utcnow()
+    response = MagicMock()
+    response.json.return_value = {
+        "activities": [
+            {"startTime": f"{(now - timedelta(hours=1)).isoformat()}Z", "activityName": "Run"},
+            {"startTime": f"{(now - timedelta(hours=2)).isoformat()}Z", "activityName": "Walk"},
+            {"startTime": f"{(now - timedelta(hours=3)).isoformat()}Z", "activityName": "Run"},
+        ]
+    }
+    with patch("app.fitbit_utils._fitbit_get", return_value=response):
+        result = get_fitbit_activities_range(db, tokens)
+    assert [item["activityName"] for item in result] == ["Run", "Run"]
+
+
+def test_get_fitbit_activities_range_follows_next_with_max_page_bound():
+    db = _make_db()
+    tokens = _new_tokens(db)
+    activity = {"startTime": f"{datetime.utcnow().isoformat()}Z", "activityName": "Run"}
+    responses = []
+    for page in range(3):
+        response = MagicMock()
+        response.json.return_value = {
+            "activities": [activity] * 100,
+            "pagination": {"next": f"/1.1/user/-/activities/list.json?page={page + 2}"},
+        }
+        responses.append(response)
+    with patch("app.fitbit_utils._fitbit_get", side_effect=responses) as request:
+        result = get_fitbit_activities_range(db, tokens, max_pages=2)
+    assert len(result) == 200
+    assert request.call_count == 2
 
 
 # ---------------------------------------------------------------------------

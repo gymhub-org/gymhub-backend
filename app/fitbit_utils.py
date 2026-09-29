@@ -4,6 +4,7 @@ import logging
 import os
 from dataclasses import dataclass
 from typing import Optional
+from urllib.parse import urljoin, urlparse
 
 import defusedxml.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -18,6 +19,9 @@ logger = logging.getLogger(__name__)
 FITBIT_CLIENT_ID = os.getenv("FITBIT_CLIENT_ID")
 FITBIT_CLIENT_SECRET = os.getenv("FITBIT_CLIENT_SECRET")
 FITBIT_TOKEN_URL = "https://api.fitbit.com/oauth2/token"
+FITBIT_API_ORIGIN = "https://api.fitbit.com"
+FITBIT_ACTIVITY_LIST_PATH = "/1.1/user/-/activities/list.json"
+FITBIT_ACTIVITY_MAX_PAGES = 10
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,8 @@ class FitbitSyncFailure(Exception):
     status_code: int
     retryable: bool
     provider_status: Optional[int] = None
+    rate_limit_remaining: Optional[int] = None
+    rate_limit_reset_seconds: Optional[int] = None
 
 
 def _failure(
@@ -37,8 +43,21 @@ def _failure(
     status_code: int,
     retryable: bool,
     provider_status: Optional[int] = None,
+    rate_limit_remaining: Optional[int] = None,
+    rate_limit_reset_seconds: Optional[int] = None,
 ) -> FitbitSyncFailure:
-    return FitbitSyncFailure(stage, code, status_code, retryable, provider_status)
+    return FitbitSyncFailure(
+        stage, code, status_code, retryable, provider_status,
+        rate_limit_remaining, rate_limit_reset_seconds,
+    )
+
+
+def _rate_limit_header(response: requests.Response, name: str) -> Optional[int]:
+    try:
+        value = response.headers.get(name)
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def refresh_fitbit_token(
@@ -246,7 +265,9 @@ def _fitbit_get(
         )
     if response.status_code == 429:
         raise _failure(
-            "fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, response.status_code
+            "fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, response.status_code,
+            _rate_limit_header(response, "fitbit-rate-limit-remaining"),
+            _rate_limit_header(response, "fitbit-rate-limit-reset"),
         )
     if response.status_code >= 500:
         raise _failure(
@@ -296,50 +317,63 @@ def get_fitbit_activities_range(
     strict: bool = False,
     correlation_id: Optional[str] = None,
     processing_failures: Optional[list] = None,
+    after: Optional[datetime] = None,
+    max_pages: int = FITBIT_ACTIVITY_MAX_PAGES,
 ) -> list:
-    """Fetch all Fitbit activities from the last N days, most-recent first."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
-    date_str = (datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d")
+    """Fetch Fitbit activities in ascending order with bounded safe pagination."""
+    cutoff = after or datetime.utcnow() - timedelta(days=days)
+    after_date = (cutoff - timedelta(days=1)).strftime("%Y-%m-%d")
     url = (
-        "https://api.fitbit.com/1.1/user/-/activities/list.json"
-        f"?beforeDate={date_str}&offset=0&limit=100&sort=desc"
+        f"{FITBIT_API_ORIGIN}{FITBIT_ACTIVITY_LIST_PATH}"
+        f"?afterDate={after_date}&offset=0&limit=100&sort=asc"
     )
-
-    response = _fitbit_get(
-        db,
-        user_tokens,
-        url,
-        strict=strict,
-        correlation_id=correlation_id,
-    )
-    if response is None:
-        return []
-
-    try:
-        payload = response.json()
-        activities = payload["activities"]
-        if not isinstance(activities, list):
-            raise TypeError
-    except (KeyError, TypeError, ValueError, requests.JSONDecodeError):
-        if strict:
-            raise _failure("processing", "FITBIT_RESPONSE_INVALID", 502, False) from None
-        return []
-
     result = []
-    for activity in activities:
+    visited = set()
+    for _ in range(max(0, max_pages)):
+        if url in visited:
+            break
+        visited.add(url)
+        response = _fitbit_get(
+            db, user_tokens, url, strict=strict, correlation_id=correlation_id
+        )
+        if response is None:
+            break
         try:
-            act_start = (
-                datetime.fromisoformat(activity["startTime"].replace("Z", "+00:00"))
-                .astimezone(timezone.utc)
-                .replace(tzinfo=None)
-            )
-            if act_start < cutoff or activity["activityName"] == "Walk":
-                break  # sorted desc — stop once outside the window
-            result.append(activity)
-        except Exception:
-            if strict and processing_failures is not None:
-                processing_failures.append("FITBIT_ACTIVITY_PROCESSING_FAILED")
-            continue
+            payload = response.json()
+            activities = payload["activities"]
+            if not isinstance(activities, list):
+                raise TypeError
+        except (KeyError, TypeError, ValueError, requests.JSONDecodeError):
+            if strict:
+                raise _failure("processing", "FITBIT_RESPONSE_INVALID", 502, False) from None
+            break
+
+        for activity in activities:
+            try:
+                act_start = (
+                    datetime.fromisoformat(activity["startTime"].replace("Z", "+00:00"))
+                    .astimezone(timezone.utc)
+                    .replace(tzinfo=None)
+                )
+                if act_start < cutoff:
+                    continue
+                if activity["activityName"] == "Walk":
+                    continue
+                result.append(activity)
+            except Exception:
+                if strict and processing_failures is not None:
+                    processing_failures.append("FITBIT_ACTIVITY_PROCESSING_FAILED")
+                continue
+
+        next_url = (payload.get("pagination") or {}).get("next")
+        if not next_url:
+            break
+        normalized = urljoin(FITBIT_API_ORIGIN, next_url)
+        parsed = urlparse(normalized)
+        if f"{parsed.scheme}://{parsed.netloc}" != FITBIT_API_ORIGIN or parsed.path != FITBIT_ACTIVITY_LIST_PATH:
+            logger.warning("Rejected unsafe Fitbit pagination URL")
+            break
+        url = normalized
 
     return result
 
@@ -529,33 +563,28 @@ def get_fitbit_activity(
     *,
     strict: bool = False,
     correlation_id: Optional[str] = None,
+    activities: Optional[list] = None,
 ) -> Optional[dict]:
     """Find the closest Fitbit activity matching the workout time and type."""
-    date_str = (start_time + timedelta(days=1)).strftime("%Y-%m-%d")
-    url = (
-        "https://api.fitbit.com/1.1/user/-/activities/list.json"
-        f"?beforeDate={date_str}&offset=0&limit=20&sort=desc"
-    )
-
-    response = _fitbit_get(
-        db,
-        user_tokens,
-        url,
-        strict=strict,
-        correlation_id=correlation_id,
-    )
-    if response is None:
-        return None
-
-    try:
-        payload = response.json()
-        activities = payload["activities"]
-        if not isinstance(activities, list):
-            raise TypeError
-    except (KeyError, TypeError, ValueError, requests.JSONDecodeError):
-        if strict:
-            raise _failure("processing", "FITBIT_RESPONSE_INVALID", 502, False) from None
-        return None
+    if activities is None:
+        date_str = (start_time + timedelta(days=1)).strftime("%Y-%m-%d")
+        url = (
+            f"{FITBIT_API_ORIGIN}{FITBIT_ACTIVITY_LIST_PATH}"
+            f"?beforeDate={date_str}&offset=0&limit=20&sort=desc"
+        )
+        response = _fitbit_get(
+            db, user_tokens, url, strict=strict, correlation_id=correlation_id
+        )
+        if response is None:
+            return None
+        try:
+            activities = response.json()["activities"]
+            if not isinstance(activities, list):
+                raise TypeError
+        except (KeyError, TypeError, ValueError, requests.JSONDecodeError):
+            if strict:
+                raise _failure("processing", "FITBIT_RESPONSE_INVALID", 502, False) from None
+            return None
 
     matches = []
     invalid_activity = False

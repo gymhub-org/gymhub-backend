@@ -72,6 +72,10 @@ def _raise_sync_failure(
     }
     if failure.provider_status is not None:
         fields["provider_status"] = failure.provider_status
+    if failure.rate_limit_remaining is not None:
+        fields["rate_limit_remaining"] = failure.rate_limit_remaining
+    if failure.rate_limit_reset_seconds is not None:
+        fields["rate_limit_reset_seconds"] = failure.rate_limit_reset_seconds
     if exception_type is not None:
         fields["exception_type"] = exception_type
     _sync_log("fitbit_sync.failed", correlation_id, route, **fields)
@@ -175,6 +179,7 @@ def _collect_pending_fitbit_activities(
     strict: bool = False,
     correlation_id: Optional[str] = None,
     processing_failures: Optional[list] = None,
+    cutoff: Optional[datetime] = None,
 ) -> list:
     """Return Fitbit activities from the last `days` with no matching GymHub workout.
 
@@ -188,12 +193,13 @@ def _collect_pending_fitbit_activities(
         strict=strict,
         correlation_id=correlation_id,
         processing_failures=processing_failures,
+        after=cutoff,
     )
     if not activities:
         return []
 
     now = datetime.utcnow()
-    cutoff = now - timedelta(days=days)
+    cutoff = cutoff or now - timedelta(days=days)
 
     existing_log_ids = {
         fd[0]
@@ -224,6 +230,23 @@ def _collect_pending_fitbit_activities(
             continue
         pending.append(activity)
     return pending
+
+
+def _fitbit_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datetime:
+    if days is not None:
+        return datetime.utcnow() - timedelta(days=days)
+    latest = (
+        db.query(models.Workout.start_time)
+        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .filter(
+            models.Workout.user_id == user_id,
+            models.FitbitData.fitbit_log_id.isnot(None),
+            models.FitbitData.fitbit_log_id != "",
+        )
+        .order_by(models.Workout.start_time.desc())
+        .first()
+    )
+    return (latest[0] - timedelta(days=2)) if latest else datetime.utcnow() - timedelta(days=30)
 
 
 @router.get("/fitbit-pending", response_model=list)
@@ -283,6 +306,7 @@ async def list_fitbit_pending(
     },
 )
 async def sync_fitbit_bulk(
+    days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -321,6 +345,7 @@ async def sync_fitbit_bulk(
         return result
 
     now = datetime.utcnow()
+    cutoff = _fitbit_sync_cutoff(db, current_user.id, days)
     synced_with_logid = db.query(models.FitbitData.workout_id).filter(
         models.FitbitData.fitbit_log_id.isnot(None),
         models.FitbitData.fitbit_log_id != "",
@@ -336,6 +361,7 @@ async def sync_fitbit_bulk(
         .filter(
             models.Workout.user_id == current_user.id,
             models.Workout.start_time < now,
+            models.Workout.start_time >= cutoff,
             ~models.Workout.id.in_(synced_with_logid),
         )
         .order_by(models.Workout.start_time.desc())
@@ -347,7 +373,27 @@ async def sync_fitbit_bulk(
     prepared = []
     _interrupted_by_rate_limit = False
     _fatal_failure: Optional[fitbit_utils.FitbitSyncFailure] = None
+    activity_catalog: Optional[list] = None
+
+    def load_activity_catalog() -> list:
+        nonlocal activity_catalog
+        if activity_catalog is None:
+            activity_catalog = fitbit_utils.get_fitbit_activities_range(
+                db, user_tokens, strict=True, correlation_id=correlation_id, after=cutoff
+            )
+        return activity_catalog
+
+    existing_log_ids = {
+        row[0]
+        for row in db.query(models.FitbitData.fitbit_log_id)
+        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
+        .filter(models.Workout.user_id == current_user.id)
+        .all()
+        if row[0]
+    }
     for workout in workouts:
+        if _fatal_failure or _interrupted_by_rate_limit:
+            break
         try:
             activity = fitbit_utils.get_fitbit_activity(
                 db,
@@ -359,6 +405,7 @@ async def sync_fitbit_bulk(
                 else None,
                 strict=True,
                 correlation_id=correlation_id,
+                activities=load_activity_catalog(),
             )
             if not activity:
                 not_found += 1
@@ -380,19 +427,14 @@ async def sync_fitbit_bulk(
                 continue
 
             log_id = str(activity.get("logId", "")) or None
+            if log_id and log_id in existing_log_ids:
+                not_found += 1
+                continue
             azm = fitbit_utils.extract_azm(activity)
-            has_gps = (
-                fitbit_utils.probe_has_gps(
-                    db,
-                    user_tokens,
-                    log_id or "",
-                    strict=False,
-                    correlation_id=correlation_id,
-                )
-                if log_id
-                else False
-            )
+            has_gps = bool(activity.get("hasGps", False))
             prepared.append((workout, activity, azm, log_id, has_gps))
+            if log_id:
+                existing_log_ids.add(log_id)
         except fitbit_utils.FitbitSyncFailure as failure:
             if failure.code == "FITBIT_ACTIVITY_PROCESSING_FAILED":
                 failed += 1
@@ -540,6 +582,7 @@ async def sync_fitbit_bulk(
             models.FitbitData.fitbit_log_id != "",
             models.FitbitData.activity_name.in_(["Walk", "Weights"]),
             models.FitbitData.calories < 10,  # skip already-correct entries
+            models.Workout.start_time >= cutoff,
         )
         .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
         .order_by(models.Workout.start_time.desc())
@@ -549,7 +592,7 @@ async def sync_fitbit_bulk(
     stale_candidates = stale_query.all()
 
     for sc in stale_candidates:
-        if _rematch_interrupted:
+        if _rematch_interrupted or _interrupted_by_rate_limit or _fatal_failure:
             break
         try:
             correct_activity = fitbit_utils.get_fitbit_activity(
@@ -560,6 +603,7 @@ async def sync_fitbit_bulk(
                 required_activity_name="weights" if fitbit_utils.is_weights_workout(sc) else None,
                 strict=True,
                 correlation_id=correlation_id,
+                activities=load_activity_catalog(),
             )
             if not correct_activity:
                 continue
@@ -722,7 +766,7 @@ async def sync_fitbit_bulk(
     },
 )
 async def sync_fitbit_create_missing(
-    days: int = 30,
+    days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -754,15 +798,18 @@ async def sync_fitbit_create_missing(
         return result
 
     processing_failures = []
+    cutoff = _fitbit_sync_cutoff(db, current_user.id, days)
+    effective_days = days if days is not None else 30
     try:
         pending = _collect_pending_fitbit_activities(
             db,
             user_tokens,
             current_user.id,
-            days,
+            effective_days,
             strict=True,
             correlation_id=correlation_id,
             processing_failures=processing_failures,
+            cutoff=cutoff,
         )
     except fitbit_utils.FitbitSyncFailure as failure:
         db.rollback()
@@ -810,17 +857,7 @@ async def sync_fitbit_create_missing(
         except Exception:
             processing_failures.append("FITBIT_ACTIVITY_PROCESSING_FAILED")
             continue
-        try:
-            has_gps = fitbit_utils.probe_has_gps(
-                db,
-                user_tokens,
-                new_log_id,
-                strict=False,
-                correlation_id=correlation_id,
-            )
-        except fitbit_utils.FitbitSyncFailure as failure:
-            db.rollback()
-            _raise_sync_failure(failure, correlation_id, route, started_at)
+        has_gps = bool(activity.get("hasGps", False))
         prepared.append((activity, activity_name, act_start, act_end, new_log_id, azm, has_gps))
 
     cardio_ex = db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
