@@ -1,0 +1,28 @@
+# Environment — gymhub-backend
+
+Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`: import the shared
+`settings` object instead of calling `os.getenv` directly.
+
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | `sqlite:///./test.db` for dev, PostgreSQL URL for prod |
+| `SECRET_KEY` | JWT signing key — no default fallback, app fails if missing. The AI server must use the same value |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth + Calendar |
+| `FITBIT_CLIENT_ID` / `FITBIT_CLIENT_SECRET` | Fitbit integration (used by the `fitbit_legacy` health provider) |
+| `HEALTH_PROVIDER` | Health data backend: `fitbit_legacy` (default). Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError`. `google` will be added with the Google Health provider |
+| `FRONTEND_URL` | CORS origin (default `http://localhost:5173`) |
+| `ROOT_EMAILS` | Comma-separated admin emails |
+| `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |
+| `PEXELS_API_KEY` | Pexels image search — exercise library images |
+| `CHAT_RATE_LIMIT_COUNT` | GymChat messages allowed per window for non-root users (default `5`) |
+| `CHAT_RATE_LIMIT_MINUTES` | Length of the fixed rate-limit window in minutes (default `120`) |
+| `CHAT_HISTORY_LIMIT` | Number of recent chat messages returned as history (default `10`) |
+
+## Production (Dokploy)
+
+Set the same variables in the backend service environment in Dokploy. The ones most commonly missing
+after a new deploy: `YOUTUBE_API_KEY` and `PEXELS_API_KEY` (exercise media silently degrades without
+them — no error, just a placeholder message in the UI).
+
+Related variables of the other services are documented in their own repositories
+(`gymhub-ai`, `gymhub-frontend`).

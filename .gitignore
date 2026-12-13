@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Environment variables (secrets)
+.env
+.env.*
+!.env.example
+# Stray editor/OS duplicates like ".env copy" (space — not caught by .env.*)
+.env*copy*
+*.env copy*
+
+# Databases
+*.db
+*.sqlite3
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Pytest / Ruff caches
+.pytest_cache/
+.ruff_cache/
+
+# Coverage artifacts
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Logs
+*.log
+backend_log.txt
+backend_err.txt
+
+# Debug / generated output
+analysis_output.txt
+dry_run_output.txt
+parser_feedback.json
+.health-capture/
+
+# Accidental npm artifacts
+package.json
+package-lock.json
+
+# OS / Editor
+.DS_Store
+*.suo
+*.sw?
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Local agent tool config (machine-specific)
+.claude/
+.codex/
+.agents/
+.atl/
+.codegraph/
+graphify-out/
+SESSION_SUMMARY.md
