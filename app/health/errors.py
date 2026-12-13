@@ -55,6 +55,7 @@ _FITBIT_CODE_TO_ERROR: dict[str, type[HealthProviderError]] = {
     "FITBIT_API_UNAVAILABLE": HealthUnavailableError,
     "FITBIT_API_RATE_LIMITED": HealthRateLimitedError,
     "FITBIT_API_REJECTED": HealthRequestRejectedError,
+    "FITBIT_AUTH_REJECTED": HealthRequestRejectedError,
     "FITBIT_RESPONSE_INVALID": HealthResponseInvalidError,
     "FITBIT_ACTIVITY_PROCESSING_FAILED": HealthProcessingError,
 }

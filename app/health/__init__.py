@@ -16,9 +16,21 @@ from .errors import (
     HealthResponseInvalidError,
     HealthUnavailableError,
 )
+from .factory import (
+    DEFAULT_PROVIDER,
+    UnknownHealthProviderError,
+    get_health_provider,
+    registered_providers,
+)
+from .legacy_fitbit import LegacyFitbitProvider
 from .provider import HealthProvider
 
 __all__ = [
+    "DEFAULT_PROVIDER",
+    "LegacyFitbitProvider",
+    "UnknownHealthProviderError",
+    "get_health_provider",
+    "registered_providers",
     "DailyMetrics",
     "HealthActivity",
     "HealthProcessingError",
