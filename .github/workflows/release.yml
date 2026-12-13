@@ -86,6 +86,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # QEMU lets Buildx build the linux/arm64 image (the Dokploy VPS is ARM) on an x86 runner.
+
+      - uses: docker/setup-qemu-action@v3
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Image metadata
@@ -137,6 +141,7 @@ jobs:
         with:
           context: .
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -158,3 +163,26 @@ jobs:
           --title "$GITHUB_REF_NAME"
           --generate-notes
           --verify-tag
+
+  # Tells Dokploy to pull the freshly published :latest image and restart the app.
+  # Runs only after the image passed the blocking Trivy scan and was pushed.
+  # Skipped (with a warning) when the DOKPLOY_WEBHOOK_URL repository secret is not set.
+  deploy:
+    name: Deploy to Dokploy
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment: production
+    steps:
+      - name: Trigger Dokploy deployment webhook
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DOKPLOY_WEBHOOK_URL" ]; then
+            echo "::warning::DOKPLOY_WEBHOOK_URL is not set; skipping deployment."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            --retry 3 --retry-all-errors \
+            -X POST "$DOKPLOY_WEBHOOK_URL"
