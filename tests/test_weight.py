@@ -24,15 +24,19 @@ async def test_log_weight_creates_entry(client, auth_headers):
 
 @pytest.mark.anyio
 async def test_log_weight_upserts_same_date(client, auth_headers):
+    # Relative date: the default GET window is 90 days, so a fixed date ages out.
+    from datetime import date, timedelta
+
+    day = (date.today() - timedelta(days=10)).isoformat()
     await client.post(
         "/weight/",
         headers=auth_headers,
-        json={"date": "2026-05-02", "weight_kg": 80.0},
+        json={"date": day, "weight_kg": 80.0},
     )
     resp = await client.post(
         "/weight/",
         headers=auth_headers,
-        json={"date": "2026-05-02", "weight_kg": 79.0, "body_fat_pct": 20.0},
+        json={"date": day, "weight_kg": 79.0, "body_fat_pct": 20.0},
     )
     assert resp.status_code == 201
     data = resp.json()
@@ -40,7 +44,7 @@ async def test_log_weight_upserts_same_date(client, auth_headers):
     assert data["body_fat_pct"] == 20.0
 
     list_resp = await client.get("/weight/", headers=auth_headers)
-    entries = [e for e in list_resp.json() if e["date"] == "2026-05-02"]
+    entries = [e for e in list_resp.json() if e["date"] == day]
     assert len(entries) == 1
 
 
