@@ -11,6 +11,7 @@ from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, calendar_utils, database, fitbit_utils, models, schemas
+from ..health import get_health_provider
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -445,7 +446,7 @@ async def update_workout(
                 # Probe the TCX for GPS trackpoints — the list `hasGps` flag is
                 # unreliable for Connected GPS (phone-paired) run activities.
                 fitbit_data.has_gps = (
-                    fitbit_utils.probe_has_gps(db, user_tokens, log_id) if log_id else False
+                    get_health_provider(db, user_tokens).has_gps(log_id) if log_id else False
                 )
 
                 azm_data = fitbit_utils.extract_azm(activity)
