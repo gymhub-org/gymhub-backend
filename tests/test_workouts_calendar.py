@@ -233,6 +233,7 @@ async def test_update_workout_fitbit_weights(client, auth_headers, db):
 
     with (
         patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
+        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(
@@ -285,6 +286,7 @@ async def test_update_workout_fitbit_run_activity(client, auth_headers, db):
 
     with (
         patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
+        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(
@@ -530,6 +532,7 @@ async def test_update_workout_fitbit_run_with_cardio_exercise(client, auth_heade
 
     with (
         patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
+        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(

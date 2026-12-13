@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 import time
 import uuid
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, database, fitbit_utils, models, schemas
+from ..health import get_health_provider
 from ..services.google_calendar import update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -1023,7 +1025,7 @@ async def sync_fitbit_to_workout(
     # TCX directly so manually-synced runs match the bulk/create-missing paths.
     log_id_for_gps = str(activity.get("logId", "")) or None
     fitbit_data.has_gps = (
-        fitbit_utils.probe_has_gps(db, user_tokens, log_id_for_gps)
+        get_health_provider(db, user_tokens).has_gps(log_id_for_gps)
         if log_id_for_gps
         else False
     )
@@ -1113,13 +1115,14 @@ async def sync_gps_flags(
         .all()
     )
 
+    provider = get_health_provider(db, user_tokens)
     checked, updated = 0, 0
     for fd in candidates:
         if fd.activity_name and fd.activity_name.lower() in skip_names:
             continue
         checked += 1
         try:
-            if fitbit_utils.probe_has_gps(db, user_tokens, fd.fitbit_log_id):
+            if provider.has_gps(fd.fitbit_log_id):
                 fd.has_gps = True
                 updated += 1
         except Exception as error:
@@ -1161,7 +1164,10 @@ async def get_workout_route(
 
     log_id = workout.fitbit_data.fitbit_log_id
     logger.debug("Fetching GPS route for workout %s, log_id=%s", workout_id, log_id)
-    points = fitbit_utils.get_fitbit_route(db, user_tokens, log_id)
+    points = [
+        dataclasses.asdict(point)
+        for point in get_health_provider(db, user_tokens).get_route(log_id)
+    ]
     if not points:
         logger.warning(
             "No GPS trackpoints for workout %s (log_id=%s) — "
