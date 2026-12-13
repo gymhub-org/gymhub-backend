@@ -35,3 +35,12 @@ tests/      pytest suite
 ## Assistant persistence
 
 Chat persistence lives in the backend: see `app/routers/assistant.py` (history, memory, and the `chat_usage`-based rate limit: 5 messages / 2 hours) backed by the `ChatMessage`, `ChatMemory` and `ChatUsage` models.
+
+---
+
+## Deployment
+
+- **Image:** `Dockerfile` (python:3.14-slim, non-root uid 10001, read-only app code). Runs `uvicorn app.main:app` on `0.0.0.0:8000` with `--proxy-headers --forwarded-allow-ips=*`, because it sits behind Traefik in Dokploy. The `HEALTHCHECK` calls `GET /health`. `.dockerignore` keeps tests, docs, env files and caches out of the image.
+- **CI (`.github/workflows/ci.yml`):** on pull requests to `main` and pushes to `main`: Conventional Commits lint (PRs), `ruff`, `pytest`, Trivy filesystem scan (report only, SARIF to code scanning) and a `docker build` without push.
+- **Release (`.github/workflows/release.yml`):** on a tag `vX.Y.Z` pointing to a commit on `main`: tests, image build, blocking Trivy image scan (CRITICAL/HIGH with a fix available), push to `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`, and a GitHub Release with generated notes.
+- **Deploy:** not part of CI. Dokploy is configured to pull the image from GHCR by tag. Runtime variables: [`environment.md`](environment.md).

@@ -50,7 +50,9 @@ Trunk-based development on `main`.
 - Short-lived branches, prefix follows the commit type: `feat/`, `fix/`, `refactor/`, `chore/`, `docs/`, `perf/`, `style/`.
 - Merges use `--no-ff` to preserve branch history. Never squash or rebase.
 - Branches are deleted after merge.
-- Production deploys **only on a semver tag** (`vX.Y.Z`) on `main`. CI/CD (build on merge, deploy on tag) is pending; see the roadmap.
+- `main` is the only long-lived branch. Versions are **semver tags** (`vX.Y.Z`) on `main`, nothing else.
+- CI (`.github/workflows/ci.yml`) runs on PRs and pushes to `main`: commit lint, ruff, pytest, Trivy fs, docker build (no push).
+- Releasing: `git tag vX.Y.Z && git push origin vX.Y.Z` → `release.yml` tests, scans the image (blocking Trivy) and publishes `ghcr.io/gymhub-org/gymhub-backend:X.Y.Z` and `:latest`. Deployment is configured in Dokploy (pulls the image by tag); CI has no deploy step.
 
 ---
 

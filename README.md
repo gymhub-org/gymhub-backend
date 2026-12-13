@@ -38,10 +38,39 @@ Known failure on `main`: `tests/test_weight.py::test_log_weight_upserts_same_dat
 | [`docs/environment.md`](docs/environment.md) | Environment variables |
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for coding agents |
 
-## Branching and deploys
+## Docker
 
-Trunk-based on `main`: short branches → pull request → `main`. Production deploys only on a semver
-tag (CI/CD is pending).
+```bash
+docker build -t gymhub-backend:local .
+docker run --rm -p 8000:8000 --env-file .env gymhub-backend:local
+# Health check: curl http://localhost:8000/health
+```
+
+The image runs as a non-root user (uid 10001) and listens on port 8000. Configuration comes only
+from environment variables (see `docs/environment.md`); no secrets are baked into the image.
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main` and on pushes to `main`:
+  commit-message lint, `ruff`, `pytest`, a Trivy filesystem scan (report only) and a `docker build`
+  without push.
+- **Release** (`.github/workflows/release.yml`) runs when a semver tag is pushed. It re-runs the
+  tests, builds the image, blocks on CRITICAL/HIGH vulnerabilities that have a fix, and publishes
+  `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`, then creates a GitHub Release.
+- **Deploy** is not in CI: Dokploy pulls the image from GHCR by tag.
+
+### How to release
+
+From an up-to-date `main` (the tag must point to a commit on `main`):
+
+```bash
+git tag vX.Y.Z && git push origin vX.Y.Z
+```
+
+## Branching
+
+Trunk-based on `main`: short branches → pull request → `main`. Versions are semver tags on `main`
+only.
 
 ## License
 
