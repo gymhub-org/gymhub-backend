@@ -1,6 +1,6 @@
 # Release: runs only when a semver tag vX.Y.Z is pushed.
 #   git tag vX.Y.Z && git push origin vX.Y.Z
-# Publishes ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z> and :latest. It does not deploy:
+# Publishes ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z> and :production. It does not deploy:
 # Dokploy is configured separately to pull the image by tag.
 name: Release
 
@@ -95,7 +95,7 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=${{ needs.validate.outputs.version }}
-            type=raw,value=latest
+            type=raw,value=production
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

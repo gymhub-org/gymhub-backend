@@ -56,7 +56,7 @@ from environment variables (see `docs/environment.md`); no secrets are baked int
   without push.
 - **Release** (`.github/workflows/release.yml`) runs when a semver tag is pushed. It re-runs the
   tests, builds the image, blocks on CRITICAL/HIGH vulnerabilities that have a fix, and publishes
-  `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`, then creates a GitHub Release.
+  `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:production`, then creates a GitHub Release.
 - **Deploy** is not in CI: Dokploy pulls the image from GHCR by tag.
 
 ### How to release
