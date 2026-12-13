@@ -65,12 +65,8 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
-      # Known pre-existing bug, deselected explicitly so any other failure still fails the job.
-      # Remove the --deselect once fixed: tests/test_weight.py::test_log_weight_upserts_same_date
       - name: Tests (pytest)
-        run: >
-          python -m pytest -q
-          --deselect tests/test_weight.py::test_log_weight_upserts_same_date
+        run: python -m pytest -q
 
   trivy-fs:
     name: Trivy filesystem scan (report only)

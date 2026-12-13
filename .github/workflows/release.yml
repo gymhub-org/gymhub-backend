@@ -68,11 +68,8 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
-      # Known pre-existing bug: tests/test_weight.py::test_log_weight_upserts_same_date
       - name: Tests (pytest)
-        run: >
-          python -m pytest -q
-          --deselect tests/test_weight.py::test_log_weight_upserts_same_date
+        run: python -m pytest -q
 
   publish:
     name: Build, scan and publish image

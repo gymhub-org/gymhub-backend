@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 # Muscle Schemas
 class MuscleBase(BaseModel):
@@ -20,8 +20,7 @@ class Muscle(MuscleBase):
     """Schema for returning muscle group details."""
     id: str = Field(..., description="Unique identifier of the muscle group")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Exercise Schemas
 class ExerciseBase(BaseModel):
@@ -42,8 +41,7 @@ class Exercise(ExerciseBase):
     id: str = Field(..., description="Unique identifier of the exercise")
     muscle: Optional[Muscle] = Field(None, description="Details of the associated muscle group")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ExerciseMedia(BaseModel):
     """Cached media URLs for an exercise (YouTube videos + Google image)."""
@@ -67,8 +65,7 @@ class ExerciseSet(ExerciseSetBase):
     id: str = Field(..., description="Unique identifier of the exercise set")
     exercise: Optional[Exercise] = Field(None, description="Details of the associated exercise")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # FitbitData Schemas
 class FitbitDataBase(BaseModel):
@@ -89,8 +86,7 @@ class FitbitData(FitbitDataBase):
     workout_id: str = Field(..., description="ID of the associated workout")
     fitbit_log_id: Optional[str] = Field(None, description="Fitbit's internal activity ID")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ServerSyncStage(str, Enum):
@@ -175,8 +171,7 @@ class SleepLog(BaseModel):
     is_main_sleep: bool = True
     log_type: Optional[str] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # DailyHealth Schemas
@@ -195,8 +190,7 @@ class DailyHealth(BaseModel):
     minutes_very_active: int = 0
     distance_km: float = 0.0
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Workout Schemas
@@ -221,8 +215,7 @@ class Workout(WorkoutBase):
     exercise_sets: List[ExerciseSet] = Field([], description="List of exercise sets in the workout")
     fitbit_data: Optional[FitbitData] = Field(None, description="Fitbit activity data associated with the workout")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # User Schemas
 class UserBase(BaseModel):
@@ -246,8 +239,7 @@ class User(UserBase):
     fitbit_connected: bool = Field(False, description="Indicates if user has connected Fitbit")
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Auth Schemas
 class Token(BaseModel):
@@ -307,8 +299,7 @@ class WeightLogResponse(BaseModel):
     body_fat_pct: Optional[float]
     created_at: datetime
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Feedback Schemas
 class FeedbackCreate(BaseModel):
@@ -323,8 +314,7 @@ class FeedbackResponse(BaseModel):
     user_name: str
     user_email: str
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AnalyticsSummary(BaseModel):
@@ -378,8 +368,7 @@ class ExerciseRequestUserInfo(BaseModel):
     email: str
     picture_url: Optional[str] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ExerciseRequestCreate(BaseModel):
@@ -417,8 +406,7 @@ class ExerciseRequestResponse(BaseModel):
     requested_by: ExerciseRequestUserInfo
     muscle: Optional[Muscle] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------------------------------------------------------------------------
