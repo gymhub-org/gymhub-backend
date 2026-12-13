@@ -1,0 +1,36 @@
+# Version control and CI
+.git
+.github
+.gitattributes
+.gitignore
+
+# Secrets: never ship real env files
+.env*
+!.env.example
+
+# Python environments and caches
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# Local data
+*.db
+*.sqlite3
+.health-capture
+
+# Not needed at runtime
+tests
+docs
+*.md
+pytest.ini
+requirements-dev.txt
+Dockerfile
+.dockerignore
+.idea
+.vscode
+.claude
