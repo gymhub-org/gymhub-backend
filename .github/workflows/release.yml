@@ -165,11 +165,11 @@ jobs:
           --verify-tag
 
   # Tells Dokploy to pull the freshly published :latest image and restart the app.
-  # Runs only after the image passed the blocking Trivy scan and was pushed.
+  # Runs only after the image passed the blocking Trivy scan, was pushed and the GitHub Release exists.
   # Skipped (with a warning) when the DOKPLOY_WEBHOOK_URL repository secret is not set.
   deploy:
     name: Deploy to Dokploy
-    needs: publish
+    needs: [publish, github-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
