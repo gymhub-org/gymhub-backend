@@ -11,7 +11,9 @@ WORKDIR /app
 
 # Dependencies first so this layer is cached until requirements.txt changes.
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# pip is removed afterwards: it vendors an outdated setuptools (CVE-2025-47273) and is
+# not needed at runtime.
+RUN pip install -r requirements.txt && pip uninstall -y pip
 
 # Application code stays owned by root: the runtime user can read it, not modify it.
 COPY app/ app/
