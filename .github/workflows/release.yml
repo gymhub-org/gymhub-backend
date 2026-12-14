@@ -180,6 +180,16 @@ jobs:
             echo "::warning::DOKPLOY_WEBHOOK_URL is not set; skipping deployment."
             exit 0
           fi
+          # Dokploy titles a webhook deployment "NEW CHANGES" unless the request
+          # looks like a git provider event. A GitHub-style payload makes the
+          # deployment list show the released tag (vX.Y.Z) and commit instead.
+          payload=$(jq -n \
+            --arg message "$GITHUB_REF_NAME" \
+            --arg id "$GITHUB_SHA" \
+            '{head_commit: {id: $id, message: $message}}')
           curl --fail-with-body --silent --show-error --max-time 60 \
             --retry 3 --retry-all-errors \
-            -X POST "$DOKPLOY_WEBHOOK_URL"
+            -X POST "$DOKPLOY_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: push" \
+            --data "$payload"
