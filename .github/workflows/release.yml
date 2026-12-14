@@ -182,9 +182,9 @@ jobs:
           fi
           # Dokploy titles a webhook deployment "NEW CHANGES" unless the request
           # looks like a git provider event. A GitHub-style payload makes the
-          # deployment list show the released tag and commit instead.
+          # deployment list show the released tag (vX.Y.Z) and commit instead.
           payload=$(jq -n \
-            --arg message "Release ${GITHUB_REF_NAME} (${IMAGE}:${GITHUB_REF_NAME#v})" \
+            --arg message "$GITHUB_REF_NAME" \
             --arg id "$GITHUB_SHA" \
             '{head_commit: {id: $id, message: $message}}')
           curl --fail-with-body --silent --show-error --max-time 60 \
