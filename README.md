@@ -57,7 +57,7 @@ from environment variables (see `docs/environment.md`); no secrets are baked int
 - **Release** (`.github/workflows/release.yml`) runs when a semver tag is pushed. It re-runs the
   tests, builds the image, blocks on CRITICAL/HIGH vulnerabilities that have a fix, and publishes
   `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`, then creates a GitHub Release.
-- **Deploy:** the release calls the Dokploy deploy webhook (`DOKPLOY_WEBHOOK_URL` repository secret) after publishing, so Dokploy pulls the new `:latest`. Images are multi-arch (linux/amd64 + linux/arm64; the VPS is ARM).
+- **Deploy:** the release calls the Dokploy deploy webhook (`DOKPLOY_WEBHOOK_URL` repository secret) after publishing, so Dokploy pulls the new `:latest`. It sends a GitHub-style payload so the Dokploy deployment is titled `Release vX.Y.Z (image:X.Y.Z)` instead of `NEW CHANGES`. Images are multi-arch (linux/amd64 + linux/arm64; the VPS is ARM).
 
 ### How to release
 
