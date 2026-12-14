@@ -1,7 +1,9 @@
 # Release: runs only when a semver tag vX.Y.Z is pushed.
 #   git tag vX.Y.Z && git push origin vX.Y.Z
-# Publishes ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z> and :latest. It does not deploy:
-# Dokploy is configured separately to pull the image by tag.
+# The logic lives in the org reusable workflow: validate the tag, build each platform natively,
+# blocking Trivy scan, push by digest, publish the multi-arch ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>
+# and :latest, create the GitHub Release and call the Dokploy webhook. Tests are not re-run: the
+# branch rule on main guarantees the tagged commit already passed `ci-ok`.
 name: Release
 
 on:
@@ -15,187 +17,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  IMAGE: ghcr.io/gymhub-org/gymhub-backend
-
 jobs:
-  validate:
-    name: Validate tag
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.check.outputs.version }}
-    steps:
-      # Full history so the tagged commit can be compared with origin/main.
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Check semver and branch
-        id: check
-        run: |
-          tag="$GITHUB_REF_NAME"
-          # Strict SemVer core: digits only, no leading zeros.
-          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Tag '$tag' is not a valid version tag vX.Y.Z (no leading zeros, no suffixes)."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag '$tag' points to $GITHUB_SHA, which is not on main."
-            exit 1
-          fi
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-
-  test:
-    name: Lint and tests
-    needs: validate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt
-
-      - name: Lint (ruff)
-        run: ruff check .
-
-      - name: Tests (pytest)
-        run: python -m pytest -q
-
-  publish:
-    name: Build, scan and publish image
-    needs: [validate, test]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-    steps:
-      - uses: actions/checkout@v5
-
-      # QEMU lets Buildx build the linux/arm64 image (the Dokploy VPS is ARM) on an x86 runner.
-
-      - uses: docker/setup-qemu-action@v3
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=${{ needs.validate.outputs.version }}
-            type=raw,value=latest
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ needs.validate.outputs.version }}
-
-      # Built into the local Docker daemon first so it can be scanned before anything is pushed.
-      - name: Build image (not pushed yet)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          push: false
-          tags: scan-candidate:${{ github.sha }}
-          build-args: |
-            APP_VERSION=${{ needs.validate.outputs.version }}
-            GIT_COMMIT=${{ github.sha }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Blocking: fails on CRITICAL/HIGH vulnerabilities that already have a fix.
-      - name: Trivy image scan (blocking)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: scan-candidate:${{ github.sha }}
-          scanners: vuln
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          format: table
-          exit-code: '1'
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Same layers as the scanned build, served from the cache.
-      - name: Push image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
-          build-args: |
-            APP_VERSION=${{ needs.validate.outputs.version }}
-            GIT_COMMIT=${{ github.sha }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-
-  github-release:
-    name: GitHub Release
-    needs: [validate, publish]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  release:
+    uses: gymhub-org/.github/.github/workflows/reusable-release-image.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
+    with:
+      image: ghcr.io/gymhub-org/gymhub-backend
+      title: GymHub Backend
+      description: GymHub REST API
+    secrets:
+      DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
     permissions:
       contents: write
-    steps:
-      - name: Create release with generated notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >
-          gh release create "$GITHUB_REF_NAME"
-          --repo "$GITHUB_REPOSITORY"
-          --title "$GITHUB_REF_NAME"
-          --generate-notes
-          --verify-tag
-
-  # Tells Dokploy to pull the freshly published :latest image and restart the app.
-  # Runs only after the image passed the blocking Trivy scan, was pushed and the GitHub Release exists.
-  # Skipped (with a warning) when the DOKPLOY_WEBHOOK_URL repository secret is not set.
-  deploy:
-    name: Deploy to Dokploy
-    needs: [publish, github-release]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    environment: production
-    steps:
-      - name: Trigger Dokploy deployment webhook
-        env:
-          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
-        run: |
-          if [ -z "$DOKPLOY_WEBHOOK_URL" ]; then
-            echo "::warning::DOKPLOY_WEBHOOK_URL is not set; skipping deployment."
-            exit 0
-          fi
-          # Dokploy titles a webhook deployment "NEW CHANGES" unless the request
-          # looks like a git provider event. A GitHub-style payload makes the
-          # deployment list show the released tag (vX.Y.Z) and commit instead.
-          payload=$(jq -n \
-            --arg message "$GITHUB_REF_NAME" \
-            --arg id "$GITHUB_SHA" \
-            '{head_commit: {id: $id, message: $message}}')
-          curl --fail-with-body --silent --show-error --max-time 60 \
-            --retry 3 --retry-all-errors \
-            -X POST "$DOKPLOY_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -H "X-GitHub-Event: push" \
-            --data "$payload"
+      packages: write

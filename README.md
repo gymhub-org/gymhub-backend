@@ -51,13 +51,20 @@ from environment variables (see `docs/environment.md`); no secrets are baked int
 
 ## CI/CD
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main` and on pushes to `main`:
-  commit-message lint, `ruff`, `pytest`, a Trivy filesystem scan (report only) and a `docker build`
-  without push.
-- **Release** (`.github/workflows/release.yml`) runs when a semver tag is pushed. It re-runs the
-  tests, builds the image, blocks on CRITICAL/HIGH vulnerabilities that have a fix, and publishes
-  `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`, then creates a GitHub Release.
-- **Deploy:** the release calls the Dokploy deploy webhook (`DOKPLOY_WEBHOOK_URL` repository secret) after publishing, so Dokploy pulls the new `:latest`. It sends a GitHub-style payload so the Dokploy deployment is titled `vX.Y.Z` instead of `NEW CHANGES`. Images are multi-arch (linux/amd64 + linux/arm64; the VPS is ARM).
+- **CI** (`.github/workflows/ci.yml`) runs only on pull requests to `main`; nothing runs on pushes to `main`.
+  `main` has a branch rule: pull request required, required check `ci-ok`, and branches must be up to date before merging, so every merged commit already passed CI on top of the latest `main`.
+  A `changes` job skips the checks for documentation-only pull requests and runs the Docker job only when the
+  Dockerfile or the dependencies change. The jobs are calls to the org reusable workflows in `gymhub-org/.github` (pinned to a commit):
+  commit-message lint, `ruff` + `pytest` (installed with `uv`), a Trivy filesystem scan (report only) and a
+  `docker build` with a Trivy image scan (report only, no push). The final `ci-ok` job aggregates them and is the
+  only check that should be required in branch protection.
+- **Release** (`.github/workflows/release.yml`) runs when a semver tag is pushed and calls the reusable release
+  workflow. It does not repeat the tests (the branch rule already guarantees them). Each platform
+  is built on a native runner (amd64 and arm64, no QEMU), blocked on CRITICAL/HIGH vulnerabilities that have a fix,
+  pushed by digest, and merged into a multi-arch `ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>` and `:latest`,
+  then a GitHub Release is created.
+- **Deploy:** the release calls the Dokploy deploy webhook (`DOKPLOY_WEBHOOK_URL` repository secret) after publishing, so Dokploy pulls the new `:latest`. The deployment is titled `vX.Y.Z`. Images are multi-arch (linux/amd64 + linux/arm64; the VPS is ARM).
+- **Dependabot** (`.github/dependabot.yml`) updates GitHub Actions weekly, including the pinned reusable-workflow SHA.
 
 ### How to release
 
