@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from jose import jwt
 
+from app import auth
+
 SECRET_KEY = "your-secret-key-please-change-me"
 ALGORITHM = "HS256"
 
@@ -221,7 +223,82 @@ async def test_fitbit_callback_mock(client, db, auth_headers):
     with patch("app.routers.auth_routes.requests.post", return_value=mock_fitbit_response):
         resp = await client.get(
             "/auth/fitbit/callback",
-            params={"code": "fitbit-code", "state": user.id},
+            params={"code": "fitbit-code", "state": auth.create_oauth_state(user.id)},
         )
 
     assert resp.status_code in (200, 307, 302)  # redirect
+    tokens = db.query(m.UserTokens).filter(m.UserTokens.user_id == user.id).first()
+    assert tokens.fitbit_access_token == "fitbit-access"
+
+
+@pytest.mark.anyio
+async def test_fitbit_auth_init_returns_signed_state(client, db, auth_headers):
+    from urllib.parse import parse_qs, urlparse
+
+    from app import models as m
+    user = db.query(m.User).filter(m.User.email == "user@test.com").first()
+
+    resp = await client.get("/auth/fitbit", headers=auth_headers)
+
+    assert resp.status_code == 200
+    state = parse_qs(urlparse(resp.json()["url"]).query)["state"][0]
+    assert state != user.id
+    assert auth.decode_oauth_state(state) == user.id
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "make_state",
+    [
+        pytest.param(lambda user_id: user_id, id="raw-user-id"),
+        pytest.param(
+            lambda user_id: auth.create_access_token({"sub": user_id}),
+            id="access-token",
+        ),
+        pytest.param(
+            lambda user_id: jwt.encode(
+                {
+                    "sub": user_id,
+                    "type": "oauth_state",
+                    "exp": datetime.utcnow() - timedelta(minutes=1),
+                },
+                auth.SECRET_KEY,
+                algorithm=auth.ALGORITHM,
+            ),
+            id="expired",
+        ),
+        pytest.param(
+            lambda user_id: jwt.encode(
+                {"sub": user_id, "type": "oauth_state"},
+                "attacker-key",
+                algorithm=auth.ALGORITHM,
+            ),
+            id="forged-signature",
+        ),
+    ],
+)
+async def test_fitbit_callback_rejects_untrusted_state(client, db, auth_headers, make_state):
+    from app import models as m
+    user = db.query(m.User).filter(m.User.email == "user@test.com").first()
+
+    with patch("app.routers.auth_routes.requests.post") as mock_post:
+        resp = await client.get(
+            "/auth/fitbit/callback",
+            params={"code": "attacker-code", "state": make_state(user.id)},
+        )
+
+    assert resp.status_code == 400
+    mock_post.assert_not_called()
+    assert db.query(m.UserTokens).filter(m.UserTokens.user_id == user.id).first() is None
+
+
+@pytest.mark.anyio
+async def test_missing_bearer_token_is_rejected(client):
+    resp = await client.get("/auth/me")
+    assert resp.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_non_bearer_authorization_is_rejected(client):
+    resp = await client.get("/auth/me", headers={"Authorization": "Basic dXNlcjpwYXNz"})
+    assert resp.status_code == 401

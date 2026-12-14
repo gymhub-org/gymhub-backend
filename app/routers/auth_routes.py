@@ -163,7 +163,7 @@ async def fitbit_auth_init(current_user: models.User = Depends(auth.get_current_
         f"client_id={FITBIT_CLIENT_ID}&"
         f"redirect_uri={encoded_redirect}&"
         f"scope={scope}&"
-        f"state={str(current_user.id)}"
+        f"state={auth.create_oauth_state(str(current_user.id))}"
     )
     logger.debug("Fitbit auth URL generated for user %s", current_user.id)
     return {"url": url}
@@ -172,7 +172,7 @@ async def fitbit_auth_init(current_user: models.User = Depends(auth.get_current_
 @router.get("/fitbit/callback")
 async def fitbit_callback(code: str, state: str, db: Session = Depends(database.get_db)):
     """Callback endpoint for Fitbit OAuth — exchanges code for tokens."""
-    user_id = state
+    user_id = auth.decode_oauth_state(state)
     redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{BACKEND_HOST}/auth/fitbit/callback")
 
     token_url = "https://api.fitbit.com/oauth2/token"

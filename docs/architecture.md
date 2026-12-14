@@ -16,13 +16,13 @@ tests/      pytest suite
 - **`database.py`** — SQLAlchemy engine (SQLite dev / PostgreSQL prod), `get_db` session dependency.
 - **`models.py`** — ORM models: `User`, `UserTokens` (Google + Fitbit tokens), `Workout`, `Muscle`, `Exercise` (includes `video_url_1`, `video_url_2`, `image_url`), `ExerciseSet`, `FitbitData`, `SleepLog`, `DailyHealth`, `ExerciseRequest`. All PKs are UUID strings.
 - **`schemas.py`** — Pydantic request/response schemas, including additive Fitbit Calendar sync outcomes, issues, and safe error details.
-- **`auth.py`** — JWT creation/verification, `get_current_user` / `get_root_user` FastAPI dependencies, Google OAuth flow.
+- **`auth.py`** — JWT creation/verification, `get_current_user` / `get_current_root_user` FastAPI dependencies, signed OAuth `state` (`create_oauth_state` / `decode_oauth_state`). Login is Google-only: clients send the issued JWT as an `HTTPBearer` token; there is no username/password flow.
 - **`calendar_utils.py`** — Parse and generate Google Calendar event descriptions for workouts.
 - **`fitbit_utils.py`** — Fitbit OAuth token refresh and activity data fetching. Calendar sync routes opt into strict, typed provider diagnostics while other consumers retain compatibility behavior.
 - **`health/`** — Provider-agnostic health data layer. `HealthProvider` (`provider.py`) is the interface (auth, workouts, GPS route, sleep, daily metrics); `dto.py` holds the neutral dataclasses routers must consume; `errors.py` maps provider failures (stage, code, retryability, rate-limit hints) to neutral `HealthProviderError` subtypes; `legacy_fitbit.py` wraps `fitbit_utils` as `LegacyFitbitProvider`; `factory.py` builds the provider selected by `HEALTH_PROVIDER` (default `fitbit_legacy`).
 - **`services/google_calendar.py`** — Google Calendar API client: create, update, and delete events.
 - **`routers/`**:
-  - `auth_routes.py` — Google OAuth login, Fitbit OAuth connect/callback, register
+  - `auth_routes.py` — Google OAuth login, token refresh/logout, Fitbit OAuth connect/callback. The Fitbit `state` is a signed, 10-minute JWT bound to the user; the callback rejects anything else with 400 before exchanging the code
   - `workouts.py` — workout CRUD, correlated Google Calendar sync diagnostics, Fitbit import
   - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects

@@ -4,11 +4,12 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Response, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from . import database, models
+from .config import settings
 
 load_dotenv()
 
@@ -20,11 +21,15 @@ REFRESH_SECRET_KEY = os.getenv("REFRESH_SECRET_KEY") or SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 REFRESH_TOKEN_EXPIRE_DAYS = 30
+OAUTH_STATE_EXPIRE_MINUTES = 10
+_OAUTH_STATE_TYPE = "oauth_state"
 
-_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+_PRODUCTION = settings.IS_PRODUCTION
 _COOKIE_SAMESITE = "none" if _PRODUCTION else "lax"
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/google", auto_error=False)
+# Authentication is Google-only: clients send the JWT issued by /auth/google
+# as a plain bearer token. There is no username/password flow.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -57,6 +62,29 @@ def decode_refresh_token(token: str) -> str:
         raise HTTPException(status_code=401, detail="Token inválido")
 
 
+def create_oauth_state(user_id: str) -> str:
+    """Sign a short-lived OAuth ``state`` that binds a third-party callback to a user."""
+    to_encode = {
+        "sub": user_id,
+        "type": _OAUTH_STATE_TYPE,
+        "exp": datetime.utcnow() + timedelta(minutes=OAUTH_STATE_EXPIRE_MINUTES),
+    }
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_oauth_state(state: str) -> str:
+    """Validate an OAuth ``state`` from :func:`create_oauth_state` and return the user id."""
+    invalid_state = HTTPException(status_code=400, detail="Invalid OAuth state")
+    try:
+        payload = jwt.decode(state, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        raise invalid_state
+    user_id = payload.get("sub")
+    if payload.get("type") != _OAUTH_STATE_TYPE or not user_id:
+        raise invalid_state
+    return user_id
+
+
 def set_refresh_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key="refresh_token",
@@ -79,9 +107,10 @@ def clear_refresh_cookie(response: Response) -> None:
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(database.get_db),
 ) -> models.User:
+    token = credentials.credentials if credentials else None
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
