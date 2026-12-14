@@ -51,5 +51,25 @@ class Settings:
         # Emails always treated as root (exempt from the chat rate limit).
         self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
+    # --- Public URLs and build info (read lazily so tests can override the env) ---
+    @property
+    def BACKEND_URL(self) -> str:
+        """Public URL of this backend. ``BACKEND_HOST`` is a deprecated fallback."""
+        for name in ("BACKEND_URL", "BACKEND_HOST"):
+            value = os.getenv(name, "").strip()
+            if value:
+                return value
+        return "http://localhost:8000"
+
+    @property
+    def APP_VERSION(self) -> str:
+        """Deployed version, injected at image build time."""
+        return os.getenv("APP_VERSION", "").strip() or "dev"
+
+    @property
+    def GIT_COMMIT(self) -> str:
+        """Short SHA of the deployed commit, injected at image build time."""
+        return (os.getenv("GIT_COMMIT", "").strip() or "local")[:7]
+
 
 settings = Settings()

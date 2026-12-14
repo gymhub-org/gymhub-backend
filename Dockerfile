@@ -18,6 +18,11 @@ RUN pip install -r requirements.txt && pip uninstall -y pip
 # Application code stays owned by root: the runtime user can read it, not modify it.
 COPY app/ app/
 
+# Build info reported by GET /health (set by release.yml).
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=local
+ENV APP_VERSION=$APP_VERSION GIT_COMMIT=$GIT_COMMIT
+
 RUN useradd --system --no-create-home --uid 10001 app
 USER 10001
 

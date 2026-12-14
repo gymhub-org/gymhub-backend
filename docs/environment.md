@@ -12,6 +12,8 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `HEALTH_PROVIDER` | Health data backend: `fitbit_legacy` (default). Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError`. `google` will be added with the Google Health provider |
 | `ENVIRONMENT` | `production` turns on `Secure` refresh cookies (`SameSite=None`) and **hides** `/docs`, `/redoc` and `/openapi.json` (they return 404). Any other value (default `development`) keeps them |
 | `FRONTEND_URL` | CORS origin (default `http://localhost:5173`) |
+| `BACKEND_URL` | Public URL of this backend, used to build the Fitbit OAuth callback (default `http://localhost:8000`). `BACKEND_HOST` is **deprecated**: it is still read as a fallback when `BACKEND_URL` is unset |
+| `APP_VERSION` / `GIT_COMMIT` | Build info reported by `GET /health` (`version`, `commit`). Set by the Docker build args of the same name in `release.yml`; default `dev` / `local` |
 | `ROOT_EMAILS` | Comma-separated admin emails |
 | `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |
 | `PEXELS_API_KEY` | Pexels image search — exercise library images |

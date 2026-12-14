@@ -20,6 +20,7 @@ import requests
 from sqlalchemy.orm import Session
 
 from .. import fitbit_utils, models
+from ..config import settings
 from .dto import (
     DailyMetrics,
     HealthActivity,
@@ -144,8 +145,7 @@ def _basic_auth_header() -> str:
 
 
 def _default_redirect_uri() -> str:
-    backend_host = os.getenv("BACKEND_HOST", "http://localhost:8000")
-    return os.getenv("FITBIT_REDIRECT_URI", f"{backend_host}/auth/fitbit/callback")
+    return os.getenv("FITBIT_REDIRECT_URI", f"{settings.BACKEND_URL}/auth/fitbit/callback")
 
 
 class LegacyFitbitProvider(HealthProvider):
