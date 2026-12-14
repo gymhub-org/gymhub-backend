@@ -11,6 +11,7 @@ from google.oauth2 import id_token
 from sqlalchemy.orm import Session
 
 from .. import auth, database, models, schemas
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,6 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 FITBIT_CLIENT_ID = os.getenv("FITBIT_CLIENT_ID")
 FITBIT_CLIENT_SECRET = os.getenv("FITBIT_CLIENT_SECRET")
-BACKEND_HOST = os.getenv("BACKEND_HOST", "http://localhost:8000")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -154,7 +154,7 @@ async def fitbit_auth_init(current_user: models.User = Depends(auth.get_current_
     from urllib.parse import quote
 
     scope = "activity heartrate location profile sleep weight"
-    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{BACKEND_HOST}/auth/fitbit/callback")
+    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{settings.BACKEND_URL}/auth/fitbit/callback")
     encoded_redirect = quote(redirect_uri, safe="")
 
     url = (
@@ -173,7 +173,7 @@ async def fitbit_auth_init(current_user: models.User = Depends(auth.get_current_
 async def fitbit_callback(code: str, state: str, db: Session = Depends(database.get_db)):
     """Callback endpoint for Fitbit OAuth — exchanges code for tokens."""
     user_id = auth.decode_oauth_state(state)
-    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{BACKEND_HOST}/auth/fitbit/callback")
+    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{settings.BACKEND_URL}/auth/fitbit/callback")
 
     token_url = "https://api.fitbit.com/oauth2/token"
     auth_header = base64.b64encode(

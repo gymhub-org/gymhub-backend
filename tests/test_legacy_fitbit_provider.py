@@ -76,7 +76,8 @@ def provider(db, tokens):
 def fitbit_credentials(monkeypatch):
     monkeypatch.setattr(fitbit_utils, "FITBIT_CLIENT_ID", "cid")
     monkeypatch.setattr(fitbit_utils, "FITBIT_CLIENT_SECRET", "secret")
-    monkeypatch.setenv("BACKEND_HOST", "http://api.test")
+    monkeypatch.delenv("BACKEND_HOST", raising=False)
+    monkeypatch.setenv("BACKEND_URL", "http://api.test")
     monkeypatch.delenv("FITBIT_REDIRECT_URI", raising=False)
 
 
@@ -436,6 +437,23 @@ def test_build_authorize_url_contains_oauth_parameters(provider):
     assert "state=user-1" in url
     assert "scope=activity heartrate location profile sleep weight" in url
     assert "redirect_uri=http%3A%2F%2Fapi.test%2Fauth%2Ffitbit%2Fcallback" in url
+
+
+def test_build_authorize_url_falls_back_to_deprecated_backend_host(provider, monkeypatch):
+    monkeypatch.delenv("BACKEND_URL", raising=False)
+    monkeypatch.setenv("BACKEND_HOST", "http://old.test")
+
+    url = provider.build_authorize_url("user-1")
+
+    assert "redirect_uri=http%3A%2F%2Fold.test%2Fauth%2Ffitbit%2Fcallback" in url
+
+
+def test_backend_url_wins_over_deprecated_backend_host(provider, monkeypatch):
+    monkeypatch.setenv("BACKEND_HOST", "http://old.test")
+
+    url = provider.build_authorize_url("user-1")
+
+    assert "api.test" in url and "old.test" not in url
 
 
 def test_build_authorize_url_honours_explicit_redirect(provider):

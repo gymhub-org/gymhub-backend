@@ -213,5 +213,7 @@ app.include_router(assistant.router)
 async def health_check():
     return {
         "status": "ok",
-        "commit": os.getenv("RENDER_GIT_COMMIT", "local")[:7],
+        "service": "gymhub-backend",
+        "version": settings.APP_VERSION,
+        "commit": settings.GIT_COMMIT,
     }
