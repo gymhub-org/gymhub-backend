@@ -223,10 +223,6 @@ class UserBase(BaseModel):
     name: str = Field(..., description="User's full name")
     picture_url: Optional[str] = Field(None, description="URL to the user's profile picture")
 
-class UserCreate(UserBase):
-    """Schema for creating a new user (e.g., for email/password sign-up)."""
-    password: str = Field(..., min_length=8, description="User's password")
-
 class UserUpdate(BaseModel):
     """Schema for updating optional user profile fields."""
     height_cm: Optional[float] = Field(None, description="User's height in centimetres", ge=50, le=300)
@@ -259,11 +255,6 @@ class GoogleAuthRequest(BaseModel):
 class FitbitAuthRequest(BaseModel):
     """Schema for Fitbit OAuth code exchange request."""
     code: str = Field(..., description="Authorization code from Fitbit OAuth")
-
-class UserLogin(BaseModel):
-    """Schema for traditional email/password login."""
-    email: EmailStr
-    password: str
 
 # Analytics Schemas
 class WeightProgressPoint(BaseModel):

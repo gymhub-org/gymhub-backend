@@ -12,13 +12,12 @@ def generate_uuid():
 class User(Base):
     """
     SQLAlchemy model for storing user information.
-    Users can be authenticated via OAuth (Google) or potentially traditional email/password.
+    Users authenticate only through Google OAuth.
     """
     __tablename__ = "users"
     id = Column(String, primary_key=True, default=generate_uuid) # UUID as primary key
     email = Column(String, unique=True, index=True, nullable=False)
     name = Column(String, nullable=True)
-    hashed_password = Column(String, nullable=True) # For potential email/password users
     picture_url = Column(String, nullable=True)
     is_root = Column(Integer, default=0) # 0 for regular user, 1 for root/admin
     height_cm = Column(Float, nullable=True)

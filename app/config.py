@@ -31,6 +31,13 @@ class Settings:
     """Typed view over the process environment."""
 
     def __init__(self) -> None:
+        # --- Deployment ---
+        # "production" enables secure cookies and hides the API docs
+        # (Swagger UI, ReDoc and the OpenAPI schema).
+        self.IS_PRODUCTION: bool = (
+            os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
+        )
+
         # --- GymChat rate limiting (applies to non-root users) ---
         # Messages allowed per fixed window, and the window length in MINUTES.
         # The window resets this many minutes after its first message. Lower

@@ -15,6 +15,7 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.middleware import SlowAPIMiddleware  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from .config import settings  # noqa: E402
 from .database import Base, engine  # noqa: E402
 from .routers import analytics, assistant, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
 
@@ -140,7 +141,14 @@ class SuppressClientDisconnectMiddleware:
             raise
 
 
-app = FastAPI(title="GymHub Backend v2")
+def api_docs_config(is_production: bool) -> dict:
+    """Return FastAPI kwargs that hide Swagger UI, ReDoc and the OpenAPI schema in production."""
+    if not is_production:
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -200,14 +208,6 @@ app.include_router(analytics.router)
 app.include_router(weight.router)
 app.include_router(feedback.router)
 app.include_router(assistant.router)
-
-@app.get("/")
-async def read_root():
-    """
-    Root endpoint for the GymHub Backend v2.
-    Returns a welcome message to indicate the API is running.
-    """
-    return {"message": "Welcome to GymHub API v2"}
 
 @app.get("/health")
 async def health_check():
