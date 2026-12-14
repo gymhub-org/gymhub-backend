@@ -1,27 +1,24 @@
-# CI: runs on every pull request to main and on every push to main.
-# It never publishes anything. Images are published by release.yml on a version tag.
-# The CI run of a push to main is also the gate for releases (see ci-gate in release.yml).
-# Only the final `ci-ok` job should be configured as a required status check.
+# CI: runs only on pull requests to main. It never publishes anything.
+# Nothing runs on pushes to main: the branch rule on main (required check `ci-ok` and
+# "branches must be up to date before merging") guarantees every merged commit already passed
+# CI on top of the latest main. Images are built and published only by release.yml on a vX.Y.Z tag.
+# Only the final `ci-ok` job is a required status check; skipped jobs count as passed.
 name: CI
 
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-# Pull requests cancel obsolete runs; runs on main are never cancelled so every SHA keeps its CI result.
+# A new push to the pull request cancels the previous, now obsolete, run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
-  # Decides which heavy jobs are needed. Pushes to main always run everything.
-  # "code" is true for any change outside documentation, which includes workflows,
-  # requirements and the Dockerfile.
+  # Decides which jobs are needed from the files the pull request changes.
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
@@ -30,11 +27,13 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      code: ${{ github.event_name == 'push' || steps.filter.outputs.code == 'true' }}
+      code: ${{ steps.filter.outputs.code }}
+      docker: ${{ steps.filter.outputs.docker }}
     steps:
+      # Every pattern of a filter must match (predicate-quantifier: every), so each multi-path
+      # filter is written as one brace pattern or as an include plus exclusions.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name == 'pull_request'
         with:
           predicate-quantifier: every
           filters: |
@@ -42,11 +41,13 @@ jobs:
               - '**'
               - '!**/*.md'
               - '!docs/**'
+            docker:
+              - '{Dockerfile,.dockerignore,requirements*.txt,.python-version,.github/workflows/**}'
+
 
   commits:
     name: Conventional Commits
-    if: github.event_name == 'pull_request'
-    uses: gymhub-org/.github/.github/workflows/reusable-conventional-commits.yml@3beb6e6addae18935aa108e36d6d38d3f65a3a20
+    uses: gymhub-org/.github/.github/workflows/reusable-conventional-commits.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
     permissions:
       contents: read
 
@@ -54,7 +55,7 @@ jobs:
     name: Lint and tests
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    uses: gymhub-org/.github/.github/workflows/reusable-python-checks.yml@3beb6e6addae18935aa108e36d6d38d3f65a3a20
+    uses: gymhub-org/.github/.github/workflows/reusable-python-checks.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
     permissions:
       contents: read
 
@@ -62,16 +63,17 @@ jobs:
     name: Trivy filesystem scan
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    uses: gymhub-org/.github/.github/workflows/reusable-trivy-fs.yml@3beb6e6addae18935aa108e36d6d38d3f65a3a20
+    uses: gymhub-org/.github/.github/workflows/reusable-trivy-fs.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
     permissions:
       contents: read
       security-events: write
 
+  # Only when the image definition or its dependencies change; the release builds the real image.
   docker:
     name: Docker build and Trivy image scan
     needs: changes
-    if: needs.changes.outputs.code == 'true'
-    uses: gymhub-org/.github/.github/workflows/reusable-docker-ci.yml@3beb6e6addae18935aa108e36d6d38d3f65a3a20
+    if: needs.changes.outputs.docker == 'true'
+    uses: gymhub-org/.github/.github/workflows/reusable-docker-ci.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
     with:
       image-name: gymhub-backend
     permissions:
@@ -84,8 +86,9 @@ jobs:
     needs: [changes, commits, test, trivy-fs, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Check results of the needed jobs
+      - name: Fail if any needed job failed or was cancelled
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

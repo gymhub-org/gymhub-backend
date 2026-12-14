@@ -1,9 +1,9 @@
 # Release: runs only when a semver tag vX.Y.Z is pushed.
 #   git tag vX.Y.Z && git push origin vX.Y.Z
-# The logic lives in the org reusable workflow: validate tag, require a green CI run for the
-# tagged commit, build each platform natively, blocking Trivy scan, push by digest, publish the
-# multi-arch ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z> and :latest, create the GitHub Release
-# and call the Dokploy webhook.
+# The logic lives in the org reusable workflow: validate the tag, build each platform natively,
+# blocking Trivy scan, push by digest, publish the multi-arch ghcr.io/gymhub-org/gymhub-backend:<X.Y.Z>
+# and :latest, create the GitHub Release and call the Dokploy webhook. Tests are not re-run: the
+# branch rule on main guarantees the tagged commit already passed `ci-ok`.
 name: Release
 
 on:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    uses: gymhub-org/.github/.github/workflows/reusable-release-image.yml@3beb6e6addae18935aa108e36d6d38d3f65a3a20
+    uses: gymhub-org/.github/.github/workflows/reusable-release-image.yml@3762bb6773dae527f1fd5b94ed438daad58e081d
     with:
       image: ghcr.io/gymhub-org/gymhub-backend
       title: GymHub Backend
@@ -29,4 +29,3 @@ jobs:
     permissions:
       contents: write
       packages: write
-      actions: read
