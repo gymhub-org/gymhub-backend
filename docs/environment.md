@@ -6,7 +6,8 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | Variable | Description |
 |---|---|
 | `DATABASE_URL` | `sqlite:///./test.db` for dev, PostgreSQL URL for prod |
-| `SECRET_KEY` | JWT signing key — no default fallback, app fails if missing. The AI server must use the same value |
+| `SECRET_KEY` | JWT signing key — no default fallback, app fails if missing. The AI server must use the same value. Access tokens carry `type: "access"`; `refresh` and `oauth_state` tokens are rejected by `get_current_user` |
+| `REFRESH_SECRET_KEY` | Optional signing key for refresh tokens; falls back to `SECRET_KEY`. A distinct value is recommended |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth + Calendar |
 | `FITBIT_CLIENT_ID` / `FITBIT_CLIENT_SECRET` | Fitbit integration (used by the `fitbit_legacy` health provider) |
 | `HEALTH_PROVIDER` | Health data backend: `fitbit_legacy` (default) or `google`. Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError` |
