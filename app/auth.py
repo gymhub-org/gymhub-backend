@@ -23,6 +23,10 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 REFRESH_TOKEN_EXPIRE_DAYS = 30
 OAUTH_STATE_EXPIRE_MINUTES = 10
 _OAUTH_STATE_TYPE = "oauth_state"
+_ACCESS_TOKEN_TYPE = "access"
+# Token types that must never authenticate an API call. Access tokens issued
+# before the explicit ``type`` claim existed carry no type and stay valid.
+_NON_ACCESS_TOKEN_TYPES = frozenset({"refresh", _OAUTH_STATE_TYPE})
 
 _PRODUCTION = settings.IS_PRODUCTION
 _COOKIE_SAMESITE = "none" if _PRODUCTION else "lax"
@@ -35,7 +39,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
     expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "type": _ACCESS_TOKEN_TYPE})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -124,6 +128,8 @@ async def get_current_user(
     )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("type") in _NON_ACCESS_TOKEN_TYPES:
+            raise credentials_exception
         email: str = payload.get("sub")
         if email is None:
             raise credentials_exception
