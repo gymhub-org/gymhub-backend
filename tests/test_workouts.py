@@ -145,6 +145,29 @@ async def test_list_workouts_date_filter(client, auth_headers):
 
 
 @pytest.mark.anyio
+async def test_filter_end_date_uses_start_time(client, auth_headers):
+    """A workout that starts before end_date is included even if it ends after it."""
+    await client.post(
+        "/workouts",
+        headers=auth_headers,
+        json={
+            "title": "Overnight",
+            "start_time": "2026-01-31T23:30:00",
+            "end_time": "2026-02-01T00:30:00",
+            "exercise_sets": [],
+        },
+    )
+
+    resp = await client.get(
+        "/workouts",
+        headers=auth_headers,
+        params={"end_date": "2026-02-01T00:00:00"},
+    )
+    assert resp.status_code == 200
+    assert [w["title"] for w in resp.json()] == ["Overnight"]
+
+
+@pytest.mark.anyio
 async def test_update_workout(client, auth_headers, sample_exercise):
     create_resp = await client.post(
         "/workouts",
