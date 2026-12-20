@@ -232,7 +232,9 @@ class User(UserBase):
     id: str = Field(..., description="Unique identifier of the user")
     is_root: int = Field(0, description="User's root status (0: regular, 1: root)")
     has_calendar: bool = Field(False, description="Indicates if user has connected a Google Calendar")
-    fitbit_connected: bool = Field(False, description="Indicates if user has connected Fitbit")
+    fitbit_connected: bool = Field(False, description="True when a health provider (Google Health or legacy Fitbit) is connected. Kept for backward compatibility; prefer health_connected")
+    health_connected: bool = Field(False, description="Indicates if user has connected Google Health")
+    health_reconnect_required: bool = Field(False, description="True for legacy Fitbit users who must reconnect through Google Health")
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
 
     model_config = ConfigDict(from_attributes=True)

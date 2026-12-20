@@ -17,7 +17,7 @@ from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, engine  # noqa: E402
-from .routers import analytics, assistant, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
+from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -233,6 +233,7 @@ async def global_exception_handler(request, exc):
 
 # Include routers — fitbit_sync before workouts so specific paths match before /{workout_id}
 app.include_router(auth_routes.router)
+app.include_router(auth_health.router)
 app.include_router(exercises.router)
 app.include_router(exercise_requests.router)
 app.include_router(fitbit_health.router)

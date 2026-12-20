@@ -29,6 +29,7 @@ tests/      pytest suite
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects
   - `analytics.py` — aggregated stats: KPIs, frequency, volume, PRs, Fitbit summary
   - `fitbit_sync.py` — manual and scheduled Fitbit activity sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback
+  - `auth_health.py` — Google Health OAuth under `/auth/health`: `GET` (authorization URL, signed `state`), `GET /callback` (stores encrypted tokens in `health_*`, clears legacy `fitbit_*` tokens, redirects to the frontend `/health-success` or `/health-error?reason=<CODE>`), `GET /status`, `DELETE` (revokes and clears tokens, keeps synced data)
   - `fitbit_health.py` — Fitbit health data: daily activity, sleep logs
 
 ---
