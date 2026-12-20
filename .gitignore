@@ -67,3 +67,6 @@ package-lock.json
 .codegraph/
 graphify-out/
 SESSION_SUMMARY.md
+
+# Raw Google Health captures: personal data, never commit (see scripts/README-health-capture.md)
+.health-capture/

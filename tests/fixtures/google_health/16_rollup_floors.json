@@ -1,0 +1,185 @@
+{
+  "label": "rollup_floors",
+  "request": {
+    "method": "POST",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/floors/dataPoints:dailyRollUp",
+    "body": {
+      "range": {
+        "start": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          }
+        },
+        "end": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          }
+        }
+      },
+      "windowSizeDays": 1
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "rollupDataPoints": [
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "1"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "0"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "1"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "0"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "0"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "6"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "floors": {
+          "countSum": "12"
+        }
+      }
+    ]
+  }
+}

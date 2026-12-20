@@ -1,0 +1,252 @@
+{
+  "label": "rollup_active-minutes",
+  "request": {
+    "method": "POST",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/active-minutes/dataPoints:dailyRollUp",
+    "body": {
+      "range": {
+        "start": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          }
+        },
+        "end": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          }
+        }
+      },
+      "windowSizeDays": 1
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "rollupDataPoints": [
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "99"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "65"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "108"
+            },
+            {
+              "activityLevel": "MODERATE",
+              "activeMinutesSum": "9"
+            },
+            {
+              "activityLevel": "VIGOROUS",
+              "activeMinutesSum": "23"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "113"
+            },
+            {
+              "activityLevel": "MODERATE",
+              "activeMinutesSum": "19"
+            },
+            {
+              "activityLevel": "VIGOROUS",
+              "activeMinutesSum": "47"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "31"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "120"
+            },
+            {
+              "activityLevel": "MODERATE",
+              "activeMinutesSum": "11"
+            },
+            {
+              "activityLevel": "VIGOROUS",
+              "activeMinutesSum": "4"
+            }
+          ]
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "activeMinutes": {
+          "activeMinutesRollupByActivityLevel": [
+            {
+              "activityLevel": "LIGHT",
+              "activeMinutesSum": "126"
+            },
+            {
+              "activityLevel": "MODERATE",
+              "activeMinutesSum": "5"
+            },
+            {
+              "activityLevel": "VIGOROUS",
+              "activeMinutesSum": "19"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
