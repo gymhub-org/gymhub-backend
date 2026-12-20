@@ -99,21 +99,24 @@ def _migrate_abdomen(db: Session) -> None:
     db.commit()
 
 
-@router.get("/muscles", response_model=List[schemas.Muscle])
-async def get_muscles(db: Session = Depends(database.get_db)):
-    """
-    Retrieves a list of all available muscle groups.
-    If muscles do not exist, they are initialized from VALID_MUSCLES.
-    """
-    # One-time migration: merge legacy "abdominales" muscle into "abdomen"
-    _migrate_abdomen(db)
+def seed_muscles(db: Session) -> None:
+    """Idempotently merge legacy muscles and create the missing default ones.
 
-    # Initialize muscles if they don't exist
+    Runs once at application startup, never inside a request.
+    """
+    _migrate_abdomen(db)
+    existing = {name for (name,) in db.query(models.Muscle.name).all()}
     for m_name in VALID_MUSCLES:
-        if not db.query(models.Muscle).filter(models.Muscle.name == m_name).first():
+        if m_name not in existing:
             db.add(models.Muscle(name=m_name))
     db.commit()
+
+
+@router.get("/muscles", response_model=List[schemas.Muscle])
+async def get_muscles(db: Session = Depends(database.get_db)):
+    """Retrieves a list of all available muscle groups (pure read)."""
     return db.query(models.Muscle).all()
+
 
 @router.post("/muscles", response_model=schemas.Muscle)
 async def create_muscle(
