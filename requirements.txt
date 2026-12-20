@@ -5,6 +5,7 @@ SQLAlchemy==2.0.54
 psycopg2-binary==2.9.13
 python-dotenv==1.0.1
 python-jose[cryptography]==3.5.0
+cryptography==51.0.1
 requests==2.34.2
 defusedxml==0.7.1
 google-api-python-client==2.120.0

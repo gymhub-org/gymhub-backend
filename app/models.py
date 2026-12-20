@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, text
 from sqlalchemy.orm import relationship
 import uuid
+from .crypto import EncryptedString
 from .database import Base
 
 # Helper function to generate UUIDs for primary keys
@@ -41,6 +42,14 @@ class UserTokens(Base):
     fitbit_id = Column(String, nullable=True)
     fitbit_access_token = Column(String, nullable=True)
     fitbit_refresh_token = Column(String, nullable=True)
+
+    # Provider-neutral health credentials (Google Health). Tokens are encrypted at rest.
+    health_user_id = Column(String, nullable=True)
+    health_legacy_user_id = Column(String, nullable=True)  # Fitbit user id, relates old data
+    health_access_token = Column(EncryptedString, nullable=True)
+    health_refresh_token = Column(EncryptedString, nullable=True)
+    health_token_expires_at = Column(DateTime, nullable=True)
+    health_scopes = Column(String, nullable=True)
 
     google_calendar_sync_token = Column(String, nullable=True)
 
@@ -123,6 +132,8 @@ class SleepLog(Base):
     minutes_wake = Column(Integer, default=0, nullable=False)
     is_main_sleep = Column(Boolean, default=True, nullable=False)
     log_type = Column(String, nullable=True)
+    provider = Column(String, default="fitbit_legacy", server_default="fitbit_legacy", nullable=False)
+    external_id = Column(String, nullable=True)  # Provider-neutral record id (mirrors fitbit_log_id for legacy rows)
 
     user = relationship("User")
 
@@ -142,6 +153,7 @@ class DailyHealth(Base):
     minutes_fairly_active = Column(Integer, default=0, nullable=False)
     minutes_very_active = Column(Integer, default=0, nullable=False)
     distance_km = Column(Float, default=0.0, nullable=False)
+    provider = Column(String, default="fitbit_legacy", server_default="fitbit_legacy", nullable=False)
 
     user = relationship("User")
 
@@ -165,6 +177,8 @@ class FitbitData(Base):
     azm_peak = Column(Integer, default=0, nullable=False)
     has_gps = Column(Boolean, default=False, nullable=False)
     calendar_fix_applied = Column(Boolean, default=False, nullable=False, server_default=text("FALSE"))
+    provider = Column(String, default="fitbit_legacy", server_default="fitbit_legacy", nullable=False)
+    external_id = Column(String, nullable=True)  # Provider-neutral record id (mirrors fitbit_log_id for legacy rows)
 
     workout = relationship("Workout", back_populates="fitbit_data")
 

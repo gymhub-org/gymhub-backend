@@ -19,6 +19,7 @@ tests/      pytest suite
 - **`auth.py`** — JWT creation/verification, `get_current_user` / `get_current_root_user` FastAPI dependencies, signed OAuth `state` (`create_oauth_state` / `decode_oauth_state`). Login is Google-only: clients send the issued JWT as an `HTTPBearer` token; there is no username/password flow.
 - **`calendar_utils.py`** — Parse and generate Google Calendar event descriptions for workouts.
 - **`fitbit_utils.py`** — Fitbit OAuth token refresh and activity data fetching. Calendar sync routes opt into strict, typed provider diagnostics while other consumers retain compatibility behavior.
+- **`crypto.py`** — Fernet helper and `EncryptedString` column type used for health tokens at rest (key: `HEALTH_TOKEN_ENCRYPTION_KEY`).
 - **`health/`** — Provider-agnostic health data layer. `HealthProvider` (`provider.py`) is the interface (auth, workouts, GPS route, sleep, daily metrics); `dto.py` holds the neutral dataclasses routers must consume; `errors.py` maps provider failures (stage, code, retryability, rate-limit hints) to neutral `HealthProviderError` subtypes; `legacy_fitbit.py` wraps `fitbit_utils` as `LegacyFitbitProvider`; `factory.py` builds the provider selected by `HEALTH_PROVIDER` (default `fitbit_legacy`).
 - **`services/google_calendar.py`** — Google Calendar API client: create, update, and delete events.
 - **`routers/`**:

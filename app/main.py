@@ -39,6 +39,21 @@ _COLUMN_MIGRATIONS = [
     ("fitbit_data", "calendar_fix_applied", "BOOLEAN"),
 ]
 
+# Provider-neutral health columns. Rows that predate them are legacy Fitbit data.
+_HEALTH_COLUMN_MIGRATIONS = [
+    ("user_tokens", "health_user_id", "VARCHAR"),
+    ("user_tokens", "health_legacy_user_id", "VARCHAR"),
+    ("user_tokens", "health_access_token", "VARCHAR"),
+    ("user_tokens", "health_refresh_token", "VARCHAR"),
+    ("user_tokens", "health_token_expires_at", "TIMESTAMP"),
+    ("user_tokens", "health_scopes", "VARCHAR"),
+    ("sleep_logs", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("sleep_logs", "external_id", "VARCHAR"),
+    ("daily_health", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("fitbit_data", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("fitbit_data", "external_id", "VARCHAR"),
+]
+
 
 def _add_column_if_missing(conn, table: str, column: str, col_type: str) -> None:
     """Add a column via ALTER TABLE, ignoring the error if it already exists.
@@ -57,9 +72,28 @@ def _add_column_if_missing(conn, table: str, column: str, col_type: str) -> None
         conn.rollback()
 
 
+def apply_health_migrations(conn) -> None:
+    """Add the neutral health columns and backfill ``external_id`` from legacy ids.
+
+    Idempotent: safe to run on every startup.
+    """
+    for table, column, col_type in _HEALTH_COLUMN_MIGRATIONS:
+        _add_column_if_missing(conn, table, column, col_type)
+    for table in ("sleep_logs", "fitbit_data"):
+        try:
+            conn.execute(text(
+                f"UPDATE {table} SET external_id = fitbit_log_id "
+                "WHERE external_id IS NULL AND fitbit_log_id IS NOT NULL"
+            ))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+
+
 with engine.connect() as conn:
     for _table, _column, _type in _COLUMN_MIGRATIONS:
         _add_column_if_missing(conn, _table, _column, _type)
+    apply_health_migrations(conn)
     try:
         conn.execute(text(
             "ALTER TABLE exercise_requests ADD COLUMN exercise_id VARCHAR "

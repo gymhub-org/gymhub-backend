@@ -62,6 +62,11 @@ class Settings:
         return "http://localhost:8000"
 
     @property
+    def HEALTH_TOKEN_ENCRYPTION_KEY(self) -> str:
+        """Fernet key encrypting health provider tokens at rest (empty when unset)."""
+        return os.getenv("HEALTH_TOKEN_ENCRYPTION_KEY", "").strip()
+
+    @property
     def APP_VERSION(self) -> str:
         """Deployed version, injected at image build time."""
         return os.getenv("APP_VERSION", "").strip() or "dev"
