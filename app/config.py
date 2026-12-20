@@ -51,6 +51,17 @@ class Settings:
         # Emails always treated as root (exempt from the chat rate limit).
         self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
+    def health_config_problems(self) -> list[str]:
+        """Return the env vars missing for the selected health provider (empty when ready)."""
+        if os.getenv("HEALTH_PROVIDER", "").strip().lower() != "google":
+            return []
+        required = {
+            "GOOGLE_HEALTH_CLIENT_ID": self.GOOGLE_HEALTH_CLIENT_ID,
+            "GOOGLE_HEALTH_CLIENT_SECRET": self.GOOGLE_HEALTH_CLIENT_SECRET,
+            "HEALTH_TOKEN_ENCRYPTION_KEY": self.HEALTH_TOKEN_ENCRYPTION_KEY,
+        }
+        return [name for name, value in required.items() if not value]
+
     # --- Public URLs and build info (read lazily so tests can override the env) ---
     @property
     def BACKEND_URL(self) -> str:

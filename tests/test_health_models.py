@@ -109,3 +109,26 @@ def test_migration_adds_columns_and_backfills_legacy_rows():
         )
         assert conn.execute(text("SELECT provider FROM daily_health")).scalar() == "fitbit_legacy"
         conn.execute(text("SELECT health_user_id, health_token_expires_at FROM user_tokens"))
+
+
+def test_google_health_config_problems(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setenv("HEALTH_PROVIDER", "google")
+    monkeypatch.delenv("GOOGLE_HEALTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_HEALTH_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("HEALTH_TOKEN_ENCRYPTION_KEY", raising=False)
+    assert settings.health_config_problems() == [
+        "GOOGLE_HEALTH_CLIENT_ID",
+        "GOOGLE_HEALTH_CLIENT_SECRET",
+        "HEALTH_TOKEN_ENCRYPTION_KEY",
+    ]
+
+    monkeypatch.setenv("GOOGLE_HEALTH_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_HEALTH_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("HEALTH_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    assert settings.health_config_problems() == []
+
+    monkeypatch.setenv("HEALTH_PROVIDER", "fitbit_legacy")
+    monkeypatch.delenv("GOOGLE_HEALTH_CLIENT_ID")
+    assert settings.health_config_problems() == []
