@@ -225,7 +225,7 @@ async def list_workouts(
     if start_date:
         query = query.filter(models.Workout.start_time >= start_date)
     if end_date:
-        query = query.filter(models.Workout.end_time <= end_date)
+        query = query.filter(models.Workout.start_time <= end_date)
     return query.order_by(models.Workout.start_time.desc()).all()
 
 
