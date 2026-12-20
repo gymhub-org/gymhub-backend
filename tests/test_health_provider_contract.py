@@ -15,6 +15,7 @@ from app.health import (
 )
 
 EXPECTED_OPERATIONS = {
+    "is_connected",
     "build_authorize_url",
     "exchange_code",
     "refresh_access_token",

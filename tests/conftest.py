@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing")
 os.environ.setdefault("TESTING", "true")
+os.environ.setdefault("HEALTH_TOKEN_ENCRYPTION_KEY", "kKfOPiVnQwK6Jqa2Z0jUq2uQ1vOe1m8m3mQ0tq2s5xk=")
 
 from app.main import app  # noqa: E402
 from app.database import Base, get_db  # noqa: E402

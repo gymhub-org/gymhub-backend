@@ -223,6 +223,7 @@ async def test_update_workout_fitbit_weights(client, auth_headers, db):
 
     mock_activity = {
         "logId": 12340001,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 400,
         "averageHeartRate": 140,
         "duration": 3600000,
@@ -276,6 +277,7 @@ async def test_update_workout_fitbit_run_activity(client, auth_headers, db):
 
     mock_activity = {
         "logId": 12340002,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 500,
         "averageHeartRate": 165,
         "duration": 3600000,
@@ -522,6 +524,7 @@ async def test_update_workout_fitbit_run_with_cardio_exercise(client, auth_heade
 
     mock_activity = {
         "logId": 99990001,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 450,
         "averageHeartRate": 160,
         "duration": 3600000,

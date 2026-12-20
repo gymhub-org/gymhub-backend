@@ -1,0 +1,21 @@
+{
+  "label": "identity",
+  "request": {
+    "method": "GET",
+    "url": "https://health.googleapis.com/v4/users/me/identity",
+    "body": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "name": "users/me/identity",
+    "legacyUserId": "XXXXX1",
+    "healthUserId": "9000000000000000002"
+  }
+}

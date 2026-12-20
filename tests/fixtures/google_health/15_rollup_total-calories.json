@@ -1,0 +1,185 @@
+{
+  "label": "rollup_total-calories",
+  "request": {
+    "method": "POST",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/total-calories/dataPoints:dailyRollUp",
+    "body": {
+      "range": {
+        "start": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          }
+        },
+        "end": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          }
+        }
+      },
+      "windowSizeDays": 1
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "rollupDataPoints": [
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2701.0535055641785
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 30
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2447.9942529000728
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 29
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2689.709590477318
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 28
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 3176.9035221362983
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 27
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2380.37701335828
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 26
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2875.0720345435084
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 25
+          },
+          "time": {}
+        },
+        "totalCalories": {
+          "kcalSum": 2605.9020697067413
+        }
+      }
+    ]
+  }
+}

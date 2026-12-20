@@ -1,0 +1,62 @@
+{
+  "label": "rollup_daily-resting-heart-rate",
+  "request": {
+    "method": "POST",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/daily-resting-heart-rate/dataPoints:dailyRollUp",
+    "body": {
+      "range": {
+        "start": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 24
+          }
+        },
+        "end": {
+          "date": {
+            "year": 2026,
+            "month": 1,
+            "day": 31
+          }
+        }
+      },
+      "windowSizeDays": 1
+    }
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "DailyRollup is not supported for data type daily-resting-heart-rate, but the following actions are supported: list, reconcile",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "UNSUPPORTED_DATA_TYPE_ACTION",
+          "domain": "health.googleapis.com",
+          "metadata": {
+            "allowed_actions": "list,reconcile",
+            "attempted_action": "dailyRollup",
+            "data_type": "daily-resting-heart-rate"
+          }
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          "fieldViolations": [
+            {
+              "field": "action",
+              "description": "DailyRollup is not supported for data type daily-resting-heart-rate, but the following actions are supported: list, reconcile"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -19,7 +19,8 @@ tests/      pytest suite
 - **`auth.py`** — JWT creation/verification, `get_current_user` / `get_current_root_user` FastAPI dependencies, signed OAuth `state` (`create_oauth_state` / `decode_oauth_state`). Login is Google-only: clients send the issued JWT as an `HTTPBearer` token; there is no username/password flow.
 - **`calendar_utils.py`** — Parse and generate Google Calendar event descriptions for workouts.
 - **`fitbit_utils.py`** — Fitbit OAuth token refresh and activity data fetching. Calendar sync routes opt into strict, typed provider diagnostics while other consumers retain compatibility behavior.
-- **`health/`** — Provider-agnostic health data layer. `HealthProvider` (`provider.py`) is the interface (auth, workouts, GPS route, sleep, daily metrics); `dto.py` holds the neutral dataclasses routers must consume; `errors.py` maps provider failures (stage, code, retryability, rate-limit hints) to neutral `HealthProviderError` subtypes; `legacy_fitbit.py` wraps `fitbit_utils` as `LegacyFitbitProvider`; `factory.py` builds the provider selected by `HEALTH_PROVIDER` (default `fitbit_legacy`).
+- **`crypto.py`** — Fernet helper and `EncryptedString` column type used for health tokens at rest (key: `HEALTH_TOKEN_ENCRYPTION_KEY`).
+- **`health/`** — Provider-agnostic health data layer. `HealthProvider` (`provider.py`) is the interface (auth, workouts, GPS route, sleep, daily metrics); `dto.py` holds the neutral dataclasses routers must consume; `errors.py` maps provider failures (stage, code, retryability, rate-limit hints) to neutral `HealthProviderError` subtypes; `legacy_fitbit.py` wraps `fitbit_utils` as `LegacyFitbitProvider`; `google_health.py` is `GoogleHealthProvider` (Google Health API v4: exercise, sleep, daily roll-ups, TCX route, token refresh), with `google_http.py` as its transport and neutral error mapping and `tcx.py` as the shared TCX route parser; `factory.py` builds the provider selected by `HEALTH_PROVIDER` (default `fitbit_legacy`; `google` selects the Google Health provider).
 - **`services/google_calendar.py`** — Google Calendar API client: create, update, and delete events.
 - **`routers/`**:
   - `auth_routes.py` — Google OAuth login, token refresh/logout, Fitbit OAuth connect/callback. The Fitbit `state` is a signed, 10-minute JWT bound to the user; the callback rejects anything else with 400 before exchanging the code
@@ -27,8 +28,9 @@ tests/      pytest suite
   - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects
   - `analytics.py` — aggregated stats: KPIs, frequency, volume, PRs, Fitbit summary
-  - `fitbit_sync.py` — manual and scheduled Fitbit activity sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback
-  - `fitbit_health.py` — Fitbit health data: daily activity, sleep logs
+  - `fitbit_sync.py` — activity sync through the selected `HealthProvider` (DTOs, `HealthProviderError`); routes `GET /workouts/health-pending`, `POST /workouts/sync-health-bulk`, `POST /workouts/sync-health-create-missing`, `POST /workouts/{id}/sync-health` with the old `*-fitbit-*` paths kept as deprecated aliases. Rows keep the `fitbit_data` table, with `fitbit_log_id` holding the provider activity id plus neutral `external_id` and `provider`. Manual and scheduled sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback
+  - `auth_health.py` — Google Health OAuth under `/auth/health`: `GET` (authorization URL, signed `state`), `GET /callback` (stores encrypted tokens in `health_*`, clears legacy `fitbit_*` tokens, redirects to the frontend `/health-success` or `/health-error?reason=<CODE>`), `GET /status`, `DELETE` (revokes and clears tokens, keeps synced data)
+  - `fitbit_health.py` — health data (daily metrics, sleep logs) through the selected provider; served under `/health/*` (`sync`, `sync-status`, `sleep`, `daily`) with `/fitbit/*` kept as a deprecated alias. A night stored by another provider is merged by time overlap, not by id
 
 ---
 

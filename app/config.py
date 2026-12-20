@@ -51,6 +51,17 @@ class Settings:
         # Emails always treated as root (exempt from the chat rate limit).
         self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
+    def health_config_problems(self) -> list[str]:
+        """Return the env vars missing for the selected health provider (empty when ready)."""
+        if os.getenv("HEALTH_PROVIDER", "").strip().lower() != "google":
+            return []
+        required = {
+            "GOOGLE_HEALTH_CLIENT_ID": self.GOOGLE_HEALTH_CLIENT_ID,
+            "GOOGLE_HEALTH_CLIENT_SECRET": self.GOOGLE_HEALTH_CLIENT_SECRET,
+            "HEALTH_TOKEN_ENCRYPTION_KEY": self.HEALTH_TOKEN_ENCRYPTION_KEY,
+        }
+        return [name for name, value in required.items() if not value]
+
     # --- Public URLs and build info (read lazily so tests can override the env) ---
     @property
     def BACKEND_URL(self) -> str:
@@ -60,6 +71,21 @@ class Settings:
             if value:
                 return value
         return "http://localhost:8000"
+
+    @property
+    def HEALTH_TOKEN_ENCRYPTION_KEY(self) -> str:
+        """Fernet key encrypting health provider tokens at rest (empty when unset)."""
+        return os.getenv("HEALTH_TOKEN_ENCRYPTION_KEY", "").strip()
+
+    @property
+    def GOOGLE_HEALTH_CLIENT_ID(self) -> str:
+        """OAuth client id of the "GymHub Health" client (separate from login/Calendar)."""
+        return os.getenv("GOOGLE_HEALTH_CLIENT_ID", "").strip()
+
+    @property
+    def GOOGLE_HEALTH_CLIENT_SECRET(self) -> str:
+        """OAuth client secret of the "GymHub Health" client."""
+        return os.getenv("GOOGLE_HEALTH_CLIENT_SECRET", "").strip()
 
     @property
     def APP_VERSION(self) -> str:

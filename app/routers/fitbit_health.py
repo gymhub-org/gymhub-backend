@@ -6,34 +6,14 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import auth, database, fitbit_utils, models, schemas
+from .. import auth, database, models, schemas
+from ..health import HealthProvider, SleepSession, get_health_provider
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/fitbit", tags=["fitbit-health"])
-
-_DAILY_RESOURCES = [
-    "steps",
-    "floors",
-    "calories",
-    "distance",
-    "minutesSedentary",
-    "minutesLightlyActive",
-    "minutesFairlyActive",
-    "minutesVeryActive",
-]
-
-_RESOURCE_FIELD_MAP = {
-    "steps": "steps",
-    "floors": "floors",
-    "calories": "calories_out",
-    "distance": "distance_km",
-    "minutesSedentary": "minutes_sedentary",
-    "minutesLightlyActive": "minutes_lightly_active",
-    "minutesFairlyActive": "minutes_fairly_active",
-    "minutesVeryActive": "minutes_very_active",
-}
-
+router = APIRouter(prefix="/health", tags=["health"])
+# Deprecated prefix kept for backward compatibility: same handlers under /fitbit.
+legacy_router = APIRouter(prefix="/fitbit", tags=["fitbit-health"], deprecated=True)
 
 def _apply_upsert(db: Session, existing, model_class, fields: dict) -> None:
     if existing:
@@ -89,125 +69,108 @@ def _determine_sync_range(db: Session, user_id: str, full: bool = False) -> tupl
     return from_date, to_date
 
 
-def _upsert_sleep(db: Session, user_id: str, entry: dict) -> bool:
-    """Upsert a SleepLog from a raw Fitbit sleep entry. Returns True if saved."""
-    log_id = str(entry.get("logId", ""))
-    if not log_id:
+def _upsert_sleep(db: Session, user_id: str, session: SleepSession, provider: str) -> bool:
+    """Upsert a SleepLog from a neutral sleep session. Returns True if saved.
+
+    Matching order: same provider + external id, then any stored night of this
+    user that overlaps the session's time window (so a legacy Fitbit row and a
+    Google Health row of the same night collapse into one, as ids differ).
+    """
+    if not session.external_id:
         return False
-
-    levels = entry.get("levels", {})
-    summary = levels.get("summary", {})
-
-    def _parse_dt(val: Optional[str]) -> Optional[datetime]:
-        if not val:
-            return None
-        try:
-            return datetime.fromisoformat(val.replace("Z", "+00:00")).replace(tzinfo=None)
-        except ValueError:
-            return None
 
     fields = dict(
         user_id=user_id,
-        fitbit_log_id=log_id,
-        date=entry.get("dateOfSleep", ""),
-        start_time=_parse_dt(entry.get("startTime")),
-        end_time=_parse_dt(entry.get("endTime")),
-        duration_ms=entry.get("duration", 0),
-        efficiency=entry.get("efficiency", 0),
-        minutes_asleep=entry.get("minutesAsleep", 0),
-        minutes_awake=entry.get("minutesAwake", 0),
-        minutes_to_fall_asleep=entry.get("minutesToFallAsleep", 0),
-        time_in_bed=entry.get("timeInBed", 0),
-        minutes_deep=summary.get("deep", {}).get("minutes", 0),
-        minutes_light=summary.get("light", {}).get("minutes", 0),
-        minutes_rem=summary.get("rem", {}).get("minutes", 0),
-        minutes_wake=summary.get("wake", {}).get("minutes", 0),
-        is_main_sleep=bool(entry.get("isMainSleep", True)),
-        log_type=entry.get("logType"),
+        provider=provider,
+        external_id=session.external_id,
+        fitbit_log_id=session.external_id,
+        date=session.date,
+        start_time=session.start_time,
+        end_time=session.end_time,
+        duration_ms=session.duration_ms,
+        efficiency=session.efficiency,
+        minutes_asleep=session.minutes_asleep,
+        minutes_awake=session.minutes_awake,
+        minutes_to_fall_asleep=session.minutes_to_fall_asleep,
+        time_in_bed=session.time_in_bed,
+        minutes_deep=session.minutes_deep,
+        minutes_light=session.minutes_light,
+        minutes_rem=session.minutes_rem,
+        minutes_wake=session.minutes_wake,
+        is_main_sleep=session.is_main_sleep,
+        log_type=session.log_type,
     )
 
     existing = (
         db.query(models.SleepLog)
-        .filter(models.SleepLog.fitbit_log_id == log_id)
+        .filter(
+            models.SleepLog.user_id == user_id,
+            models.SleepLog.provider == provider,
+            models.SleepLog.external_id == session.external_id,
+        )
         .first()
     )
+    if existing is None and session.start_time and session.end_time:
+        existing = (
+            db.query(models.SleepLog)
+            .filter(
+                models.SleepLog.user_id == user_id,
+                models.SleepLog.start_time < session.end_time,
+                models.SleepLog.end_time > session.start_time,
+            )
+            .first()
+        )
     _apply_upsert(db, existing, models.SleepLog, fields)
     return True
 
 
 def _sync_sleep_range(
     db: Session,
-    user_tokens: models.UserTokens,
+    provider: HealthProvider,
     user_id: str,
     from_date: str,
     to_date: str,
 ) -> int:
-    """Fetch sleep records for the range using the list endpoint and upsert. Returns count."""
+    """Fetch sleep sessions for the range and upsert them. Returns count."""
     before_date = (
         datetime.strptime(to_date, "%Y-%m-%d") + timedelta(days=1)
     ).strftime("%Y-%m-%d")
 
-    entries = fitbit_utils.get_sleep_list(db, user_tokens, before_date, limit=100)
+    sessions = provider.list_sleep(before_date, limit=100)
     saved = 0
-    for entry in entries:
-        date_str = entry.get("dateOfSleep", "")
-        if date_str < from_date:
-            break  # list is sorted desc — stop once outside window
-        if _upsert_sleep(db, user_id, entry):
+    for session in sessions:
+        if session.date < from_date:
+            break  # list is sorted newest first — stop once outside window
+        if _upsert_sleep(db, user_id, session, provider.name):
             saved += 1
     return saved
 
 
 def _sync_daily_range(
     db: Session,
-    user_tokens: models.UserTokens,
+    provider: HealthProvider,
     user_id: str,
     from_date: str,
     to_date: str,
 ) -> int:
-    """Fetch daily activity data using batch time-series endpoints and upsert. Returns day count."""
-    # One call per resource covers the entire date range
-    ts: dict[str, dict[str, int | float]] = {}
-
-    for resource in _DAILY_RESOURCES:
-        try:
-            rows = fitbit_utils.get_activity_time_series(
-                db, user_tokens, resource, from_date, to_date
-            )
-            field = _RESOURCE_FIELD_MAP[resource]
-            for row in rows:
-                date = row["dateTime"]
-                ts.setdefault(date, {})[field] = int(float(row.get("value", 0)))
-        except Exception as e:
-            logger.warning("Time series fetch error for %s: %s", resource, e)
-
-    # Resting heart rate — separate endpoint with different response shape
-    try:
-        hr_by_date = fitbit_utils.get_resting_hr_time_series(
-            db, user_tokens, from_date, to_date
-        )
-        for date, rhr in hr_by_date.items():
-            ts.setdefault(date, {})["resting_heart_rate"] = rhr
-    except Exception as e:
-        logger.warning("Resting HR time series error: %s", e)
-
-    # Upsert each date
-    for date_str, values in ts.items():
+    """Fetch daily metrics for the range and upsert them. Returns day count."""
+    metrics = provider.get_daily_metrics(from_date, to_date)
+    for day in metrics:
         existing = (
             db.query(models.DailyHealth)
             .filter(
                 models.DailyHealth.user_id == user_id,
-                models.DailyHealth.date == date_str,
+                models.DailyHealth.date == day.date,
             )
             .first()
         )
-        fields = {"user_id": user_id, "date": date_str, **values}
+        fields = {"user_id": user_id, "date": day.date, "provider": provider.name, **day.values()}
         _apply_upsert(db, existing, models.DailyHealth, fields)
-
-    return len(ts)
+    return len(metrics)
 
 
 @router.post("/sync", response_model=dict)
+@legacy_router.post("/sync", response_model=dict)
 async def sync_health_data(
     full: bool = Query(False, description="Force a full 365-day re-sync instead of incremental"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -224,7 +187,8 @@ async def sync_health_data(
         .filter(models.UserTokens.user_id == current_user.id)
         .first()
     )
-    if not user_tokens or not user_tokens.fitbit_access_token:
+    provider = get_health_provider(db, user_tokens) if user_tokens else None
+    if provider is None or not provider.is_connected():
         return {"sleep_synced": 0, "days_synced": 0, "error": "Fitbit not connected"}
 
     from_date, to_date = _determine_sync_range(db, current_user.id, full=full)
@@ -234,12 +198,12 @@ async def sync_health_data(
     days_synced = 0
 
     try:
-        sleep_synced = _sync_sleep_range(db, user_tokens, current_user.id, from_date, to_date)
+        sleep_synced = _sync_sleep_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:
         logger.error("Sleep sync failed: %s", e)
 
     try:
-        days_synced = _sync_daily_range(db, user_tokens, current_user.id, from_date, to_date)
+        days_synced = _sync_daily_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:
         logger.error("Daily sync failed: %s", e)
 
@@ -253,6 +217,7 @@ async def sync_health_data(
 
 
 @router.get("/sync-status", response_model=dict)
+@legacy_router.get("/sync-status", response_model=dict)
 async def get_sync_status(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -268,6 +233,7 @@ async def get_sync_status(
 
 
 @router.get("/sleep", response_model=List[schemas.SleepLog])
+@legacy_router.get("/sleep", response_model=List[schemas.SleepLog])
 async def get_sleep_logs(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),
@@ -288,6 +254,7 @@ async def get_sleep_logs(
 
 
 @router.get("/daily", response_model=List[schemas.DailyHealth])
+@legacy_router.get("/daily", response_model=List[schemas.DailyHealth])
 async def get_daily_health(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),

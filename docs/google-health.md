@@ -1,0 +1,90 @@
+# Google Health integration
+
+The Fitbit Web API was switched off on 2026-11-02. GymHub now reads workouts, sleep and daily
+metrics from the **Google Health API** (`health.googleapis.com/v4`) through the provider-neutral
+`app/health/` package. Selected by `HEALTH_PROVIDER=google`; `fitbit_legacy` stays registered only
+for rollback and for data already stored.
+
+## Google Cloud setup (one time)
+
+1. Project `gymhub-489314` → APIs & Services → enable the **Google Health API**.
+2. OAuth consent screen: publishing status **In production** (unverified: users see the "unverified
+   app" warning and the cap is 100 users; Testing mode is not used because its refresh tokens expire
+   after 7 days). App name, support email and the privacy-policy and terms URLs must mention Google
+   Health.
+3. Data access: add the four scopes (prefix `https://www.googleapis.com/auth/googlehealth.`):
+   `activity_and_fitness.readonly`, `sleep.readonly`, `health_metrics_and_measurements.readonly`,
+   `location.readonly`. Check on that page whether Google classes them *sensitive* or *restricted*
+   (decides whether verification is ever feasible).
+4. Credentials → create an OAuth client of type *Web application* named **GymHub Health** (separate
+   from the login/Calendar client). Authorized redirect URI: `{BACKEND_URL}/auth/health/callback`,
+   for example `https://gymhub.ivansevill.com/auth/health/callback`.
+
+## Backend configuration
+
+| Variable | Value |
+|---|---|
+| `HEALTH_PROVIDER` | `google` |
+| `GOOGLE_HEALTH_CLIENT_ID` / `GOOGLE_HEALTH_CLIENT_SECRET` | the "GymHub Health" client |
+| `HEALTH_TOKEN_ENCRYPTION_KEY` | Fernet key, generated once and kept stable |
+| `BACKEND_URL` | public URL used to build the redirect URI |
+
+Generate the key with:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+The backend logs an error at startup when `HEALTH_PROVIDER=google` and any of the three secrets is
+missing. Changing the key makes stored tokens unreadable: users must reconnect.
+
+## Database
+
+The additive migration in `app/main.py` (`apply_health_migrations`) runs on every start. It adds the
+`health_*` columns to `user_tokens`, and `provider` / `external_id` to `sleep_logs`,
+`daily_health` (provider only) and `fitbit_data`. Existing rows become `provider='fitbit_legacy'`
+and `external_id` is backfilled from `fitbit_log_id`. The old `fitbit_*` token columns are kept
+until the deploy window is over; dropping them is a later change.
+
+## Behaviour worth knowing
+
+- **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports
+  `reconnect_required` for users that only have legacy tokens; connecting clears the old
+  `fitbit_*` tokens. Legacy data is kept.
+- **No `DELETE /auth/fitbit` during the migration**: it deletes `fitbit_data`.
+- **Workout dedup** between legacy and Google rows is by time window, never by id. Sleep nights
+  merge by time overlap in `fitbit_health._upsert_sleep`; daily rows are keyed by date, so the latest
+  provider wins.
+- **Sleep `efficiency`** does not exist in Google Health; it is derived as
+  `minutesAsleep / minutesInSleepPeriod * 100`.
+- **Sedentary minutes** have no direct data type and are not reported (`NULL`/unchanged).
+- **GPS.** Activity lists do not say whether a workout has GPS. The provider exports the TCX and
+  looks for real `<Position>` elements (a 200 answer can hold an empty skeleton). Without the
+  `location.readonly` scope the export answers 403, which is treated as "no GPS".
+- **Rate limits.** 300 requests per minute per user. A daily summary costs about 6 calls, so a
+  365-day sync is a handful of range calls (`dailyRollUp` over the whole range), not one per day.
+
+## API contract for clients
+
+| Route | Notes |
+|---|---|
+| `GET /auth/health` | `{url}` to open for consent. Also used to grant scopes added later |
+| `GET /auth/health/callback` | Redirects to `{FRONTEND_URL}/health-success` or `{FRONTEND_URL}/health-error?reason=<CODE>` |
+| `GET /auth/health/status` | `{provider, connected, reconnect_required, has_location_scope, missing_scopes}` |
+| `DELETE /auth/health` | Revokes and clears tokens; synced data is kept |
+| `GET /auth/me` | adds `health_connected`, `health_reconnect_required`; `fitbit_connected` stays and is true for either provider |
+| `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | New neutral names; the `*-fitbit-*` paths are deprecated aliases |
+| `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | New prefix; `/fitbit/*` is a deprecated alias |
+
+Reason codes in `health-error` (and `detail.code` of sync errors): `ACCESS_DENIED` (user cancelled),
+`SCOPES_MISSING` (a required scope was unchecked), `GOOGLE_HEALTH_ACCOUNT_NOT_LINKED` (the Google
+account has no Google Health/Fitbit profile), `GOOGLE_HEALTH_REAUTH_REQUIRED`,
+`GOOGLE_HEALTH_SCOPE_MISSING`, `GOOGLE_HEALTH_RATE_LIMITED`, `GOOGLE_HEALTH_UNAVAILABLE`,
+`GOOGLE_HEALTH_REJECTED`, `GOOGLE_HEALTH_RESPONSE_INVALID`. Sync error `stage` keeps the
+existing enum values (`fitbit_auth`, `fitbit_api`, ...).
+
+## Fixtures and capture tooling
+
+`scripts/health_capture.py` records raw responses locally (git-ignored, personal data) and
+`scripts/health_anonymize.py` turns them into `tests/fixtures/google_health/` after a leak check.
+See `scripts/README-health-capture.md`.

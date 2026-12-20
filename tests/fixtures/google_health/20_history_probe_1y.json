@@ -1,0 +1,185 @@
+{
+  "label": "history_probe_1y",
+  "request": {
+    "method": "POST",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/steps/dataPoints:dailyRollUp",
+    "body": {
+      "range": {
+        "start": {
+          "date": {
+            "year": 2025,
+            "month": 1,
+            "day": 31
+          }
+        },
+        "end": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 7
+          }
+        }
+      },
+      "windowSizeDays": 1
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "rollupDataPoints": [
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 6
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 7
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "11094"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 5
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 6
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "7158"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 4
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 5
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "23381"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 3
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 4
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "17669"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 2
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 3
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "31360"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 1
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 2
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "37295"
+        }
+      },
+      {
+        "civilStartTime": {
+          "date": {
+            "year": 2025,
+            "month": 1,
+            "day": 31
+          },
+          "time": {}
+        },
+        "civilEndTime": {
+          "date": {
+            "year": 2025,
+            "month": 2,
+            "day": 1
+          },
+          "time": {}
+        },
+        "steps": {
+          "countSum": "22450"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "label": "exercise_tcx_attempt2",
+  "request": {
+    "method": "GET",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints/9000000000000000002:exportExerciseTcx?alt=media",
+    "body": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/vnd.garmin.tcx+xml",
+    "x-guploader-uploadid": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX52",
+    "content-disposition": "attachment",
+    "content-length": "508",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-goog-hash": "crc32c=0JG+IA=="
+  },
+  "body_text": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<TrainingCenterDatabase xmlns=\"http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2\">\n    <Activities>\n        <Activity Sport=\"Other\">\n            <Id>2026-01-29T14:00:28.645+01:00</Id>\n            <Creator xsi:type=\"Device_t\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n                <UnitId>0</UnitId>\n                <ProductID>0</ProductID>\n            </Creator>\n        </Activity>\n    </Activities>\n</TrainingCenterDatabase>\n"
+}

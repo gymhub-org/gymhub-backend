@@ -1,0 +1,936 @@
+{
+  "label": "exercise_list_page2",
+  "request": {
+    "method": "GET",
+    "url": "https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints?pageSize=25&filter=exercise.interval.civil_start_time >= \"2026-01-01\" AND exercise.interval.civil_start_time < \"2026-02-01\"&pageToken=FAKE_PAGE_TOKEN_1",
+    "body": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Thu, 01 Jan 2026 00:00:00 GMT",
+    "x-xss-protection": "0",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff"
+  },
+  "body": {
+    "dataPoints": [
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000026",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-24T09:12:04.200Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-24T09:30:54.200Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 119,
+            "distanceMillimeters": 789200,
+            "steps": "1105",
+            "averagePaceSecondsPerMeter": 1.4318297009630003,
+            "averageHeartRateBeatsPerMinute": "92",
+            "elevationGainMillimeters": 9144,
+            "heartRateZoneDurations": {
+              "lightTime": "1080s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1130s",
+          "updateTime": "2026-01-24T11:52:04.384526Z",
+          "createTime": "2026-01-24T11:52:04.384526Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000027",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-24T08:51:48.677Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-24T09:27:18.711Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1385726,
+            "steps": "1817",
+            "averagePaceSecondsPerMeter": 1.5371004080171693
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2130.034s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-24T08:51:48.677Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-24T09:27:18.711Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-24T13:03:32.251251Z",
+          "createTime": "2026-01-24T13:03:32.251251Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000028",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-23T17:34:12.285Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-23T18:08:02.042Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 2268026,
+            "steps": "2940",
+            "averagePaceSecondsPerMeter": 0.8946105556109146
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2029.757s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-23T17:34:12.285Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-23T18:08:02.042Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-23T18:59:29.191145Z",
+          "createTime": "2026-01-23T18:59:29.191145Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000029",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-23T17:34:04Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-23T18:07:26Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 2126400,
+            "averagePaceSecondsPerMeter": 0.941497366440933
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2002s",
+          "updateTime": "2026-01-31T14:53:19.079085Z",
+          "createTime": "2026-01-31T14:53:19.079085Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000030",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-23T17:34:02.400Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-23T18:07:27.400Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 270,
+            "distanceMillimeters": 2126400,
+            "steps": "3064",
+            "averagePaceSecondsPerMeter": 0.9429082016553799,
+            "averageHeartRateBeatsPerMinute": "104",
+            "heartRateZoneDurations": {
+              "lightTime": "1980s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2005s",
+          "updateTime": "2026-01-23T18:43:01.123093Z",
+          "createTime": "2026-01-23T18:43:01.123093Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000031",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-23T15:38:34.222Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-23T15:52:48.165Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 452148,
+            "steps": "622",
+            "averagePaceSecondsPerMeter": 1.8865504215433884
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "853.943s",
+          "updateTime": "2026-01-23T16:55:36.197726Z",
+          "createTime": "2026-01-23T16:55:36.197726Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000032",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-23T12:40:47.035Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-23T13:06:34.739Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 822885,
+            "steps": "1064",
+            "averagePaceSecondsPerMeter": 1.8799710773680405
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1547.704s",
+          "updateTime": "2026-01-23T13:41:14.197601Z",
+          "createTime": "2026-01-23T13:41:14.197601Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000033",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T18:14:45.007Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T18:26:49.211Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 655035,
+            "steps": "860",
+            "averagePaceSecondsPerMeter": 1.1052844504492128
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "724.204s",
+          "updateTime": "2026-01-22T19:05:05.464460Z",
+          "createTime": "2026-01-22T19:05:05.464460Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000034",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T16:21:10Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T16:37:09Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 506900,
+            "averagePaceSecondsPerMeter": 1.8918918918918919
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "959s",
+          "updateTime": "2026-01-31T14:53:19.119221Z",
+          "createTime": "2026-01-31T14:53:19.119221Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000035",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T16:21:09.800Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T16:37:09.800Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 95,
+            "distanceMillimeters": 506900,
+            "steps": "787",
+            "averagePaceSecondsPerMeter": 1.8938646675872954,
+            "averageHeartRateBeatsPerMinute": "98",
+            "heartRateZoneDurations": {
+              "lightTime": "960s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "960s",
+          "updateTime": "2026-01-22T19:18:38.561754Z",
+          "createTime": "2026-01-22T19:18:38.561754Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000036",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T15:13:11.244Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T16:38:27.932Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1024326,
+            "steps": "1529",
+            "averagePaceSecondsPerMeter": 4.994503702922702
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "5116.688s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-22T15:13:11.244Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-22T16:38:27.932Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-22T19:05:05.531014Z",
+          "createTime": "2026-01-22T19:05:05.531014Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000037",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T12:53:32Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T13:12:25Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 736100,
+            "averagePaceSecondsPerMeter": 1.539193044423312
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1133s",
+          "updateTime": "2026-01-31T14:53:19.080866Z",
+          "createTime": "2026-01-31T14:53:19.080866Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/900000000000000038",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T12:53:30.600Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T13:12:25.600Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 116,
+            "distanceMillimeters": 736100,
+            "steps": "1157",
+            "averagePaceSecondsPerMeter": 1.5419100665670424,
+            "averageHeartRateBeatsPerMinute": "84",
+            "heartRateZoneDurations": {
+              "lightTime": "1140s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1135s",
+          "updateTime": "2026-01-22T13:31:24.615838Z",
+          "createTime": "2026-01-22T13:31:24.615838Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000039",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T12:15:16.604Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T13:23:59.449Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1532818,
+            "steps": "2234",
+            "averagePaceSecondsPerMeter": 2.689164662732301
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "4122.845s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-22T12:15:16.604Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-22T13:23:59.449Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-22T13:59:25.656859Z",
+          "createTime": "2026-01-22T13:59:25.656859Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000040",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T12:14:56Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T12:38:18Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 796000,
+            "averagePaceSecondsPerMeter": 1.7613065326633166
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1402s",
+          "updateTime": "2026-01-31T14:53:19.093677Z",
+          "createTime": "2026-01-31T14:53:19.093677Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000041",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T12:14:55.200Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T12:38:19.200Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 121,
+            "distanceMillimeters": 796000,
+            "steps": "1137",
+            "averagePaceSecondsPerMeter": 1.763819095477387,
+            "averageHeartRateBeatsPerMinute": "86",
+            "heartRateZoneDurations": {
+              "lightTime": "1440s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1404s",
+          "updateTime": "2026-01-22T13:19:26.229221Z",
+          "createTime": "2026-01-22T13:19:26.229221Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000042",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T10:54:27Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T11:24:11Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1843400,
+            "averagePaceSecondsPerMeter": 0.9677769339264403
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1784s",
+          "updateTime": "2026-01-31T14:53:18.844490Z",
+          "createTime": "2026-01-31T14:53:18.844490Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000043",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T10:54:26.400Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T11:24:11.400Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 235,
+            "distanceMillimeters": 1843400,
+            "steps": "2769",
+            "averagePaceSecondsPerMeter": 0.9683194097862645,
+            "averageHeartRateBeatsPerMinute": "90",
+            "heartRateZoneDurations": {
+              "lightTime": "1800s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1785s",
+          "updateTime": "2026-01-22T11:42:04.921825Z",
+          "createTime": "2026-01-22T11:42:04.921825Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000044",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T10:52:30.130Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T11:26:28.354Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 2200145,
+            "steps": "2918",
+            "averagePaceSecondsPerMeter": 0.9263025846023785
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2038.224s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-22T10:52:30.130Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-22T11:26:28.354Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-22T11:36:01.894467Z",
+          "createTime": "2026-01-22T11:36:01.894467Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000045",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T09:56:39.008Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T10:23:31.506Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 750052,
+            "steps": "1011",
+            "averagePaceSecondsPerMeter": 2.1491843232202568
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1612.498s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-22T09:56:39.008Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-22T10:23:31.506Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-22T10:32:51.476133Z",
+          "createTime": "2026-01-22T10:32:51.476133Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000046",
+        "dataSource": {
+          "recordingMethod": "ACTIVELY_MEASURED",
+          "device": {
+            "formFactor": "PHONE",
+            "manufacturer": "Google"
+          },
+          "application": {
+            "packageName": "com.strava"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T01:13:53Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T01:38:46Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1415600,
+            "averagePaceSecondsPerMeter": 1.0546764622774796
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1493s",
+          "updateTime": "2026-01-31T14:53:18.939828Z",
+          "createTime": "2026-01-31T14:53:18.939828Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000047",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {
+            "formFactor": "WATCH",
+            "displayName": "Pixel Watch 4"
+          },
+          "platform": "FITBIT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T01:13:51.600Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T01:38:46.600Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "caloriesKcal": 190,
+            "distanceMillimeters": 1415600,
+            "steps": "2145",
+            "averagePaceSecondsPerMeter": 1.0560892907601018,
+            "averageHeartRateBeatsPerMinute": "95",
+            "heartRateZoneDurations": {
+              "lightTime": "1500s",
+              "moderateTime": "0s",
+              "vigorousTime": "0s",
+              "peakTime": "0s"
+            }
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1495s",
+          "updateTime": "2026-01-22T09:32:25.525005Z",
+          "createTime": "2026-01-22T09:32:25.525005Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000048",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-22T01:11:58.912Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-22T01:47:12.261Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 1595896,
+            "steps": "2180",
+            "averagePaceSecondsPerMeter": 1.3240211141578149
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2113.349s",
+          "updateTime": "2026-01-22T02:25:56.786002Z",
+          "createTime": "2026-01-22T02:25:56.786002Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000049",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-21T23:25:19.511Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-21T23:45:37.901Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 566124,
+            "steps": "829",
+            "averagePaceSecondsPerMeter": 2.151472115649575
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "1218.390s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-21T23:25:19.511Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-21T23:45:37.901Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-22T01:40:42.748330Z",
+          "createTime": "2026-01-22T01:40:42.748330Z"
+        }
+      },
+      {
+        "name": "users/9000000000000000002/dataTypes/exercise/dataPoints/9000000000000000050",
+        "dataSource": {
+          "recordingMethod": "PASSIVELY_MEASURED",
+          "device": {},
+          "application": {
+            "packageName": "com.google.android.apps.fitness"
+          },
+          "platform": "HEALTH_CONNECT"
+        },
+        "exercise": {
+          "interval": {
+            "startTime": "2026-01-21T20:24:20.663Z",
+            "startUtcOffset": "3600s",
+            "endTime": "2026-01-21T21:00:21.866Z",
+            "endUtcOffset": "3600s"
+          },
+          "exerciseType": "WALKING",
+          "metricsSummary": {
+            "distanceMillimeters": 834870,
+            "steps": "1141",
+            "averagePaceSecondsPerMeter": 2.58842694072131
+          },
+          "exerciseMetadata": {},
+          "displayName": "Fake name 1",
+          "activeDuration": "2161.203s",
+          "exerciseEvents": [
+            {
+              "eventTime": "2026-01-21T20:24:20.663Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "START"
+            },
+            {
+              "eventTime": "2026-01-21T21:00:21.866Z",
+              "eventUtcOffset": "3600s",
+              "exerciseEventType": "STOP"
+            }
+          ],
+          "updateTime": "2026-01-21T21:25:15.019178Z",
+          "createTime": "2026-01-21T21:25:15.019178Z"
+        }
+      }
+    ],
+    "nextPageToken": "FAKE_PAGE_TOKEN_2"
+  }
+}

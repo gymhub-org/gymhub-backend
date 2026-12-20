@@ -17,12 +17,15 @@ from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, engine  # noqa: E402
-from .routers import analytics, assistant, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
+from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 Base.metadata.create_all(bind=engine)
+
+if _missing_health_env := settings.health_config_problems():
+    logger.error("HEALTH_PROVIDER=google but these variables are not set: %s", ", ".join(_missing_health_env))
 
 # Lightweight additive column migrations for deployments whose schema predates
 # a column. Every (table, column, type) here is a hardcoded constant defined in
@@ -37,6 +40,21 @@ _COLUMN_MIGRATIONS = [
     ("users", "height_cm", "FLOAT"),
     ("chat_usage", "window_start", "TIMESTAMP"),
     ("fitbit_data", "calendar_fix_applied", "BOOLEAN"),
+]
+
+# Provider-neutral health columns. Rows that predate them are legacy Fitbit data.
+_HEALTH_COLUMN_MIGRATIONS = [
+    ("user_tokens", "health_user_id", "VARCHAR"),
+    ("user_tokens", "health_legacy_user_id", "VARCHAR"),
+    ("user_tokens", "health_access_token", "VARCHAR"),
+    ("user_tokens", "health_refresh_token", "VARCHAR"),
+    ("user_tokens", "health_token_expires_at", "TIMESTAMP"),
+    ("user_tokens", "health_scopes", "VARCHAR"),
+    ("sleep_logs", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("sleep_logs", "external_id", "VARCHAR"),
+    ("daily_health", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("fitbit_data", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
+    ("fitbit_data", "external_id", "VARCHAR"),
 ]
 
 
@@ -57,9 +75,28 @@ def _add_column_if_missing(conn, table: str, column: str, col_type: str) -> None
         conn.rollback()
 
 
+def apply_health_migrations(conn) -> None:
+    """Add the neutral health columns and backfill ``external_id`` from legacy ids.
+
+    Idempotent: safe to run on every startup.
+    """
+    for table, column, col_type in _HEALTH_COLUMN_MIGRATIONS:
+        _add_column_if_missing(conn, table, column, col_type)
+    for table in ("sleep_logs", "fitbit_data"):
+        try:
+            conn.execute(text(
+                f"UPDATE {table} SET external_id = fitbit_log_id "
+                "WHERE external_id IS NULL AND fitbit_log_id IS NOT NULL"
+            ))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+
+
 with engine.connect() as conn:
     for _table, _column, _type in _COLUMN_MIGRATIONS:
         _add_column_if_missing(conn, _table, _column, _type)
+    apply_health_migrations(conn)
     try:
         conn.execute(text(
             "ALTER TABLE exercise_requests ADD COLUMN exercise_id VARCHAR "
@@ -199,9 +236,11 @@ async def global_exception_handler(request, exc):
 
 # Include routers — fitbit_sync before workouts so specific paths match before /{workout_id}
 app.include_router(auth_routes.router)
+app.include_router(auth_health.router)
 app.include_router(exercises.router)
 app.include_router(exercise_requests.router)
 app.include_router(fitbit_health.router)
+app.include_router(fitbit_health.legacy_router)
 app.include_router(fitbit_sync.router)
 app.include_router(workouts.router)
 app.include_router(analytics.router)

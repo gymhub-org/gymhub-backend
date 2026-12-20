@@ -30,6 +30,7 @@ from .dto import (
     ZoneMinutes,
 )
 from .errors import (
+    HealthProcessingError,
     HealthRequestRejectedError,
     HealthResponseInvalidError,
     HealthUnavailableError,
@@ -157,6 +158,9 @@ class LegacyFitbitProvider(HealthProvider):
         self._db = db
         self._tokens = user_tokens
 
+    def is_connected(self) -> bool:
+        return bool(self._tokens.fitbit_access_token)
+
     # -- Authentication -----------------------------------------------------
 
     def build_authorize_url(self, state: str, redirect_uri: Optional[str] = None) -> str:
@@ -266,7 +270,18 @@ class LegacyFitbitProvider(HealthProvider):
                 processing_failures=processing_failures,
                 after=after,
             )
-        return [_to_activity(item) for item in raw]
+        activities = []
+        for item in raw:
+            try:
+                activities.append(_to_activity(item))
+            except (KeyError, TypeError, ValueError):
+                if processing_failures is not None:
+                    processing_failures.append("FITBIT_ACTIVITY_PROCESSING_FAILED")
+                elif strict:
+                    raise HealthProcessingError(
+                        "processing", "FITBIT_ACTIVITY_PROCESSING_FAILED", 500, False
+                    ) from None
+        return activities
 
     def find_activity(
         self,
@@ -294,7 +309,7 @@ class LegacyFitbitProvider(HealthProvider):
             )
         if raw is None:
             return None
-        if catalog is not None:
+        if catalog is not None and str(raw["logId"]) in catalog:
             return catalog[str(raw["logId"])]
         return _to_activity(raw)
 

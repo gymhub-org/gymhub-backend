@@ -126,6 +126,7 @@ Keep PRs small and focused.
 |---|---|
 | `docs/architecture.md` | Backend modules and routers |
 | `docs/environment.md` | Environment variables |
+| `docs/google-health.md` | Google Health setup, rollout and API contract |
 | [Roadmap](https://github.com/gymhub-org/.github/blob/main/docs/roadmap.md) | Status, phases, decisions log (org-wide) |
 | [TODO](https://github.com/gymhub-org/.github/blob/main/docs/TODO.md) | Pending work by area (org-wide) |
 
