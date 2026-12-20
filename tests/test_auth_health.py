@@ -142,6 +142,19 @@ async def test_callback_user_denied_consent_redirects_with_reason(client, db, au
 
 
 @pytest.mark.anyio
+async def test_callback_error_reason_is_url_encoded(client, db, auth_headers, google):
+    user = _user(db)
+    resp = await client.get(
+        "/auth/health/callback",
+        params={"error": "x&evil=1#frag y", "state": auth.create_oauth_state(user.id)},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"] == (
+        "https://app.example.com/health-error?reason=X%26EVIL%3D1%23FRAG%20Y"
+    )
+
+
+@pytest.mark.anyio
 async def test_callback_account_not_linked_redirects_with_reason(client, db, auth_headers, google):
     user = _user(db)
     google["identity"] = FakeResponse(
@@ -233,6 +246,35 @@ async def test_disconnect_revokes_and_clears_tokens_but_keeps_data(client, db, a
     assert tokens.health_user_id is None and tokens.health_access_token is None
     assert tokens.health_refresh_token is None and tokens.health_scopes is None
     assert db.query(models.SleepLog).count() == 1
+
+
+@pytest.mark.anyio
+async def test_disconnect_clears_tokens_even_if_revoke_fails(
+    client, db, auth_headers, google, monkeypatch
+):
+    user = _user(db)
+    db.add(
+        models.UserTokens(
+            user_id=user.id,
+            health_user_id="H1",
+            health_access_token="acc",
+            health_refresh_token="ref",
+            health_scopes=ALL_SCOPES,
+        )
+    )
+    db.commit()
+
+    def boom(self, token):
+        raise RuntimeError("revoke unavailable")
+
+    monkeypatch.setattr("app.health.google_health.GoogleHealthProvider.revoke", boom)
+
+    resp = await client.delete("/auth/health", headers=auth_headers)
+
+    assert resp.status_code == 200
+    tokens = db.query(models.UserTokens).one()
+    assert tokens.health_access_token is None and tokens.health_refresh_token is None
+    assert tokens.health_user_id is None and tokens.health_scopes is None
 
 
 @pytest.mark.anyio

@@ -8,6 +8,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import RedirectResponse
@@ -37,7 +38,7 @@ def _granted(tokens: Optional[models.UserTokens]) -> set[str]:
 
 
 def _error_redirect(reason: str) -> RedirectResponse:
-    return RedirectResponse(url=f"{FRONTEND_URL}/health-error?reason={reason}")
+    return RedirectResponse(url=f"{FRONTEND_URL}/health-error?reason={quote(reason, safe='')}")
 
 
 @router.get("")
@@ -114,7 +115,11 @@ async def health_disconnect(
     tokens = _get_tokens(db, current_user.id)
     if tokens and (tokens.health_refresh_token or tokens.health_access_token):
         provider = get_health_provider(db, tokens, PROVIDER)
-        provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
+        try:
+            provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
+        except Exception:
+            # Forget the tokens locally even if Google cannot be reached.
+            logger.warning("Google Health token revocation failed", exc_info=True)
     if tokens:
         tokens.health_user_id = None
         tokens.health_legacy_user_id = None
