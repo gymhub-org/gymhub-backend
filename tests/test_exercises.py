@@ -3,6 +3,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 from app import models
+from app.routers.exercises import VALID_MUSCLES, seed_muscles
 
 
 # ---------------------------------------------------------------------------
@@ -11,13 +12,22 @@ from app import models
 
 
 @pytest.mark.anyio
-async def test_get_muscles_initializes_defaults(client):
+async def test_get_muscles_is_a_pure_read(client, db):
+    """GET /muscles must not seed, migrate or commit anything."""
+    db.add(models.Muscle(name="abdominales"))
+    db.commit()
+
     resp = await client.get("/muscles")
     assert resp.status_code == 200
-    names = [m["name"] for m in resp.json()]
-    for expected in ["pecho", "hombro", "triceps", "biceps", "espalda", "abdomen"]:
-        assert expected in names
-    assert len(names) >= 10
+    assert [m["name"] for m in resp.json()] == ["abdominales"]
+    assert db.query(models.Muscle).count() == 1
+
+
+def test_seed_muscles_creates_defaults_idempotently(db):
+    seed_muscles(db)
+    seed_muscles(db)
+    names = [m.name for m in db.query(models.Muscle).all()]
+    assert sorted(names) == sorted(VALID_MUSCLES)
 
 
 @pytest.mark.anyio
@@ -316,17 +326,15 @@ async def test_update_muscle_duplicate_name(client, root_headers, db, sample_mus
     assert resp.status_code == 400
 
 
-@pytest.mark.anyio
-async def test_migrate_abdomen_on_get_muscles(client, db):
-    old_muscle = models.Muscle(name="abdominales")
-    db.add(old_muscle)
+def test_seed_muscles_merges_legacy_abdominales(db):
+    db.add(models.Muscle(name="abdominales"))
     db.commit()
 
-    resp = await client.get("/muscles")
-    assert resp.status_code == 200
-    names = [m["name"] for m in resp.json()]
+    seed_muscles(db)
+
+    names = [m.name for m in db.query(models.Muscle).all()]
     assert "abdominales" not in names
-    assert "abdomen" in names
+    assert names.count("abdomen") == 1
 
 
 # ---------------------------------------------------------------------------

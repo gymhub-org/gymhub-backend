@@ -16,7 +16,7 @@ from slowapi.middleware import SlowAPIMiddleware  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
-from .database import Base, engine  # noqa: E402
+from .database import Base, SessionLocal, engine # noqa: E402
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, fitbit_health, fitbit_sync, weight, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -184,6 +184,9 @@ def api_docs_config(is_production: bool) -> dict:
         return {}
     return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
+
+with SessionLocal() as _seed_db:
+    exercises.seed_muscles(_seed_db)
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
