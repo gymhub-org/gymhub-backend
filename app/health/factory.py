@@ -5,6 +5,7 @@ from typing import Callable, Optional
 from sqlalchemy.orm import Session
 
 from .. import models
+from .google_health import GoogleHealthProvider
 from .legacy_fitbit import LegacyFitbitProvider
 from .provider import HealthProvider
 
@@ -14,6 +15,7 @@ ProviderBuilder = Callable[[Session, models.UserTokens], HealthProvider]
 
 _REGISTRY: dict[str, ProviderBuilder] = {
     LegacyFitbitProvider.name: LegacyFitbitProvider,
+    GoogleHealthProvider.name: GoogleHealthProvider,
 }
 
 

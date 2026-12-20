@@ -67,6 +67,16 @@ class Settings:
         return os.getenv("HEALTH_TOKEN_ENCRYPTION_KEY", "").strip()
 
     @property
+    def GOOGLE_HEALTH_CLIENT_ID(self) -> str:
+        """OAuth client id of the "GymHub Health" client (separate from login/Calendar)."""
+        return os.getenv("GOOGLE_HEALTH_CLIENT_ID", "").strip()
+
+    @property
+    def GOOGLE_HEALTH_CLIENT_SECRET(self) -> str:
+        """OAuth client secret of the "GymHub Health" client."""
+        return os.getenv("GOOGLE_HEALTH_CLIENT_SECRET", "").strip()
+
+    @property
     def APP_VERSION(self) -> str:
         """Deployed version, injected at image build time."""
         return os.getenv("APP_VERSION", "").strip() or "dev"

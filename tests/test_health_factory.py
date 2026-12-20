@@ -44,12 +44,12 @@ def test_explicit_name_overrides_env(monkeypatch):
 
 
 def test_unknown_provider_raises_with_available_names(monkeypatch):
-    monkeypatch.setenv("HEALTH_PROVIDER", "google")
+    monkeypatch.setenv("HEALTH_PROVIDER", "garmin")
 
     with pytest.raises(UnknownHealthProviderError) as caught:
         get_health_provider(MagicMock(), MagicMock())
 
-    assert "google" in str(caught.value)
+    assert "garmin" in str(caught.value)
     assert "fitbit_legacy" in str(caught.value)
 
 

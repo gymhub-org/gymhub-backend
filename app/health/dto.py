@@ -37,6 +37,7 @@ class HealthTokens:
     provider_user_id: Optional[str] = None
     expires_in: Optional[int] = None
     scopes: Optional[str] = None
+    legacy_user_id: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ class DailyMetrics:
     steps: Optional[int] = None
     floors: Optional[int] = None
     calories_out: Optional[int] = None
-    distance_km: Optional[int] = None
+    distance_km: Optional[float] = None
     minutes_sedentary: Optional[int] = None
     minutes_lightly_active: Optional[int] = None
     minutes_fairly_active: Optional[int] = None
