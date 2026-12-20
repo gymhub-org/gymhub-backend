@@ -29,6 +29,7 @@ from .dto import (
     ZoneMinutes,
 )
 from .errors import (
+    HealthProcessingError,
     HealthProviderError,
     HealthReauthRequiredError,
     HealthResponseInvalidError,
@@ -184,10 +185,14 @@ class GoogleHealthProvider(HealthProvider):
     """:class:`HealthProvider` backed by the Google Health API (``google``)."""
 
     name = "google"
+    reports_gps_in_listing = False
 
     def __init__(self, db: Session, user_tokens: models.UserTokens):
         self._db = db
         self._tokens = user_tokens
+
+    def is_connected(self) -> bool:
+        return bool(self._tokens.health_refresh_token)
 
     # -- Authentication -----------------------------------------------------
 
@@ -210,7 +215,7 @@ class GoogleHealthProvider(HealthProvider):
         payload = http.send_json(
             "POST",
             http.TOKEN_URL,
-            stage="token_exchange",
+            stage=http.STAGE_AUTH,
             data={
                 "code": code,
                 "client_id": settings.GOOGLE_HEALTH_CLIENT_ID,
@@ -222,10 +227,10 @@ class GoogleHealthProvider(HealthProvider):
         access, refresh = payload.get("access_token"), payload.get("refresh_token")
         if not access or not refresh:
             raise HealthResponseInvalidError(
-                "token_exchange", http.CODE_RESPONSE_INVALID, 502, False
+                http.STAGE_AUTH, http.CODE_RESPONSE_INVALID, 502, False
             )
         identity = http.send_json(
-            "GET", f"{http.HEALTH_API_BASE}/identity", stage="identity", token=access
+            "GET", f"{http.HEALTH_API_BASE}/identity", stage=http.STAGE_API, token=access
         )
         return HealthTokens(
             access_token=access,
@@ -249,7 +254,7 @@ class GoogleHealthProvider(HealthProvider):
 
     def revoke(self, token: str) -> bool:
         try:
-            http.send("POST", http.REVOKE_URL, stage="revoke", data={"token": token})
+            http.send("POST", http.REVOKE_URL, stage=http.STAGE_AUTH, data={"token": token})
         except HealthProviderError:
             return False
         return True
@@ -257,11 +262,11 @@ class GoogleHealthProvider(HealthProvider):
     def _refresh(self) -> str:
         refresh_token = self._tokens.health_refresh_token
         if not refresh_token:
-            raise HealthReauthRequiredError("token_refresh", http.CODE_REAUTH, 401, False)
+            raise HealthReauthRequiredError(http.STAGE_AUTH, http.CODE_REAUTH, 401, False)
         payload = http.send_json(
             "POST",
             http.TOKEN_URL,
-            stage="token_refresh",
+            stage=http.STAGE_AUTH,
             data={
                 "client_id": settings.GOOGLE_HEALTH_CLIENT_ID,
                 "client_secret": settings.GOOGLE_HEALTH_CLIENT_SECRET,
@@ -271,7 +276,7 @@ class GoogleHealthProvider(HealthProvider):
         )
         access = payload.get("access_token")
         if not access:
-            raise HealthResponseInvalidError("token_refresh", http.CODE_RESPONSE_INVALID, 502, False)
+            raise HealthResponseInvalidError(http.STAGE_AUTH, http.CODE_RESPONSE_INVALID, 502, False)
         self._tokens.health_access_token = access
         if payload.get("refresh_token"):
             self._tokens.health_refresh_token = payload["refresh_token"]
@@ -353,12 +358,12 @@ class GoogleHealthProvider(HealthProvider):
                 "filter": f'exercise.interval.civil_start_time >= "{since.date().isoformat()}"',
             }
             result = []
-            for point in self._pages("/dataTypes/exercise/dataPoints", "dataPoints", params, stage="activities"):
+            for point in self._pages("/dataTypes/exercise/dataPoints", "dataPoints", params, stage=http.STAGE_API):
                 try:
                     activity = _to_activity(point)
                 except (KeyError, TypeError, ValueError):
                     if strict:
-                        raise HealthResponseInvalidError(
+                        raise HealthProcessingError(
                             "processing", "GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED", 500, False
                         ) from None
                     if processing_failures is not None:
@@ -425,7 +430,7 @@ class GoogleHealthProvider(HealthProvider):
         response = self._request(
             "GET",
             f"/dataTypes/exercise/dataPoints/{activity_id}:exportExerciseTcx",
-            stage="route",
+            stage=http.STAGE_API,
             params={"alt": "media", "partialData": "true"},
         )
         return parse_route(response.text)
@@ -447,7 +452,7 @@ class GoogleHealthProvider(HealthProvider):
         def fetch() -> list[SleepSession]:
             sessions: list[SleepSession] = []
             params = {"pageSize": PAGE_SIZE, "filter": flt}
-            for point in self._pages("/dataTypes/sleep/dataPoints", "dataPoints", params, stage="sleep"):
+            for point in self._pages("/dataTypes/sleep/dataPoints", "dataPoints", params, stage=http.STAGE_API):
                 try:
                     sessions.append(_to_sleep(point))
                 except (KeyError, TypeError, ValueError):
@@ -476,7 +481,7 @@ class GoogleHealthProvider(HealthProvider):
                 while True:
                     payload = self._json(
                         "POST", f"/dataTypes/{data_type}/dataPoints:dailyRollUp",
-                        stage="daily_rollup", json=body,
+                        stage=http.STAGE_API, json=body,
                     )
                     for point in payload.get("rollupDataPoints", []):
                         reader(point, _civil_date(point["civilStartTime"]))
@@ -519,7 +524,7 @@ class GoogleHealthProvider(HealthProvider):
                 "/dataTypes/daily-resting-heart-rate/dataPoints",
                 "dataPoints",
                 {"pageSize": PAGE_SIZE, "filter": flt},
-                stage="resting_heart_rate",
+                stage=http.STAGE_API,
             ):
                 value = point["dailyRestingHeartRate"]
                 put(_civil_date(value), "resting_heart_rate", _to_int(value["beatsPerMinute"]))

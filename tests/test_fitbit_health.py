@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app import models
+from app.health import LegacyFitbitProvider, SleepSession
 from app.routers.fitbit_health import (
     _apply_upsert,
     _determine_sync_range,
@@ -130,66 +131,81 @@ def test_determine_sync_range_full_override():
 # _upsert_sleep
 # ---------------------------------------------------------------------------
 
+def _session(external_id="12345678", **overrides):
+    values = dict(
+        external_id=external_id,
+        date="2026-05-01",
+        start_time=datetime(2026, 5, 1, 23, 0),
+        end_time=datetime(2026, 5, 2, 7, 0),
+        duration_ms=28800000,
+        efficiency=92,
+        minutes_asleep=450,
+        minutes_awake=30,
+        minutes_to_fall_asleep=10,
+        time_in_bed=480,
+        minutes_deep=60,
+        minutes_light=200,
+        minutes_rem=120,
+        minutes_wake=30,
+    )
+    values.update(overrides)
+    return SleepSession(**values)
+
+
 def test_upsert_sleep_creates_record():
     db = _make_db()
     user = _new_user(db)
-    entry = {
-        "logId": 12345678,
-        "dateOfSleep": "2026-05-01",
-        "startTime": "2026-05-01T23:00:00",
-        "endTime": "2026-05-02T07:00:00",
-        "duration": 28800000,
-        "efficiency": 92,
-        "minutesAsleep": 450,
-        "minutesAwake": 30,
-        "minutesToFallAsleep": 10,
-        "timeInBed": 480,
-        "isMainSleep": True,
-        "levels": {
-            "summary": {
-                "deep": {"minutes": 60},
-                "light": {"minutes": 200},
-                "rem": {"minutes": 120},
-                "wake": {"minutes": 30},
-            }
-        },
-    }
-    result = _upsert_sleep(db, user.id, entry)
-    assert result is True
+    assert _upsert_sleep(db, user.id, _session(), "google") is True
     db.commit()
 
-    log = db.query(models.SleepLog).filter(models.SleepLog.fitbit_log_id == "12345678").first()
+    log = db.query(models.SleepLog).filter(models.SleepLog.external_id == "12345678").first()
     assert log is not None
+    assert (log.provider, log.fitbit_log_id) == ("google", "12345678")
     assert log.efficiency == 92
     assert log.minutes_deep == 60
     assert log.minutes_rem == 120
 
 
-def test_upsert_sleep_skips_missing_log_id():
+def test_upsert_sleep_skips_missing_external_id():
     db = _make_db()
     user = _new_user(db)
-    result = _upsert_sleep(db, user.id, {"dateOfSleep": "2026-05-01"})
-    assert result is False
+    assert _upsert_sleep(db, user.id, _session(external_id=""), "google") is False
 
 
 def test_upsert_sleep_updates_existing():
     db = _make_db()
     user = _new_user(db)
-    existing = models.SleepLog(user_id=user.id, fitbit_log_id="99999", date="2026-04-01", efficiency=80)
+    existing = models.SleepLog(
+        user_id=user.id, fitbit_log_id="99999", external_id="99999",
+        provider="fitbit_legacy", date="2026-04-01", efficiency=80,
+    )
     db.add(existing)
     db.commit()
-    db.refresh(existing)
 
-    _upsert_sleep(db, user.id, {
-        "logId": 99999,
-        "dateOfSleep": "2026-04-01",
-        "efficiency": 90,
-        "levels": {"summary": {}},
-    })
+    _upsert_sleep(db, user.id, _session("99999", date="2026-04-01", efficiency=90, start_time=None, end_time=None), "fitbit_legacy")
     db.commit()
     db.expire_all()
-    updated = db.query(models.SleepLog).filter(models.SleepLog.fitbit_log_id == "99999").first()
-    assert updated.efficiency == 90
+    assert db.query(models.SleepLog).count() == 1
+    assert db.query(models.SleepLog).one().efficiency == 90
+
+
+def test_upsert_sleep_merges_overlapping_night_from_another_provider():
+    """A legacy row and a Google row of the same night collapse into one (ids differ)."""
+    db = _make_db()
+    user = _new_user(db)
+    legacy = models.SleepLog(
+        user_id=user.id, fitbit_log_id="L1", external_id="L1", provider="fitbit_legacy",
+        date="2026-05-01", start_time=datetime(2026, 5, 1, 23, 5), end_time=datetime(2026, 5, 2, 6, 55),
+    )
+    db.add(legacy)
+    db.commit()
+
+    _upsert_sleep(db, user.id, _session("G1"), "google")
+    db.commit()
+
+    rows = db.query(models.SleepLog).all()
+    assert len(rows) == 1
+    assert (rows[0].provider, rows[0].external_id) == ("google", "G1")
 
 
 # ---------------------------------------------------------------------------
@@ -235,27 +251,6 @@ async def test_fitbit_daily_empty(client, auth_headers):
 # ---------------------------------------------------------------------------
 
 
-def test_upsert_sleep_invalid_datetime_falls_back():
-    """Invalid startTime/endTime strings are handled gracefully — entry still saved."""
-    db = _make_db()
-    user = _new_user(db)
-    entry = {
-        "logId": 55555,
-        "dateOfSleep": "2026-05-01",
-        "startTime": "not-a-date",
-        "endTime": "also-not-a-date",
-        "efficiency": 85,
-        "levels": {"summary": {}},
-    }
-    result = _upsert_sleep(db, user.id, entry)
-    assert result is True
-    db.commit()
-    log = db.query(models.SleepLog).filter(models.SleepLog.fitbit_log_id == "55555").first()
-    assert log is not None
-    assert log.start_time is None
-    assert log.end_time is None
-
-
 # ---------------------------------------------------------------------------
 # _sync_sleep_range — via mocked fitbit_utils.get_sleep_list (lines 133-145)
 # ---------------------------------------------------------------------------
@@ -289,8 +284,8 @@ def test_sync_sleep_range_saves_entries():
         },
     ]
 
-    with patch("app.routers.fitbit_health.fitbit_utils.get_sleep_list", return_value=mock_entries):
-        saved = _sync_sleep_range(db, tokens, user.id, "2026-06-01", "2026-06-15")
+    with patch("app.health.legacy_fitbit.fitbit_utils.get_sleep_list", return_value=mock_entries):
+        saved = _sync_sleep_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-01", "2026-06-15")
 
     assert saved == 2
     db.commit()
@@ -313,8 +308,8 @@ def test_sync_sleep_range_stops_outside_window():
         {"logId": 200002, "dateOfSleep": "2026-05-01", "efficiency": 80, "levels": {"summary": {}}},
     ]
 
-    with patch("app.routers.fitbit_health.fitbit_utils.get_sleep_list", return_value=mock_entries):
-        saved = _sync_sleep_range(db, tokens, user.id, "2026-06-10", "2026-06-16")
+    with patch("app.health.legacy_fitbit.fitbit_utils.get_sleep_list", return_value=mock_entries):
+        saved = _sync_sleep_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-10", "2026-06-16")
 
     assert saved == 1  # second entry is before from_date → loop breaks
 
@@ -341,10 +336,10 @@ def test_sync_daily_range_saves_days():
     ]
 
     with (
-        patch("app.routers.fitbit_health.fitbit_utils.get_activity_time_series", return_value=ts_rows),
-        patch("app.routers.fitbit_health.fitbit_utils.get_resting_hr_time_series", return_value={}),
+        patch("app.health.legacy_fitbit.fitbit_utils.get_activity_time_series", return_value=ts_rows),
+        patch("app.health.legacy_fitbit.fitbit_utils.get_resting_hr_time_series", return_value={}),
     ):
-        days = _sync_daily_range(db, tokens, user.id, "2026-06-10", "2026-06-11")
+        days = _sync_daily_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-10", "2026-06-11")
 
     assert days == 2
 
@@ -362,15 +357,15 @@ def test_sync_daily_range_with_resting_hr():
 
     with (
         patch(
-            "app.routers.fitbit_health.fitbit_utils.get_activity_time_series",
+            "app.health.legacy_fitbit.fitbit_utils.get_activity_time_series",
             return_value=[{"dateTime": "2026-06-12", "value": "7500"}],
         ),
         patch(
-            "app.routers.fitbit_health.fitbit_utils.get_resting_hr_time_series",
+            "app.health.legacy_fitbit.fitbit_utils.get_resting_hr_time_series",
             return_value={"2026-06-12": 58},
         ),
     ):
-        days = _sync_daily_range(db, tokens, user.id, "2026-06-12", "2026-06-12")
+        days = _sync_daily_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-12", "2026-06-12")
 
     assert days == 1
     db.commit()

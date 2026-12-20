@@ -8,6 +8,12 @@ import pytest
 from app import models
 from app.fitbit_utils import FitbitSyncFailure
 from app.routers.fitbit_sync import _activity_matches_any_workout, _fitbit_sync_cutoff
+from app.health.legacy_fitbit import _to_activity
+
+def _act(raw: dict):
+    """Build the neutral DTO from a Fitbit-shaped dict (startTime defaults to a fixed instant)."""
+    return _to_activity({"startTime": "2026-01-01T00:00:00Z", **raw})
+
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +72,7 @@ def test_activity_matches_gym_midpoint_branch():
         "startTime": "2026-06-01T09:00:00Z",
         "duration": 9000000,  # 2.5 h → ends 11:30
     }
-    assert _activity_matches_any_workout(activity, [w]) is True
+    assert _activity_matches_any_workout(_act(activity), [w]) is True
 
 
 def test_activity_matches_cardio_by_fd_activity_name():
@@ -83,7 +89,7 @@ def test_activity_matches_cardio_by_fd_activity_name():
         "startTime": "2026-06-02T10:05:00Z",
         "duration": 3600000,
     }
-    assert _activity_matches_any_workout(activity, [w]) is True
+    assert _activity_matches_any_workout(_act(activity), [w]) is True
 
 
 def test_activity_matches_cardio_by_title():
@@ -98,7 +104,7 @@ def test_activity_matches_cardio_by_title():
         "startTime": "2026-06-02T10:05:00Z",
         "duration": 3600000,
     }
-    assert _activity_matches_any_workout(activity, [w]) is True
+    assert _activity_matches_any_workout(_act(activity), [w]) is True
 
 
 def test_activity_matches_cardio_no_match():
@@ -113,7 +119,7 @@ def test_activity_matches_cardio_no_match():
         "startTime": "2026-06-02T10:05:00Z",
         "duration": 3600000,
     }
-    assert _activity_matches_any_workout(activity, [w]) is False
+    assert _activity_matches_any_workout(_act(activity), [w]) is False
 
 
 def test_activity_matches_cardio_fd_name_mismatch():
@@ -130,7 +136,7 @@ def test_activity_matches_cardio_fd_name_mismatch():
         "startTime": "2026-06-02T10:05:00Z",
         "duration": 3600000,
     }
-    assert _activity_matches_any_workout(activity, [w]) is False
+    assert _activity_matches_any_workout(_act(activity), [w]) is False
 
 
 # ---------------------------------------------------------------------------
@@ -178,6 +184,7 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
     workout = _make_workout(db, user.id)
     mock_activity = {
         "logId": 111222,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 350,
         "averageHeartRate": 130,
         "duration": 3600000,
@@ -216,6 +223,7 @@ async def test_sync_fitbit_bulk_updates_existing_fitbit_data(client, auth_header
 
     mock_activity = {
         "logId": 333444,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 450,
         "averageHeartRate": 135,
         "duration": 3600000,
@@ -316,6 +324,7 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
     _make_workout(db, user.id)
     valid = {
         "logId": 123,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "duration": 1000,
         "activityName": "Weights",
     }
@@ -372,7 +381,7 @@ async def test_sync_fitbit_bulk_rolls_back_persistence_failure(
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     workout = _make_workout(db, user.id)
-    activity = {"logId": 456, "duration": 1000, "activityName": "Weights"}
+    activity = {"startTime": "2026-01-01T10:00:00.000Z", "logId": 456, "duration": 1000, "activityName": "Weights"}
     original_flush = db.flush
     flush_calls = 0
 
@@ -417,7 +426,7 @@ async def test_sync_fitbit_bulk_completes_provider_work_before_staging(
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
-    activity = {"logId": 789, "duration": 1000, "activityName": "Weights"}
+    activity = {"startTime": "2026-01-01T10:00:00.000Z", "logId": 789, "duration": 1000, "activityName": "Weights"}
 
     def assert_no_staged_fitbit_data(*args, **kwargs):
         assert db.query(models.FitbitData).count() == 0
@@ -519,8 +528,8 @@ async def test_bulk_reuses_catalog_and_never_probes_tcx(client, auth_headers, db
     _make_workout(db, user.id)
     _make_workout(db, user.id, start=datetime.utcnow() - timedelta(hours=4))
     activities = [
-        {"logId": 1, "duration": 1000, "activityName": "Weights"},
-        {"logId": 2, "duration": 1000, "activityName": "Weights"},
+        {"startTime": "2026-01-01T10:00:00.000Z", "logId": 1, "duration": 1000, "activityName": "Weights"},
+        {"startTime": "2026-01-01T10:00:00.000Z", "logId": 2, "duration": 1000, "activityName": "Weights"},
     ]
     fitbit_catalog.return_value = activities
     with (
@@ -755,6 +764,7 @@ async def test_sync_fitbit_to_workout_success_weights(client, auth_headers, db):
     w = _make_workout(db, user.id)
     mock_activity = {
         "logId": 12300,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 350,
         "averageHeartRate": 130,
         "duration": 3600000,
@@ -785,6 +795,7 @@ async def test_sync_fitbit_to_workout_connected_gps_sets_has_gps(client, auth_he
     w = _make_workout(db, user.id)
     mock_activity = {
         "logId": 67890,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 400,
         "averageHeartRate": 150,
         "duration": 3600000,
@@ -817,6 +828,7 @@ async def test_sync_fitbit_to_workout_run_creates_cardio_set(client, auth_header
 
     mock_activity = {
         "logId": 45678,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 450,
         "averageHeartRate": 155,
         "duration": 3600000,
@@ -844,6 +856,7 @@ async def test_sync_fitbit_to_workout_run_no_cardio_exercise(client, auth_header
     w = _make_workout(db, user.id)
     mock_activity = {
         "logId": 99100,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 300,
         "averageHeartRate": 145,
         "duration": 2400000,
@@ -871,6 +884,7 @@ async def test_sync_fitbit_to_workout_updates_calendar(client, auth_headers, db)
     w = _make_workout(db, user.id)
     mock_activity = {
         "logId": 55500,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 300,
         "averageHeartRate": 130,
         "duration": 3600000,
@@ -913,6 +927,7 @@ async def test_sync_fitbit_to_workout_root_creates_cardio_exercise(client, root_
 
     mock_activity = {
         "logId": 77700,
+        "startTime": "2026-01-01T10:00:00.000Z",
         "calories": 380,
         "averageHeartRate": 158,
         "duration": 3600000,

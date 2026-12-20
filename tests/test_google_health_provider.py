@@ -50,9 +50,10 @@ class FakeHttp:
 
     def __call__(self, method, url, **kwargs):
         self.calls.append((method, url, kwargs))
-        for route_method, needle, response in self.routes:
-            if route_method == method and needle in url:
-                return response(kwargs) if callable(response) else response
+        matching = [r for r in self.routes if r[0] == method and r[1] in url]
+        if matching:  # the most specific route wins
+            response = max(matching, key=lambda r: len(r[1]))[2]
+            return response(kwargs) if callable(response) else response
         raise AssertionError(f"unexpected request {method} {url}")
 
     def urls(self, needle):

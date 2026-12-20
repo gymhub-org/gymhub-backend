@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, calendar_utils, database, fitbit_utils, models, schemas
 from ..health import get_health_provider
+from ..health.storage import store_activity
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -414,11 +415,10 @@ async def update_workout(
         .filter(models.UserTokens.user_id == current_user.id)
         .first()
     )
-    if user_tokens and user_tokens.fitbit_access_token:
+    provider = get_health_provider(db, user_tokens) if user_tokens else None
+    if provider is not None and provider.is_connected():
         try:
-            activity = fitbit_utils.get_fitbit_activity(
-                db,
-                user_tokens,
+            activity = provider.find_activity(
                 db_workout.start_time,
                 db_workout.end_time,
                 required_activity_name="weights"
@@ -435,24 +435,12 @@ async def update_workout(
                     fitbit_data = models.FitbitData(workout_id=db_workout.id)
                     db.add(fitbit_data)
 
-                log_id = str(activity.get("logId", "")) or None
-                fitbit_data.fitbit_log_id = log_id
-                fitbit_data.calories = activity.get("calories", 0)
-                fitbit_data.heart_rate_avg = activity.get("averageHeartRate", 0)
-                fitbit_data.duration_ms = activity.get("duration", 0)
-                fitbit_data.distance_km = activity.get("distance", 0.0)
-                fitbit_data.elevation_gain_m = activity.get("elevationGain", 0.0)
-                fitbit_data.activity_name = activity.get("activityName", "Unknown")
-                # Probe the TCX for GPS trackpoints — the list `hasGps` flag is
+                log_id = activity.external_id or None
+                store_activity(fitbit_data, activity, provider.name, log_id)
+                fitbit_data.activity_name = activity.name or "Unknown"
+                # Probe the route for GPS positions — the list `hasGps` flag is
                 # unreliable for Connected GPS (phone-paired) run activities.
-                fitbit_data.has_gps = (
-                    get_health_provider(db, user_tokens).has_gps(log_id) if log_id else False
-                )
-
-                azm_data = fitbit_utils.extract_azm(activity)
-                fitbit_data.azm_fat_burn = azm_data.get("fatBurnMinutes", 0)
-                fitbit_data.azm_cardio = azm_data.get("cardioMinutes", 0)
-                fitbit_data.azm_peak = azm_data.get("peakMinutes", 0)
+                fitbit_data.has_gps = provider.has_gps(log_id) if log_id else False
 
                 db.flush()
                 db_workout.fitbit_data = fitbit_data

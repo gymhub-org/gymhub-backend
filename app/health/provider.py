@@ -22,6 +22,13 @@ class HealthProvider(ABC):
     """
 
     name: ClassVar[str]
+    # False when the activity listing cannot tell whether a workout has GPS, so
+    # callers must probe with :meth:`has_gps` (a separate request per activity).
+    reports_gps_in_listing: ClassVar[bool] = True
+
+    @abstractmethod
+    def is_connected(self) -> bool:
+        """Return True when the bound user has usable credentials for this provider."""
 
     # -- Authentication -----------------------------------------------------
 

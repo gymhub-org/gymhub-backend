@@ -28,9 +28,9 @@ tests/      pytest suite
   - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects
   - `analytics.py` — aggregated stats: KPIs, frequency, volume, PRs, Fitbit summary
-  - `fitbit_sync.py` — manual and scheduled Fitbit activity sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback
+  - `fitbit_sync.py` — activity sync through the selected `HealthProvider` (DTOs, `HealthProviderError`); routes `GET /workouts/health-pending`, `POST /workouts/sync-health-bulk`, `POST /workouts/sync-health-create-missing`, `POST /workouts/{id}/sync-health` with the old `*-fitbit-*` paths kept as deprecated aliases. Rows keep the `fitbit_data` table, with `fitbit_log_id` holding the provider activity id plus neutral `external_id` and `provider`. Manual and scheduled sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback
   - `auth_health.py` — Google Health OAuth under `/auth/health`: `GET` (authorization URL, signed `state`), `GET /callback` (stores encrypted tokens in `health_*`, clears legacy `fitbit_*` tokens, redirects to the frontend `/health-success` or `/health-error?reason=<CODE>`), `GET /status`, `DELETE` (revokes and clears tokens, keeps synced data)
-  - `fitbit_health.py` — Fitbit health data: daily activity, sleep logs
+  - `fitbit_health.py` — health data (daily metrics, sleep logs) through the selected provider; served under `/health/*` (`sync`, `sync-status`, `sleep`, `daily`) with `/fitbit/*` kept as a deprecated alias. A night stored by another provider is merged by time overlap, not by id
 
 ---
 
