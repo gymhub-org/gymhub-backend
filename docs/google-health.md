@@ -18,7 +18,7 @@ for rollback and for data already stored.
    (decides whether verification is ever feasible).
 4. Credentials → create an OAuth client of type *Web application* named **GymHub Health** (separate
    from the login/Calendar client). Authorized redirect URI: `{BACKEND_URL}/auth/health/callback`,
-   for example `https://gymhub.ivansevill.com/auth/health/callback`.
+   for example `https://gymhub-api.ivansevill.com/auth/health/callback`.
 
 ## Backend configuration
 
