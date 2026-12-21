@@ -79,7 +79,9 @@ until the deploy window is over; dropping them is a later change.
 Reason codes in `health-error` (and `detail.code` of sync errors): `ACCESS_DENIED` (user cancelled),
 `SCOPES_MISSING` (a required scope was unchecked), `GOOGLE_HEALTH_ACCOUNT_NOT_LINKED` (the Google
 account has no Google Health/Fitbit profile), `GOOGLE_HEALTH_REAUTH_REQUIRED`,
-`GOOGLE_HEALTH_SCOPE_MISSING`, `GOOGLE_HEALTH_RATE_LIMITED`, `GOOGLE_HEALTH_UNAVAILABLE`,
+`GOOGLE_HEALTH_SCOPE_MISSING`, `GOOGLE_HEALTH_API_DISABLED` (the Cloud project of
+`GOOGLE_HEALTH_CLIENT_ID` has the Google Health API disabled: a server setup problem, not the
+user's), `GOOGLE_HEALTH_RATE_LIMITED`, `GOOGLE_HEALTH_UNAVAILABLE`,
 `GOOGLE_HEALTH_REJECTED`, `GOOGLE_HEALTH_RESPONSE_INVALID`. Sync error `stage` keeps the
 existing enum values (`fitbit_auth`, `fitbit_api`, ...).
 

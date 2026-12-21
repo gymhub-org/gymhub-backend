@@ -40,6 +40,7 @@ _SYNC_ERROR_MESSAGES = {
     "GOOGLE_HEALTH_REAUTH_REQUIRED": "Google Health authorization must be renewed.",
     "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED": "This Google account has no Google Health profile.",
     "GOOGLE_HEALTH_SCOPE_MISSING": "Google Health access is missing a required permission.",
+    "GOOGLE_HEALTH_API_DISABLED": "The Google Health API is not enabled for this app's Google Cloud project.",
     "GOOGLE_HEALTH_RATE_LIMITED": "Google Health rate limit reached. Wait a few minutes and try again.",
     "GOOGLE_HEALTH_UNAVAILABLE": "Google Health is temporarily unavailable.",
     "GOOGLE_HEALTH_REJECTED": "Google Health rejected the request.",

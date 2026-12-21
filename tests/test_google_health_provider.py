@@ -440,6 +440,11 @@ def test_daily_metrics_survive_one_failing_type(provider, http):
         (FakeResponse(503, {}), HealthUnavailableError, "GOOGLE_HEALTH_UNAVAILABLE"),
         (FakeResponse(400, {"error": {"details": [{"reason": "ACCOUNT_NOT_LINKED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED"),
         (FakeResponse(404, {}), HealthRequestRejectedError, "GOOGLE_HEALTH_REJECTED"),
+        (FakeResponse(403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_API_DISABLED"),
+        (FakeResponse(403, {"error": {"errors": [{"reason": "accessNotConfigured"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_API_DISABLED"),
+        (FakeResponse(403, {"error": {"details": [{"reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_SCOPE_MISSING"),
+        (FakeResponse(403, {"error": {"details": [{"reason": "ACCOUNT_NOT_LINKED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED"),
+        (FakeResponse(403, {"error": {"details": [{"reason": "IAM_PERMISSION_DENIED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_REJECTED"),
         (FakeResponse(200, text="<html>"), HealthResponseInvalidError, "GOOGLE_HEALTH_RESPONSE_INVALID"),
     ],
 )
