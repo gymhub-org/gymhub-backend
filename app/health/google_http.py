@@ -43,7 +43,9 @@ CODE_RESPONSE_INVALID = "GOOGLE_HEALTH_RESPONSE_INVALID"
 # ``reason`` values of a 403 that mean the Cloud project of the OAuth client cannot
 # call the API (disabled or never enabled), not that the user withheld a scope.
 API_DISABLED_REASONS = frozenset({"SERVICE_DISABLED", "API_DISABLED", "accessNotConfigured"})
-SCOPE_MISSING_REASONS = frozenset({"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"})
+SCOPE_MISSING_REASONS = frozenset(
+    {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "MISSING_OAUTH_SCOPE", "insufficientPermissions"}
+)
 
 
 def _error_reasons(response) -> set[str]:

@@ -118,7 +118,7 @@ def test_authorize_url_requests_offline_access_and_all_scopes(provider):
     assert query["state"] == ["signed-state"]
     assert query["access_type"] == ["offline"]
     assert query["prompt"] == ["consent"]
-    assert query["include_granted_scopes"] == ["true"]
+    assert "include_granted_scopes" not in query
     assert query["redirect_uri"] == ["https://cb.example.com/auth/health/callback"]
     scopes = query["scope"][0].split(" ")
     assert fixture("00_token_meta")["requested_scopes"] == scopes
@@ -445,6 +445,8 @@ def test_daily_metrics_survive_one_failing_type(provider, http):
         (FakeResponse(403, {"error": {"details": [{"reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_SCOPE_MISSING"),
         (FakeResponse(403, {"error": {"details": [{"reason": "ACCOUNT_NOT_LINKED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED"),
         (FakeResponse(403, {"error": {"details": [{"reason": "IAM_PERMISSION_DENIED"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_REJECTED"),
+        (FakeResponse(403, {"error": {"details": [{"reason": "MISSING_OAUTH_SCOPE"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_SCOPE_MISSING"),
+        (FakeResponse(403, {"error": {"details": [{"reason": "DISALLOWED_OAUTH_SCOPES"}]}}), HealthRequestRejectedError, "GOOGLE_HEALTH_REJECTED"),
         (FakeResponse(200, text="<html>"), HealthResponseInvalidError, "GOOGLE_HEALTH_RESPONSE_INVALID"),
     ],
 )
