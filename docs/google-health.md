@@ -61,6 +61,10 @@ until the deploy window is over; dropping them is a later change.
 - **GPS.** Activity lists do not say whether a workout has GPS. The provider exports the TCX and
   looks for real `<Position>` elements (a 200 answer can hold an empty skeleton). Without the
   `location.readonly` scope the export answers 403, which is treated as "no GPS".
+- **Health-only tokens.** The authorize URL must not send `include_granted_scopes=true`: Google
+  would merge the login/Calendar grants (`openid`, `email`, `profile`, `calendar`) into the token,
+  and the Google Health API rejects any token with non-health scopes (403
+  `DISALLOWED_OAUTH_SCOPES`).
 - **Rate limits.** 300 requests per minute per user. A daily summary costs about 6 calls, so a
   365-day sync is a handful of range calls (`dailyRollUp` over the whole range), not one per day.
 

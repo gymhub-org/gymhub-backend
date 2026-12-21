@@ -205,7 +205,9 @@ class GoogleHealthProvider(HealthProvider):
                 "scope": " ".join(SCOPES),
                 "access_type": "offline",
                 "prompt": "consent",
-                "include_granted_scopes": "true",
+                # No include_granted_scopes: the login/Calendar grants would be merged into
+                # this token, and the Google Health API refuses any token that carries
+                # non-health scopes (403 DISALLOWED_OAUTH_SCOPES).
                 "state": state,
             }
         )
