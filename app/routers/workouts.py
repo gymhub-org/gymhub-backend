@@ -9,7 +9,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, calendar_utils, catalog, database, models, schemas
+from .. import auth, calendar_utils, catalog, database, models, schemas, set_notation
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
@@ -895,6 +895,30 @@ async def sync_all_from_calendar(
                     )
                     skipped_set_lines += 1
                     continue
+
+            if ps.get("tokens"):
+                # New notation: the exercise is known now, so its tracking type gives the tokens
+                # their meaning. A token that does not fit counts as an unrecognised line.
+                try:
+                    interpreted = set_notation.interpret(ps["tokens"], exercise_obj.tracking_type)
+                except ValueError as err:
+                    logger.warning(
+                        "Calendar sync: %s for exercise '%s' (%s)",
+                        err,
+                        ps["exercise_name"],
+                        exercise_obj.tracking_type,
+                    )
+                    skipped_set_lines += 1
+                    continue
+                new_set_rows.extend(
+                    {
+                        "exercise_id": exercise_obj.id,
+                        "is_completed": ps.get("is_completed", False),
+                        **row,
+                    }
+                    for row in interpreted
+                )
+                continue
 
             # Calendar import stays tolerant: a value that is not a valid number does not
             # fail the sync, it counts as an unrecognised line (stored sets are kept).
