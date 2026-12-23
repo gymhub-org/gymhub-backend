@@ -17,6 +17,7 @@ EXERCISES = [
     ("plancha", "abdomen", "duration"),
     ("farmer walk", "espalda", "weight_duration"),
     ("cardio", "cardio", "cardio"),
+    ("remo", "cardio", "cardio"),
 ]
 MUSCLES = ["pecho", "espalda", "abdomen"]
 
@@ -129,6 +130,7 @@ ROUND_TRIP_SETS = [
     ("plancha", dict(duration_s=40.0)),
     ("farmer walk", dict(weight_kg=20.0, duration_s=30.0)),
     ("cardio", dict(duration_s=780.0)),
+    ("remo", dict(duration_s=1800.0, distance_m=5200.0)),
 ]
 
 
@@ -172,7 +174,8 @@ async def test_write_back_prints_the_new_notation_for_new_shape_sets_only(db, us
     assert "✅ Espalda - Dominadas 10-8reps" in text
     assert "✅ Abdomen - Abdominales 12-25reps" in text
     assert "✅ Abdomen - Plancha 40s" in text
-    assert "✅ Cardio - Cardio 13min" in text
+    assert "✅ Cardio - Cardio 13min" in text  # no distance: unchanged
+    assert "✅ Cardio - Remo 30min 5.2km" in text
 
 
 async def test_generate_then_parse_gives_the_same_sets_for_every_tracking_type(client, auth_headers, db, user, catalog_rows):  # noqa: F811
@@ -201,3 +204,54 @@ async def test_a_legacy_row_without_reps_keeps_its_legacy_text(db, user, catalog
     db.commit()
     db.refresh(workout)
     assert "✅ Pecho - Press banca 50-55kg" in _description(db, workout)
+
+
+@pytest.mark.parametrize(
+    "line,duration_s,distance_m,legacy",
+    [
+        ("Cardio - Remo 30min 5.2km", 1800.0, 5200.0, ("30", "min")),
+        ("Cardio - Remo 30min 5,2km", 1800.0, 5200.0, ("30", "min")),
+        ("Cardio - Remo 31min 10.25km", 1860.0, 10250.0, ("31", "min")),
+        ("Cardio - Remo 13min", 780.0, None, ("13", "min")),  # legacy, unchanged
+        ("Cardio - Remo 5.2km", None, 5200.0, ("5200", "m")),
+    ],
+)
+async def test_cardio_lines_with_and_without_distance_import(client, auth_headers, db, user, catalog_rows, line, duration_s, distance_m, legacy):  # noqa: F811
+    await _sync(client, auth_headers, [_event("cd", f"[GymHub]\n{line}", "Cardio")])
+    db.expire_all()
+    (row,) = db.query(models.ExerciseSet).join(models.Workout).filter(models.Workout.google_event_id == "cd").all()
+    assert (row.duration_s, row.distance_m, row.reps, row.weight_kg) == (duration_s, distance_m, None, None)
+    assert (row.value, row.measurement) == legacy
+
+
+async def test_a_cardio_distance_survives_write_back_and_re_import(client, auth_headers, db, user, catalog_rows):  # noqa: F811
+    workout = models.Workout(user_id=user.id, title="Cardio", start_time=datetime(2026, 6, 2, 10), end_time=datetime(2026, 6, 2, 11))
+    db.add(workout)
+    db.flush()
+    db.add(models.ExerciseSet(
+        workout_id=workout.id, exercise_id=catalog_rows["remo"].id, set_number=1, value="30", measurement="min",
+        duration_s=1800.0, distance_m=5200.0, is_completed=True,
+    ))
+    db.commit()
+    db.refresh(workout)
+    text = _description(db, workout)
+    assert "Cardio - Remo 30min 5.2km" in text
+    before = _fields_of(db, workout)
+    await _sync(client, auth_headers, [_event("cd2", text, "Cardio")])
+    db.expire_all()
+    # The description also lists the unlogged "cardio" exercise (a legacy placeholder row); only the logged one matters.
+    (row,) = (
+        db.query(models.ExerciseSet).join(models.Workout)
+        .filter(models.Workout.google_event_id == "cd2", models.ExerciseSet.exercise_id == catalog_rows["remo"].id)
+        .all()
+    )
+    assert (row.duration_s, row.distance_m) == (1800.0, 5200.0)
+    assert [r for r in _fields(db, "cd2") if r[0] == "remo"] == [r for r in before if r[0] == "remo"]
+
+
+async def test_cardio_notation_for_a_non_cardio_exercise_is_an_unrecognised_line(client, auth_headers, db, user, catalog_rows):  # noqa: F811
+    await _sync(client, auth_headers, [_event("kk", "[GymHub]\nPecho - Press banca 40x10, 45x10", "Pecho")])
+    before = _fields(db, "kk")
+    body = await _sync(client, auth_headers, [_event("kk", "[GymHub]\nPecho - Press banca 30min 5km", "Pecho")])
+    assert _fields(db, "kk") == before
+    assert "kept unchanged" in body["message"]
