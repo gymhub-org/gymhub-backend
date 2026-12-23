@@ -221,3 +221,42 @@ def test_update_google_calendar_event_api_error_returns_none():
         event_id = update_google_calendar_event(db, tokens, workout)
 
     assert event_id is None
+
+
+def _body_sent_for_locale(locale):
+    """Description the service writes for a workout of a user whose locale is ``locale``."""
+    from app.catalog.models import ExerciseName
+
+    db = _make_db()
+    user = _new_user(db)
+    user.locale = locale
+    tokens = _new_tokens(db, user.id)
+    muscle = models.Muscle(name="pecho")
+    db.add(muscle)
+    db.flush()
+    exercise = models.Exercise(name="press banca", muscle_id=muscle.id)
+    db.add(exercise)
+    db.flush()
+    db.add(ExerciseName(exercise_id=exercise.id, locale="en", name="Bench press", normalized="bench press", kind="name"))
+    workout = models.Workout(
+        user_id=user.id, title="Pecho", start_time=datetime(2026, 5, 1, 10, 0), end_time=datetime(2026, 5, 1, 11, 0)
+    )
+    db.add(workout)
+    db.flush()
+    db.add(models.ExerciseSet(workout_id=workout.id, exercise_id=exercise.id, value="75", measurement="kg", is_completed=True))
+    db.commit()
+    db.refresh(workout)
+
+    mock_svc = MagicMock()
+    mock_svc.events().insert().execute.return_value = {"id": "evt"}
+    with (
+        patch("app.services.google_calendar.get_google_credentials", return_value=MagicMock()),
+        patch("app.services.google_calendar.build", return_value=mock_svc),
+    ):
+        update_google_calendar_event(db, tokens, workout)
+    return mock_svc.events().insert.call_args.kwargs["body"]["description"]
+
+
+def test_write_back_prints_names_in_the_users_locale_and_keeps_fixed_words():
+    assert _body_sent_for_locale("es") == "[GymHub]\n✅ Pecho - Press banca 75kg"
+    assert _body_sent_for_locale("en") == "[GymHub]\n✅ Chest - Bench press 75kg"

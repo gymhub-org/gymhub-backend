@@ -7,7 +7,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from sqlalchemy.orm import Session, joinedload
 
-from .. import calendar_utils, models
+from .. import calendar_utils, catalog, models
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def update_google_calendar_event(
                 es.exercise = ex_map[es.exercise_id]
 
     exercises_by_muscle: dict = {}
-    title_muscles = calendar_utils._muscles_from_title(workout.title or "")
+    title_muscles = calendar_utils.muscles_from_title(db, workout.title or "")
     lookup_muscles = title_muscles if title_muscles else set()
 
     if not lookup_muscles and active_exercise_ids:
@@ -102,8 +102,18 @@ def update_google_calendar_event(
         as_of_date=workout.start_time,
         exercise_ids=all_exercise_ids,
     )
+    owner = db.get(models.User, workout.user_id)
+    locale = catalog.resolve_locale(user_locale=owner.locale if owner else None)
+    exercises = [es.exercise for es in workout.exercise_sets if es.exercise]
+    exercises += [ex for exs in exercises_by_muscle.values() for ex in exs]
+    names = catalog.display_names(db, exercises + [ex.muscle for ex in exercises if ex.muscle], locale)
     description = calendar_utils.generate_calendar_description(
-        workout, health_data, exercises_by_muscle, prs
+        workout,
+        health_data,
+        exercises_by_muscle,
+        prs,
+        display=lambda item: names.get(item.id, item.name),
+        title_muscles=title_muscles,
     )
 
     event_body = {

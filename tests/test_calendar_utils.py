@@ -4,48 +4,58 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import pytest
+
 from app.calendar_utils import (
-    _muscles_from_title,
-    _normalise_muscle,
     _parse_line_weight,
-    _strip_accents,
     generate_calendar_description,
     get_exercise_prs_as_of,
+    muscles_from_title,
     parse_calendar_description,
-    PIERNA_MUSCLES,
+    resolve_muscles,
 )
 from app.database import Base
 from app import models
 
-
-def test_strip_accents():
-    assert _strip_accents("pecho") == "pecho"
-    assert _strip_accents("bíceps") == "biceps"
-    assert _strip_accents("abdómen") == "abdomen"
+PIERNA_MUSCLES = ["gluteos", "femoral", "cuadriceps", "gemelos"]
+LEGACY_MUSCLES = ["pecho", "hombro", "triceps", "biceps", "espalda", "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos"]
 
 
-def test_normalise_muscle_canonical():
-    assert _normalise_muscle("pecho") == "pecho"
-    assert _normalise_muscle("espalda") == "espalda"
-    assert _normalise_muscle("biceps") == "biceps"
+@pytest.fixture
+def catalog_db(db):
+    """The 10 legacy muscle groups with their catalog names (es, en and aliases)."""
+    db.add_all(models.Muscle(name=name) for name in LEGACY_MUSCLES)
+    db.commit()
+    return db
 
 
-def test_normalise_muscle_alias():
-    assert _normalise_muscle("abdominales") == "abdomen"
-    assert _normalise_muscle("gluteo") == "gluteos"
-    assert _normalise_muscle("gemelo") == "gemelos"
-    assert _normalise_muscle("buceps") == "biceps"
+def _normalise_muscle(db, raw):
+    found = resolve_muscles(db, raw)
+    return found[0].name if found else None
 
 
-def test_normalise_muscle_unknown():
-    assert _normalise_muscle("natacion") is None
-    assert _normalise_muscle("cardio") is None
-    assert _normalise_muscle("") is None
+def test_normalise_muscle_canonical(catalog_db):
+    assert _normalise_muscle(catalog_db, "pecho") == "pecho"
+    assert _normalise_muscle(catalog_db, "espalda") == "espalda"
+    assert _normalise_muscle(catalog_db, "biceps") == "biceps"
 
 
-def test_parse_description_basic():
+def test_normalise_muscle_alias(catalog_db):
+    assert _normalise_muscle(catalog_db, "abdominales") == "abdomen"
+    assert _normalise_muscle(catalog_db, "gluteo") == "gluteos"
+    assert _normalise_muscle(catalog_db, "gemelo") == "gemelos"
+    assert _normalise_muscle(catalog_db, "buceps") == "biceps"
+
+
+def test_normalise_muscle_unknown(catalog_db):
+    assert _normalise_muscle(catalog_db, "natacion") is None
+    assert _normalise_muscle(catalog_db, "cardio") is None
+    assert _normalise_muscle(catalog_db, "") is None
+
+
+def test_parse_description_basic(catalog_db):
     desc = "[GymHub]\nPecho - Press banca 50kg"
-    result = parse_calendar_description(desc, {})
+    result = parse_calendar_description(desc, catalog_db)
     assert result["health"] is None
     sets = result["sets"]
     assert len(sets) == 1
@@ -57,14 +67,14 @@ def test_parse_description_basic():
     assert s["is_completed"] is False
 
 
-def test_parse_description_completed_symbols():
+def test_parse_description_completed_symbols(catalog_db):
     for symbol in ("■", "✓", "✅"):
         desc = f"[GymHub]\n{symbol} Pecho - Press banca 50kg"
-        result = parse_calendar_description(desc, {})
+        result = parse_calendar_description(desc, catalog_db)
         assert result["sets"][0]["is_completed"] is True, f"Failed for symbol: {symbol}"
 
 
-def test_parse_description_fitbit_block():
+def test_parse_description_fitbit_block(catalog_db):
     desc = (
         "[GymHub]\n"
         "Pecho - Press banca 80kg\n"
@@ -78,7 +88,7 @@ def test_parse_description_fitbit_block():
         "AZM Cardio: 20\n"
         "AZM Peak: 10\n"
     )
-    result = parse_calendar_description(desc, {})
+    result = parse_calendar_description(desc, catalog_db)
     fitbit = result["health"]
     assert fitbit is not None
     assert fitbit["calories"] == 350
@@ -91,9 +101,9 @@ def test_parse_description_fitbit_block():
     assert result["sets"][0]["muscle_name"] == "pecho"
 
 
-def test_parse_description_pierna_expansion():
+def test_parse_description_pierna_expansion(catalog_db):
     desc = "[GymHub]\nPierna - Sentadilla 80kg"
-    result = parse_calendar_description(desc, {}, title="Pierna")
+    result = parse_calendar_description(desc, catalog_db, title="Pierna")
     sets = result["sets"]
     muscle_names = {s["muscle_name"] for s in sets}
     for leg_muscle in PIERNA_MUSCLES:
@@ -103,23 +113,23 @@ def test_parse_description_pierna_expansion():
     assert all(s["value"] == "80" for s in sets)
 
 
-def test_parse_description_empty():
-    result = parse_calendar_description("", {})
+def test_parse_description_empty(catalog_db):
+    result = parse_calendar_description("", catalog_db)
     assert result["sets"] == []
     assert result["health"] is None
 
 
-def test_parse_description_fitbit_auto_sync():
+def test_parse_description_fitbit_auto_sync(catalog_db):
     desc = "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n[Fitbit]\nCalorias: 400 kcal\n"
-    result = parse_calendar_description(desc, {})
+    result = parse_calendar_description(desc, catalog_db)
     assert result["sets"] == []
     assert result["health"] is not None
     assert result["health"]["calories"] == 400
 
 
-def test_parse_description_fitbit_legacy_block():
+def test_parse_description_fitbit_legacy_block(catalog_db):
     desc = "[GymHub]\nPecho - Press banca 50kg\n[Fitbit Metrics]\nCalorias: 300 kcal\n"
-    result = parse_calendar_description(desc, {})
+    result = parse_calendar_description(desc, catalog_db)
     assert result["health"]["calories"] == 300
     assert len(result["sets"]) == 1
 
@@ -129,29 +139,29 @@ def test_parse_description_fitbit_legacy_block():
 # ---------------------------------------------------------------------------
 
 
-def test_muscles_from_title_none_for_empty():
-    assert _muscles_from_title("") is None
+def test_muscles_from_title_none_for_empty(catalog_db):
+    assert muscles_from_title(catalog_db, "") is None
 
 
-def test_muscles_from_title_single_muscle():
-    muscles = _muscles_from_title("Pecho fuerte")
+def test_muscles_from_title_single_muscle(catalog_db):
+    muscles = muscles_from_title(catalog_db, "Pecho fuerte")
     assert muscles == {"pecho"}
 
 
-def test_muscles_from_title_pierna_expands():
-    muscles = _muscles_from_title("Pierna dura")
+def test_muscles_from_title_pierna_expands(catalog_db):
+    muscles = muscles_from_title(catalog_db, "Pierna dura")
     for leg in PIERNA_MUSCLES:
         assert leg in muscles
 
 
-def test_muscles_from_title_plural():
-    muscles = _muscles_from_title("Hombros y biceps")
+def test_muscles_from_title_plural(catalog_db):
+    muscles = muscles_from_title(catalog_db, "Hombros y biceps")
     assert "hombro" in muscles
     assert "biceps" in muscles
 
 
-def test_muscles_from_title_unknown_word():
-    muscles = _muscles_from_title("Natación cardio")
+def test_muscles_from_title_unknown_word(catalog_db):
+    muscles = muscles_from_title(catalog_db, "Natación cardio")
     assert muscles is None
 
 

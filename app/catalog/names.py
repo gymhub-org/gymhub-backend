@@ -144,6 +144,11 @@ def resolve_muscle(db: Session, text: str) -> Resolution:
     return _decide(db, models.Muscle, ids)
 
 
+def muscle_vocabulary(db: Session) -> set[str]:
+    """Every normalized muscle name and alias of every locale."""
+    return {row[0] for row in db.query(MuscleName.normalized)}
+
+
 Item = Union[models.Exercise, models.Muscle]
 
 

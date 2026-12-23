@@ -1,65 +1,86 @@
 import re
-import unicodedata
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Set, Tuple
-from . import models
+from typing import Callable, Dict, List, Optional, Set, Tuple, Union
+
+from sqlalchemy.orm import Session
+
+from . import catalog, models
 from .set_values import normalize_set_value_piece
 
-PIERNA_MUSCLES = ["gluteos", "femoral", "cuadriceps", "gemelos"]
-
-# Typos / singular forms → canonical muscle name
-MUSCLE_ALIASES: Dict[str, str] = {
-    "abdominales": "abdomen",
-    "gluteo":      "gluteos",
-    "gemelo":      "gemelos",
-    "buceps":      "biceps",
-}
-
-_VALID_MUSCLES = {
-    "pecho", "hombro", "triceps", "biceps", "espalda",
-    "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos", "pierna",
-}
+# "Legs" is a group, not a catalog muscle: it expands to these four (by slug, in this order).
+# The words are the group's names in each supported locale.
+_LEG_GROUP_WORDS = frozenset({"pierna", "piernas", "leg", "legs"})
+_LEG_SLUGS = ("glutes", "hamstrings", "quadriceps", "calves")
 
 
-def _normalise_muscle(raw: str) -> Optional[str]:
-    """Return canonical muscle name or None if not recognised."""
-    s = MUSCLE_ALIASES.get(raw.strip().lower(), raw.strip().lower())
-    return s if s in _VALID_MUSCLES else None
+def is_leg_group(text: str) -> bool:
+    """Whether ``text`` is the name of the legs group in any supported language."""
+    return catalog.normalize(text) in _LEG_GROUP_WORDS
 
 
-def _strip_accents(s: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+def leg_muscles(db: Session) -> List[models.Muscle]:
+    """The muscles the legs group expands to, in a fixed order."""
+    found = {m.slug: m for m in db.query(models.Muscle).filter(models.Muscle.slug.in_(_LEG_SLUGS))}
+    return [found[slug] for slug in _LEG_SLUGS if slug in found]
 
 
-def _muscles_from_title(title: str) -> Optional[Set[str]]:
-    """Return the set of canonical muscle names referenced in *title*, or None if none found.
+def resolve_muscles(db: Session, token: str) -> List[models.Muscle]:
+    """Muscles a Calendar token stands for: the legs group, one catalog muscle, or none.
 
-    None means no filtering should be applied (show all muscles in the event).
-    'Pierna'/'Piernas' expands to all leg subgroups.
+    A token that is unknown or ambiguous returns ``[]`` and its line is skipped.
+    """
+    if is_leg_group(token):
+        return leg_muscles(db)
+    resolution = catalog.resolve_muscle(db, token)
+    return [resolution.match] if resolution.status == catalog.MATCHED else []
+
+
+def ambiguous_muscles(db: Session, token: str) -> List[models.Muscle]:
+    """The muscles a token could mean when the catalog cannot tell them apart, else ``[]``.
+
+    Production data has such pairs (``gluteo`` and ``gluteos`` both answer to "gluteo"). A line
+    with an ambiguous muscle must still be imported through its exercise, never dropped.
+    """
+    if is_leg_group(token):
+        return []
+    resolution = catalog.resolve_muscle(db, token)
+    return list(resolution.candidates) if resolution.status == catalog.AMBIGUOUS else []
+
+
+def muscles_from_title(db: Session, title: str) -> Optional[Set[str]]:
+    """Return the stored names of the muscles referenced in *title*, or None if none found.
+
+    None means no filtering should be applied (show all muscles in the event). Words are read in
+    any language; the legs group expands to all leg muscles.
     """
     if not title:
         return None
-
-    words = re.findall(r"[a-zà-ÿ]+", title.lower())
     muscles: Set[str] = set()
+    for word in catalog.normalize(title).split():
+        muscles.update(m.name for m in resolve_muscles(db, word) + ambiguous_muscles(db, word))
+    return muscles or None
 
-    for word in words:
-        norm = _strip_accents(word)
-        if norm in ("pierna", "piernas"):
-            muscles.update(PIERNA_MUSCLES)
-            continue
-        canonical = MUSCLE_ALIASES.get(norm, norm)
-        if canonical in _VALID_MUSCLES and canonical != "pierna":
-            muscles.add(canonical)
-            continue
-        # Try singular (hombros → hombro)
-        if norm.endswith("s"):
-            singular = norm[:-1]
-            canonical = MUSCLE_ALIASES.get(singular, singular)
-            if canonical in _VALID_MUSCLES and canonical != "pierna":
-                muscles.add(canonical)
 
-    return muscles if muscles else None
+def is_leg_day(title: str) -> bool:
+    """Whether the event title names the legs group (such events are imported without a tag)."""
+    return any(is_leg_group(word) for word in catalog.normalize(title or "").split())
+
+
+def has_workout_format(db: Session, description: str) -> bool:
+    """Whether an untagged event description looks like a workout: it has a `` - `` and names a muscle.
+
+    Muscle words are read in any language (names and aliases of every locale, plus the legs
+    group) anywhere in the text, and the stored muscle names still match as plain substrings, so
+    nothing the previous Spanish-only filter accepted is rejected: hand-written events with the
+    muscles in a title line and prose below keep being imported.
+    """
+    if " - " not in description:
+        return False
+    lowered = description.lower()
+    if any(name.lower() in lowered for (name,) in db.query(models.Muscle.name)):
+        return True
+    known = catalog.muscle_vocabulary(db) | _LEG_GROUP_WORDS
+    return any(word in known for word in catalog.normalize(description).split())
 
 
 def _parse_line_weight(rest: str) -> Optional[Tuple[str, List[str], str]]:
@@ -150,10 +171,15 @@ def _parse_fitbit_section(description: str) -> Optional[Dict]:
 
 def parse_calendar_description(
     description: str,
-    muscle_map: Dict[str, str],
+    db: Session,
     title: str = "",
 ) -> Dict:
-    """Parse a Google Calendar event description into exercise sets + Fitbit data."""
+    """Parse a Google Calendar event description into exercise sets + Fitbit data.
+
+    Muscle tokens are resolved through the catalog (any language, legs group included); each
+    set carries the stored ``muscle_name``. Exercise names stay raw text: the caller resolves
+    them with ``catalog.resolve_exercise`` so it can narrow by muscle and report ambiguity.
+    """
     if not description:
         return {"sets": [], "health": None}
 
@@ -188,8 +214,9 @@ def parse_calendar_description(
             continue
 
         muscle_raw, _, rest = line.partition(" - ")
-        muscle_name = _normalise_muscle(muscle_raw)
-        if muscle_name is None:
+        muscles = resolve_muscles(db, muscle_raw)
+        candidates = [] if muscles else ambiguous_muscles(db, muscle_raw)
+        if not muscles and not candidates:
             continue  # Unrecognised token (e.g. "Sentadilla", "Swim") → skip
 
         result = _parse_line_weight(rest)
@@ -198,12 +225,12 @@ def parse_calendar_description(
 
         exercise_name, values, unit = result
 
-        muscles_to_process = PIERNA_MUSCLES if muscle_name == "pierna" else [muscle_name]
-
-        for m_name in muscles_to_process:
+        # An ambiguous muscle yields one entry per value with no muscle: the exercise decides.
+        for muscle in muscles or [None]:
             for val in values:
                 exercise_sets.append({
-                    "muscle_name":   m_name,
+                    "muscle_name":   muscle.name if muscle else None,
+                    "muscle_candidates": [c.name for c in candidates],
                     "exercise_name": exercise_name,
                     "value":         val,
                     "measurement":   unit,
@@ -271,25 +298,49 @@ def get_exercise_prs_as_of(
     return {ex_id: (val, meas) for ex_id, (_, val, meas) in best.items()}
 
 
+def _shown(show, objects: Dict, stored_name: str) -> str:
+    """Capitalized printed name of the muscle or exercise stored as ``stored_name``."""
+    obj = objects.get(stored_name)
+    return (show(obj) if obj is not None else stored_name).capitalize()
+
+
 def generate_calendar_description(
     workout: "models.Workout",
     health_data: Optional["models.FitbitData"] = None,
     all_exercises_by_muscle: Optional[Dict[str, List["models.Exercise"]]] = None,
     prs: Optional[Dict[str, Tuple[str, str]]] = None,
+    display: Optional[Callable[[Union["models.Exercise", "models.Muscle"]], str]] = None,
+    title_muscles: Optional[Set[str]] = None,
 ) -> str:
-    """Generate a Google Calendar description from a DB workout record."""
+    """Generate a Google Calendar description from a DB workout record.
+
+    ``display`` gives the name printed for an exercise or muscle (the user's language, see
+    ``catalog.display_names``); it defaults to the stored name. ``title_muscles`` are the stored
+    names of the muscles the workout title references (see ``muscles_from_title``). The fixed
+    words (``[GymHub]``, `` - ``, the completion mark, units, the ``[Fitbit]`` keys) are never
+    localized because the parser depends on them.
+    """
+    show = display or (lambda item: item.name)
     description = "[GymHub]\n"
 
     session_sets_by_muscle: Dict[str, Dict[str, List]] = {}
+    muscle_objects: Dict[str, "models.Muscle"] = {}
+    exercise_objects: Dict[str, "models.Exercise"] = {}
     for es in workout.exercise_sets:
         if not es.exercise or not es.exercise.muscle:
             continue
         m_name = es.exercise.muscle.name
         e_name = es.exercise.name
+        muscle_objects[m_name] = es.exercise.muscle
+        exercise_objects[e_name] = es.exercise
         session_sets_by_muscle.setdefault(m_name, {}).setdefault(e_name, []).append(es)
+    for m_name, exercises in (all_exercises_by_muscle or {}).items():
+        for ex in exercises:
+            exercise_objects.setdefault(ex.name, ex)
+            if ex.muscle:
+                muscle_objects.setdefault(ex.muscle.name, ex.muscle)
 
     # Determine which muscles to render (from title or from session)
-    title_muscles = _muscles_from_title(workout.title or "")
     muscles_to_render = sorted(title_muscles) if title_muscles else sorted(session_sets_by_muscle.keys())
 
     first_muscle = True
@@ -328,14 +379,14 @@ def generate_calendar_description(
                     for meas, vals in by_measure.items()
                     if any(v not in ("0", "0.0") for v in vals)
                 ]
-                line_text = f"✅ {m_name.capitalize()} - {e_name.capitalize()}"
+                line_text = f"✅ {_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
                 if parts:
                     line_text += f" {' '.join(parts)}"
             else:
                 # Not completed (or no sets): show historical PR as the reference weight
                 ex_id = name_to_id.get(e_name)
                 pr = (prs or {}).get(ex_id) if ex_id else None
-                line_text = f"{m_name.capitalize()} - {e_name.capitalize()}"
+                line_text = f"{_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
                 if pr and pr[0] not in ("0", "0.0", ""):
                     line_text += f" {pr[0]}{pr[1]}"
 
