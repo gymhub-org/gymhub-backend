@@ -3,6 +3,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 from . import models
+from .set_values import normalize_set_value_piece
 
 PIERNA_MUSCLES = ["gluteos", "femoral", "cuadriceps", "gemelos"]
 
@@ -105,7 +106,10 @@ def _parse_line_weight(rest: str) -> Optional[Tuple[str, List[str], str]]:
         return None
 
     # 7. Split range "50-55" and normalise Spanish decimal apostrophe  ' → .
-    values = [v.replace("'", ".").rstrip(".") for v in values_str.split("-") if v]
+    values = [
+        normalize_set_value_piece(cleaned) or cleaned  # keep invalid text: the sync reports it
+        for cleaned in (v.replace("'", ".").rstrip(".") for v in values_str.split("-") if v)
+    ]
     if not values:
         values = ["0"]
 

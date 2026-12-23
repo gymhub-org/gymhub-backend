@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 
 from .. import auth, database, models, schemas
 
+# Upper bound for every `days` window (10 years). Larger values overflow `timedelta`.
+MAX_DAYS = 3650
+
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 # Fixed number of series per exercise in the routine. Volume is computed as the
@@ -29,7 +32,7 @@ def _parse_exercise_value(value_str: str) -> float:
 @router.get("/weight-progress", response_model=List[schemas.WeightProgressPoint])
 async def get_weight_progress(
     exercise_id: str = Query(..., description="ID of the exercise to track progress for"),
-    days: int = Query(30, description="Number of past days to include"),
+    days: int = Query(30, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -74,7 +77,7 @@ async def get_exercise_frequency(
     muscle_id: Optional[str] = Query(
         None, description="Optional ID of the muscle to filter frequency by"
     ),
-    days: int = Query(730, description="Number of past days to consider"),
+    days: int = Query(730, ge=1, le=MAX_DAYS, description="Number of past days to consider"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -302,7 +305,7 @@ def _iso_weeks_in_range(start: datetime, end: datetime) -> List[str]:
 
 @router.get("/summary", response_model=schemas.AnalyticsSummary)
 async def get_analytics_summary(
-    days: int = Query(30, description="Number of past days for the current period"),
+    days: int = Query(30, ge=1, le=MAX_DAYS, description="Number of past days for the current period"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -338,7 +341,7 @@ async def get_analytics_summary(
 
 @router.get("/workout-frequency", response_model=List[schemas.WorkoutFrequencyPoint])
 async def get_workout_frequency(
-    days: int = Query(90, description="Number of past days to include"),
+    days: int = Query(90, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -364,7 +367,7 @@ async def get_workout_frequency(
 
 @router.get("/volume-trend", response_model=List[schemas.VolumeTrendPoint])
 async def get_volume_trend(
-    days: int = Query(90, description="Number of past days to include"),
+    days: int = Query(90, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -405,7 +408,7 @@ async def get_volume_trend(
 
 @router.get("/muscle-balance", response_model=List[schemas.MuscleBalancePoint])
 async def get_muscle_balance(
-    days: int = Query(90, description="Number of past days to include"),
+    days: int = Query(90, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -442,7 +445,7 @@ async def get_muscle_balance(
 
 @router.get("/session-durations", response_model=List[schemas.SessionDuration])
 async def get_session_durations(
-    days: int = Query(90, description="Number of past days to include"),
+    days: int = Query(90, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):

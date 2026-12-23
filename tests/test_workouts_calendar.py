@@ -1363,6 +1363,11 @@ async def test_sync_all_deletes_orphaned_workout(client, auth_headers, db):
         "items": [],
         "nextSyncToken": "tok-orphan",
     }
+    gone = MagicMock()
+    gone.status = 404
+    mock_svc.events.return_value.get.return_value.execute.side_effect = GHttpError(
+        resp=gone, content=b"Not Found"
+    )
 
     with (
         patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),

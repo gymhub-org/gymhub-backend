@@ -47,7 +47,7 @@ async def get_history(
 
 @router.post("/history", response_model=dict)
 async def save_message(
-    message: schemas.ChatMessageItem,
+    message: schemas.ChatMessageCreate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
