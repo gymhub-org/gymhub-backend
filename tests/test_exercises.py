@@ -408,13 +408,14 @@ async def test_reset_all_data_root(client, root_headers, db, sample_exercise):
 
 
 @pytest.mark.anyio
-async def test_get_exercise_media_no_api_keys(client, root_headers, sample_exercise):
+async def test_get_exercise_media_no_api_keys(client, auth_headers, sample_exercise):
     with (
         patch("app.routers.exercises._fetch_youtube_videos", new=AsyncMock(return_value=(None, None))),
         patch("app.routers.exercises._fetch_pexels_image", new=AsyncMock(return_value=None)),
     ):
-        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh",
-            headers=root_headers,
+        resp = await client.get(
+            f"/exercises/{sample_exercise.id}/media",
+            headers=auth_headers,
         )
     assert resp.status_code == 200
     data = resp.json()
@@ -435,7 +436,7 @@ async def test_get_exercise_media_not_found(client, auth_headers):
 
 
 @pytest.mark.anyio
-async def test_fetch_youtube_videos_with_key(client, root_headers, db, sample_exercise):
+async def test_fetch_youtube_videos_with_key(client, auth_headers, db, sample_exercise):
     """With YOUTUBE_API_KEY set, fetches and caches YouTube URLs."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -456,7 +457,7 @@ async def test_fetch_youtube_videos_with_key(client, root_headers, db, sample_ex
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh", headers=root_headers)
+        resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -465,7 +466,7 @@ async def test_fetch_youtube_videos_with_key(client, root_headers, db, sample_ex
 
 
 @pytest.mark.anyio
-async def test_fetch_youtube_videos_exception_handled(client, root_headers, db, sample_exercise):
+async def test_fetch_youtube_videos_exception_handled(client, auth_headers, db, sample_exercise):
     """Exception during YouTube fetch is caught and returns None URLs."""
     import os
     from unittest.mock import AsyncMock, patch
@@ -479,7 +480,7 @@ async def test_fetch_youtube_videos_exception_handled(client, root_headers, db, 
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh", headers=root_headers)
+        resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
 
     assert resp.status_code == 200
 
@@ -490,7 +491,7 @@ async def test_fetch_youtube_videos_exception_handled(client, root_headers, db, 
 
 
 @pytest.mark.anyio
-async def test_fetch_pexels_image_with_key(client, root_headers, db, sample_muscle):
+async def test_fetch_pexels_image_with_key(client, auth_headers, db, sample_muscle):
     """With PEXELS_API_KEY set and no YouTube key, fetches and caches Pexels image."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -516,7 +517,7 @@ async def test_fetch_pexels_image_with_key(client, root_headers, db, sample_musc
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.post(f"/exercises/{ex.id}/media/refresh", headers=root_headers)
+        resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -524,7 +525,7 @@ async def test_fetch_pexels_image_with_key(client, root_headers, db, sample_musc
 
 
 @pytest.mark.anyio
-async def test_fetch_pexels_image_error_status(client, root_headers, db, sample_muscle):
+async def test_fetch_pexels_image_error_status(client, auth_headers, db, sample_muscle):
     """Pexels API returns non-200 → image_url stays None (line 66-68)."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -547,7 +548,7 @@ async def test_fetch_pexels_image_error_status(client, root_headers, db, sample_
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.post(f"/exercises/{ex.id}/media/refresh", headers=root_headers)
+        resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["image_url"] is None

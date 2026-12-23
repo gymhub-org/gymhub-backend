@@ -353,25 +353,7 @@ async def get_exercise_media(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Return the media URLs stored for an exercise. Read-only: never fetches or writes."""
-    exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
-    if not exercise:
-        raise HTTPException(status_code=404, detail="Exercise not found")
-
-    return schemas.ExerciseMedia(
-        video_url_1=exercise.video_url_1,
-        video_url_2=exercise.video_url_2,
-        image_url=exercise.image_url,
-    )
-
-
-@router.post("/exercises/{exercise_id}/media/refresh", response_model=schemas.ExerciseMedia)
-async def refresh_exercise_media(
-    exercise_id: str,
-    current_user: models.User = Depends(auth.get_current_root_user),
-    db: Session = Depends(database.get_db),
-):
-    """Root-only: fetch missing media from YouTube/Pexels and store it."""
+    """Return cached media URLs for an exercise, fetching from YouTube/Google if not yet stored."""
     exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")

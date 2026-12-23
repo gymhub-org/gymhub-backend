@@ -38,14 +38,12 @@ Still open:
 
 - [x] **B-04**: every write on the global catalog is root-only
       (`get_current_root_user`): `/muscles*`, `/exercises*` writes,
-      `cleanup-unused`, `standardize`, `reset-all` and `media/refresh`.
+      `cleanup-unused`, `standardize`, and `reset-all`.
       `POST /exercises/reset-and-resync` was removed (no client called it).
       Reads stay open to any logged-in user.
-- [x] `GET /exercises/{id}/media` is read-only now. The fetch/store moved to the
-      root-only `POST /exercises/{id}/media/refresh`.
-- [ ] Follow-up: nothing triggers the media refresh yet, so exercises without
-      stored media stay empty. Add a root action in the admin panel (or a
-      batch job) that calls the refresh endpoint.
+- [ ] `GET /exercises/{id}/media` fetches and stores on first open (cache-aside,
+      intentional). Handled in a separate PR: stop re-calling YouTube/Pexels on
+      every open when nothing was found (retry window).
 - [ ] Remaining decisions from the refactor audit (Q1–Q6).
 
 ## Configuration
