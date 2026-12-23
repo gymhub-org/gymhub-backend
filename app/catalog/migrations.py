@@ -13,6 +13,7 @@ columns of existing tables are added here. Rules (spec 3.0):
 columns); ``apply_catalog_migrations`` runs the whole sequence and is safe to run again.
 """
 import logging
+import math
 from contextlib import contextmanager
 
 from sqlalchemy import inspect, text
@@ -44,6 +45,14 @@ _COLUMNS = [
     ("exercises", "mechanic", "VARCHAR"),
     ("exercises", "force", "VARCHAR"),
     ("exercises", "category", "VARCHAR"),
+    # Set model (spec 2.5): one row = one set; the legacy value/measurement columns stay.
+    ("exercises", "tracking_type", "VARCHAR"),
+    ("muscles", "kind", "VARCHAR"),
+    ("exercise_sets", "set_number", "INTEGER"),
+    ("exercise_sets", "reps", "INTEGER"),
+    ("exercise_sets", "weight_kg", "FLOAT"),
+    ("exercise_sets", "duration_s", "FLOAT"),
+    ("exercise_sets", "distance_m", "FLOAT"),
 ]
 
 _CATALOG_TABLES = [
@@ -123,6 +132,88 @@ def _backfill_exercises(conn) -> None:
     conn.commit()
 
 
+# Legacy measurement spellings -> (canonical unit); anything else is ignored by the backfill.
+_UNIT_ALIASES = {
+    "kg": "kg", "kgs": "kg",
+    "reps": "reps", "rep": "reps",
+    "s": "s", "sec": "s", "secs": "s", "seg": "s", "segs": "s",
+    "min": "min", "mins": "min",
+}
+_TRACKING_OF_UNIT = {"kg": "weight_reps", "reps": "reps", "s": "duration", "min": "duration"}
+_TRACKING_ORDER = ("weight_reps", "reps", "duration")  # tie-break, most common first
+FALLBACK_TRACKING_TYPE = "weight_reps"
+
+
+def _legacy_unit(measurement) -> str | None:
+    return _UNIT_ALIASES.get((measurement or "").strip().lower())
+
+
+def _legacy_fields(value, measurement) -> dict:
+    """The new columns a legacy ``(value, measurement)`` row maps to (spec 2.5); ``{}`` if none."""
+    unit = _legacy_unit(measurement)
+    try:
+        number = float((value or "").strip().replace(",", "."))
+    except ValueError:
+        return {}
+    if unit is None or not math.isfinite(number) or number < 0:
+        return {}
+    if unit == "kg":
+        return {"weight_kg": number}
+    if unit == "s":
+        return {"duration_s": number}
+    if unit == "min":
+        return {"duration_s": number * 60}
+    return {"reps": int(number)} if number.is_integer() else {}  # unit == "reps"
+
+
+def _backfill_set_model(conn) -> None:
+    """Fill the set-model columns of legacy rows. Only rows without a ``set_number`` are touched,
+    so a second run changes nothing and a row written later by old code is picked up.
+
+    ``reps`` stays empty for weighted rows (the real count was never stored). ``set_number`` is
+    1, 2, 3... per (workout, exercise) in id order: arbitrary but stable, nothing depends on it.
+    """
+    taken = {
+        (r.workout_id, r.exercise_id): r.top
+        for r in conn.execute(text(
+            "SELECT workout_id, exercise_id, MAX(set_number) AS top FROM exercise_sets "
+            "WHERE set_number IS NOT NULL GROUP BY workout_id, exercise_id"))
+    }
+    rows = conn.execute(text(
+        "SELECT id, workout_id, exercise_id, value, measurement FROM exercise_sets "
+        "WHERE set_number IS NULL ORDER BY workout_id, exercise_id, id")).fetchall()
+    updates = []
+    for row in rows:
+        key = (row.workout_id, row.exercise_id)
+        taken[key] = taken.get(key, 0) + 1
+        fields = {"reps": None, "weight_kg": None, "duration_s": None, "distance_m": None}
+        fields.update(_legacy_fields(row.value, row.measurement))
+        updates.append({"id": row.id, "set_number": taken[key], **fields})
+    if updates:
+        conn.execute(text(
+            "UPDATE exercise_sets SET set_number = :set_number, reps = :reps, weight_kg = :weight_kg, "
+            "duration_s = :duration_s, distance_m = :distance_m WHERE id = :id"), updates)
+    conn.execute(text("UPDATE muscles SET kind = 'strength' WHERE kind IS NULL"))
+    _backfill_tracking_types(conn)
+    conn.commit()
+
+
+def _backfill_tracking_types(conn) -> None:
+    """Exercises without a tracking type get the one of their most used measurement."""
+    tally: dict[str, dict[str, int]] = {}
+    for row in conn.execute(text(
+            "SELECT exercise_id, measurement, COUNT(*) AS n FROM exercise_sets GROUP BY exercise_id, measurement")):
+        unit = _legacy_unit(row.measurement)
+        if unit:
+            kind = _TRACKING_OF_UNIT[unit]
+            tally.setdefault(row.exercise_id, {}).setdefault(kind, 0)
+            tally[row.exercise_id][kind] += row.n
+    for row in conn.execute(text("SELECT id FROM exercises WHERE tracking_type IS NULL")).fetchall():
+        counts = tally.get(row.id)
+        kind = (max(_TRACKING_ORDER, key=lambda k: counts.get(k, 0)) if counts else FALLBACK_TRACKING_TYPE)
+        conn.execute(text("UPDATE exercises SET tracking_type = :t WHERE id = :i"), {"t": kind, "i": row.id})
+
+
 def _create_unique_indexes(conn) -> None:
     for table in ("muscles", "exercises"):
         conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_slug ON {table} (slug)"))
@@ -136,6 +227,7 @@ def apply_catalog_migrations(conn) -> None:
         before = _counts(conn)
         _backfill_muscles(conn)
         _backfill_exercises(conn)
+        _backfill_set_model(conn)
         _create_unique_indexes(conn)
         after = _counts(conn)
     logger.info("catalog migration counts before=%s after=%s", before, after)

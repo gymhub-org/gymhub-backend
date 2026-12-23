@@ -136,14 +136,21 @@ def test_running_twice_is_a_no_op(conn):
     assert _dump(conn, "users", "muscles", "exercises", "muscle_names", "exercise_names") == first
 
 
+LEGACY_SET_COLUMNS = "id, workout_id, exercise_id, value, measurement, is_completed"
+
+
 def test_exercise_sets_workouts_and_users_data_are_untouched(conn):
-    before = _dump(conn, "exercise_sets", "workouts")
+    """The legacy columns of every set never change (the set model only adds columns, 1d)."""
+    before = _rows(conn, f"SELECT {LEGACY_SET_COLUMNS} FROM exercise_sets ORDER BY id")
+    assert before
+    workouts_before = _dump(conn, "workouts")
     users_before = _rows(conn, "SELECT id, email, name, picture_url, is_root, height_cm FROM users ORDER BY id")
 
     apply_catalog_migrations(conn)
     apply_catalog_migrations(conn)
 
-    assert _dump(conn, "exercise_sets", "workouts") == before
+    assert _rows(conn, f"SELECT {LEGACY_SET_COLUMNS} FROM exercise_sets ORDER BY id") == before
+    assert _dump(conn, "workouts") == workouts_before
     assert _rows(conn, "SELECT id, email, name, picture_url, is_root, height_cm FROM users ORDER BY id") == users_before
     assert "locale" in {c["name"] for c in inspect(conn).get_columns("users")}
 
