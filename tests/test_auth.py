@@ -114,32 +114,6 @@ async def test_logout(client):
 
 
 # ---------------------------------------------------------------------------
-# Fitbit auth init
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_fitbit_auth_init(client, auth_headers):
-    resp = await client.get("/auth/fitbit", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "url" in data
-    assert "fitbit.com/oauth2/authorize" in data["url"]
-
-
-# ---------------------------------------------------------------------------
-# Disconnect Fitbit
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_disconnect_fitbit(client, auth_headers):
-    resp = await client.delete("/auth/fitbit", headers=auth_headers)
-    assert resp.status_code == 200
-    assert "disconnected" in resp.json()["message"].lower()
-
-
-# ---------------------------------------------------------------------------
 # Update profile (PUT /auth/me)
 # ---------------------------------------------------------------------------
 
@@ -200,96 +174,6 @@ async def test_google_auth_failure(client):
         resp = await client.post("/auth/google", json={"code": "bad-code"})
 
     assert resp.status_code == 400
-
-
-# ---------------------------------------------------------------------------
-# Fitbit callback (mocked)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_fitbit_callback_mock(client, db, auth_headers):
-    from app import models as m
-    user = db.query(m.User).filter(m.User.email == "user@test.com").first()
-
-    mock_fitbit_response = MagicMock()
-    mock_fitbit_response.status_code = 200
-    mock_fitbit_response.json.return_value = {
-        "access_token": "fitbit-access",
-        "refresh_token": "fitbit-refresh",
-        "user_id": "FITBIT_USER_ABC",
-    }
-
-    with patch("app.routers.auth_routes.requests.post", return_value=mock_fitbit_response):
-        resp = await client.get(
-            "/auth/fitbit/callback",
-            params={"code": "fitbit-code", "state": auth.create_oauth_state(user.id)},
-        )
-
-    assert resp.status_code in (200, 307, 302)  # redirect
-    tokens = db.query(m.UserTokens).filter(m.UserTokens.user_id == user.id).first()
-    assert tokens.fitbit_access_token == "fitbit-access"
-
-
-@pytest.mark.anyio
-async def test_fitbit_auth_init_returns_signed_state(client, db, auth_headers):
-    from urllib.parse import parse_qs, urlparse
-
-    from app import models as m
-    user = db.query(m.User).filter(m.User.email == "user@test.com").first()
-
-    resp = await client.get("/auth/fitbit", headers=auth_headers)
-
-    assert resp.status_code == 200
-    state = parse_qs(urlparse(resp.json()["url"]).query)["state"][0]
-    assert state != user.id
-    assert auth.decode_oauth_state(state) == user.id
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize(
-    "make_state",
-    [
-        pytest.param(lambda user_id: user_id, id="raw-user-id"),
-        pytest.param(
-            lambda user_id: auth.create_access_token({"sub": user_id}),
-            id="access-token",
-        ),
-        pytest.param(
-            lambda user_id: jwt.encode(
-                {
-                    "sub": user_id,
-                    "type": "oauth_state",
-                    "exp": datetime.utcnow() - timedelta(minutes=1),
-                },
-                auth.SECRET_KEY,
-                algorithm=auth.ALGORITHM,
-            ),
-            id="expired",
-        ),
-        pytest.param(
-            lambda user_id: jwt.encode(
-                {"sub": user_id, "type": "oauth_state"},
-                "attacker-key",
-                algorithm=auth.ALGORITHM,
-            ),
-            id="forged-signature",
-        ),
-    ],
-)
-async def test_fitbit_callback_rejects_untrusted_state(client, db, auth_headers, make_state):
-    from app import models as m
-    user = db.query(m.User).filter(m.User.email == "user@test.com").first()
-
-    with patch("app.routers.auth_routes.requests.post") as mock_post:
-        resp = await client.get(
-            "/auth/fitbit/callback",
-            params={"code": "attacker-code", "state": make_state(user.id)},
-        )
-
-    assert resp.status_code == 400
-    mock_post.assert_not_called()
-    assert db.query(m.UserTokens).filter(m.UserTokens.user_id == user.id).first() is None
 
 
 @pytest.mark.anyio

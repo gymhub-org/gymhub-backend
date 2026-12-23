@@ -8,6 +8,7 @@ from googleapiclient.errors import HttpError as GHttpError
 import pytest
 
 from app import models
+from health_fakes import patch_provider
 
 
 def _add_tokens(db, user_id, *, google=True, fitbit=False, cal_id="cal-123"):
@@ -233,8 +234,8 @@ async def test_update_workout_fitbit_weights(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(
@@ -287,8 +288,8 @@ async def test_update_workout_fitbit_run_activity(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(
@@ -321,7 +322,7 @@ async def test_update_workout_fitbit_no_activity(client, auth_headers, db):
     db.commit()
 
     with (
-        patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=None),
+        patch_provider("find_activity", return_value=None),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(
@@ -534,8 +535,8 @@ async def test_update_workout_fitbit_run_with_cardio_exercise(client, auth_heade
     }
 
     with (
-        patch("app.routers.workouts.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.workouts.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
         patch("app.routers.workouts.update_google_calendar_event", return_value=None),
     ):
         resp = await client.put(

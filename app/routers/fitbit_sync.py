@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, database, fitbit_utils, models, schemas
+from .. import auth, database, models, schemas
 from ..health import (
     HealthActivity,
     HealthProcessingError,
@@ -18,6 +18,7 @@ from ..health import (
     get_health_provider,
 )
 from ..health.storage import store_activity
+from ..health.workouts import is_weights_workout
 from ..services.google_calendar import update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -278,7 +279,6 @@ def _fitbit_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
 
 
 @router.get("/health-pending", response_model=list)
-@router.get("/fitbit-pending", response_model=list, deprecated=True)
 async def list_fitbit_pending(
     days: int = 30,
     current_user: models.User = Depends(auth.get_current_user),
@@ -332,12 +332,6 @@ _SYNC_ERROR_RESPONSES = {
     "/sync-health-bulk",
     response_model=schemas.FitbitBulkSyncResponse,
     responses=_SYNC_ERROR_RESPONSES,
-)
-@router.post(
-    "/sync-fitbit-bulk",
-    response_model=schemas.FitbitBulkSyncResponse,
-    responses=_SYNC_ERROR_RESPONSES,
-    deprecated=True,
 )
 async def sync_fitbit_bulk(
     days: Optional[int] = None,
@@ -435,7 +429,7 @@ async def sync_fitbit_bulk(
                 workout.start_time,
                 workout.end_time,
                 required_activity_name="weights"
-                if fitbit_utils.is_weights_workout(workout)
+                if is_weights_workout(workout)
                 else None,
                 strict=True,
                 correlation_id=correlation_id,
@@ -625,7 +619,7 @@ async def sync_fitbit_bulk(
             correct_activity = provider.find_activity(
                 sc.start_time,
                 sc.end_time,
-                required_activity_name="weights" if fitbit_utils.is_weights_workout(sc) else None,
+                required_activity_name="weights" if is_weights_workout(sc) else None,
                 strict=True,
                 correlation_id=correlation_id,
                 activities=load_activity_catalog(),
@@ -774,12 +768,6 @@ async def sync_fitbit_bulk(
     "/sync-health-create-missing",
     response_model=schemas.FitbitCreateMissingResponse,
     responses=_SYNC_ERROR_RESPONSES,
-)
-@router.post(
-    "/sync-fitbit-create-missing",
-    response_model=schemas.FitbitCreateMissingResponse,
-    responses=_SYNC_ERROR_RESPONSES,
-    deprecated=True,
 )
 async def sync_fitbit_create_missing(
     days: Optional[int] = None,
@@ -959,7 +947,6 @@ async def sync_fitbit_create_missing(
 
 
 @router.post("/{workout_id}/sync-health", response_model=schemas.FitbitData)
-@router.post("/{workout_id}/sync-fitbit", response_model=schemas.FitbitData, deprecated=True)
 async def sync_fitbit_to_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
@@ -990,7 +977,7 @@ async def sync_fitbit_to_workout(
         db_workout.start_time,
         db_workout.end_time,
         required_activity_name="weights"
-        if fitbit_utils.is_weights_workout(db_workout)
+        if is_weights_workout(db_workout)
         else None,
     )
     if not activity:

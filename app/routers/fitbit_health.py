@@ -12,8 +12,6 @@ from ..health import HealthProvider, SleepSession, get_health_provider
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/health", tags=["health"])
-# Deprecated prefix kept for backward compatibility: same handlers under /fitbit.
-legacy_router = APIRouter(prefix="/fitbit", tags=["fitbit-health"], deprecated=True)
 
 def _apply_upsert(db: Session, existing, model_class, fields: dict) -> None:
     if existing:
@@ -170,7 +168,6 @@ def _sync_daily_range(
 
 
 @router.post("/sync", response_model=dict)
-@legacy_router.post("/sync", response_model=dict)
 async def sync_health_data(
     full: bool = Query(False, description="Force a full 365-day re-sync instead of incremental"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -217,7 +214,6 @@ async def sync_health_data(
 
 
 @router.get("/sync-status", response_model=dict)
-@legacy_router.get("/sync-status", response_model=dict)
 async def get_sync_status(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -233,7 +229,6 @@ async def get_sync_status(
 
 
 @router.get("/sleep", response_model=List[schemas.SleepLog])
-@legacy_router.get("/sleep", response_model=List[schemas.SleepLog])
 async def get_sleep_logs(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),
@@ -254,7 +249,6 @@ async def get_sleep_logs(
 
 
 @router.get("/daily", response_model=List[schemas.DailyHealth])
-@legacy_router.get("/daily", response_model=List[schemas.DailyHealth])
 async def get_daily_health(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),

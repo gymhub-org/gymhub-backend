@@ -1,24 +1,19 @@
-import base64
 import logging
 import os
 from typing import Optional
 
 import requests
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
-from fastapi.responses import RedirectResponse
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from sqlalchemy.orm import Session
 
 from .. import auth, database, models, schemas
-from ..config import settings
 
 logger = logging.getLogger(__name__)
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
-FITBIT_CLIENT_ID = os.getenv("FITBIT_CLIENT_ID")
-FITBIT_CLIENT_SECRET = os.getenv("FITBIT_CLIENT_SECRET")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -150,100 +145,6 @@ async def logout(response: Response):
     """Clear the refresh-token cookie to end the session."""
     auth.clear_refresh_cookie(response)
     return {"message": "Sesión cerrada"}
-
-
-@router.get("/fitbit")
-async def fitbit_auth_init(current_user: models.User = Depends(auth.get_current_user)):
-    """Initiate the Fitbit OAuth flow. Returns the authorization URL."""
-    from urllib.parse import quote
-
-    scope = "activity heartrate location profile sleep weight"
-    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{settings.BACKEND_URL}/auth/fitbit/callback")
-    encoded_redirect = quote(redirect_uri, safe="")
-
-    url = (
-        f"https://www.fitbit.com/oauth2/authorize?"
-        f"response_type=code&"
-        f"client_id={FITBIT_CLIENT_ID}&"
-        f"redirect_uri={encoded_redirect}&"
-        f"scope={scope}&"
-        f"state={auth.create_oauth_state(str(current_user.id))}"
-    )
-    logger.debug("Fitbit auth URL generated for user %s", current_user.id)
-    return {"url": url}
-
-
-@router.get("/fitbit/callback")
-async def fitbit_callback(code: str, state: str, db: Session = Depends(database.get_db)):
-    """Callback endpoint for Fitbit OAuth — exchanges code for tokens."""
-    user_id = auth.decode_oauth_state(state)
-    redirect_uri = os.getenv("FITBIT_REDIRECT_URI", f"{settings.BACKEND_URL}/auth/fitbit/callback")
-
-    token_url = "https://api.fitbit.com/oauth2/token"
-    auth_header = base64.b64encode(
-        f"{FITBIT_CLIENT_ID}:{FITBIT_CLIENT_SECRET}".encode()
-    ).decode()
-
-    headers = {
-        "Authorization": f"Basic {auth_header}",
-        "Content-Type": "application/x-www-form-urlencoded",
-    }
-    data = {
-        "client_id": FITBIT_CLIENT_ID,
-        "grant_type": "authorization_code",
-        "redirect_uri": redirect_uri,
-        "code": code,
-    }
-
-    fitbit_response = requests.post(token_url, headers=headers, data=data)
-    if fitbit_response.status_code != 200:
-        logger.error("Fitbit token exchange failed: HTTP %s", fitbit_response.status_code)
-        raise HTTPException(
-            status_code=400,
-            detail="Failed to exchange Fitbit authorization code",
-        )
-
-    tokens = fitbit_response.json()
-    fitbit_id = tokens["user_id"]
-
-    user_tokens = (
-        db.query(models.UserTokens).filter(models.UserTokens.user_id == user_id).first()
-    )
-    if not user_tokens:
-        user_tokens = models.UserTokens(user_id=user_id)
-        db.add(user_tokens)
-
-    user_tokens.fitbit_id = fitbit_id
-    user_tokens.fitbit_access_token = tokens["access_token"]
-    user_tokens.fitbit_refresh_token = tokens["refresh_token"]
-
-    db.commit()
-    return RedirectResponse(url=f"{FRONTEND_URL}/fitbit-success")
-
-
-@router.delete("/fitbit")
-async def disconnect_fitbit(
-    current_user: models.User = Depends(auth.get_current_user),
-    db: Session = Depends(database.get_db),
-):
-    """Disconnect Fitbit: remove tokens and all associated FitbitData."""
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    if user_tokens:
-        user_tokens.fitbit_id = None
-        user_tokens.fitbit_access_token = None
-        user_tokens.fitbit_refresh_token = None
-
-    workout_ids = [w.id for w in current_user.workouts]
-    db.query(models.FitbitData).filter(
-        models.FitbitData.workout_id.in_(workout_ids)
-    ).delete(synchronize_session=False)
-
-    db.commit()
-    return {"message": "Fitbit disconnected and data removed"}
 
 
 @router.get("/me", response_model=schemas.User)

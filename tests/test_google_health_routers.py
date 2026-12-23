@@ -65,33 +65,30 @@ TCX = (
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "method,old,new",
+    "method,path",
     [
-        ("get", "/workouts/fitbit-pending", "/workouts/health-pending"),
-        ("get", "/fitbit/sync-status", "/health/sync-status"),
-        ("get", "/fitbit/sleep", "/health/sleep"),
-        ("get", "/fitbit/daily", "/health/daily"),
-        ("post", "/fitbit/sync", "/health/sync"),
-        ("post", "/workouts/sync-fitbit-bulk", "/workouts/sync-health-bulk"),
-        ("post", "/workouts/sync-fitbit-create-missing", "/workouts/sync-health-create-missing"),
+        ("get", "/workouts/fitbit-pending"),
+        ("get", "/fitbit/sync-status"),
+        ("get", "/fitbit/sleep"),
+        ("get", "/fitbit/daily"),
+        ("post", "/fitbit/sync"),
+        ("post", "/workouts/sync-fitbit-bulk"),
+        ("post", "/workouts/sync-fitbit-create-missing"),
+        ("post", "/workouts/some-id/sync-fitbit"),
+        ("get", "/auth/fitbit"),
+        ("get", "/auth/fitbit/callback"),
+        ("delete", "/auth/fitbit"),
     ],
 )
-async def test_old_and_new_routes_answer_the_same(client, auth_headers, method, old, new):
-    first = await getattr(client, method)(old, headers=auth_headers)
-    second = await getattr(client, method)(new, headers=auth_headers)
-    assert first.status_code == second.status_code == 200
-    first_json, second_json = first.json(), second.json()
-    for volatile in ("correlation_id", "from_date", "to_date"):
-        first_json.pop(volatile, None) if isinstance(first_json, dict) else None
-        second_json.pop(volatile, None) if isinstance(second_json, dict) else None
-    assert first_json == second_json
+async def test_removed_fitbit_routes_are_gone(client, auth_headers, method, path):
+    resp = await getattr(client, method)(path, headers=auth_headers)
+    assert resp.status_code in (404, 405)
 
 
 @pytest.mark.anyio
-async def test_sync_workout_alias_routes_exist(client, auth_headers):
-    for path in ("/workouts/nope/sync-health", "/workouts/nope/sync-fitbit"):
-        resp = await client.post(path, headers=auth_headers)
-        assert resp.status_code in (400, 404)
+async def test_sync_workout_route_exists(client, auth_headers):
+    resp = await client.post("/workouts/nope/sync-health", headers=auth_headers)
+    assert resp.status_code in (400, 404)
 
 
 @pytest.mark.anyio

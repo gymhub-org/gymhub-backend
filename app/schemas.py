@@ -254,10 +254,6 @@ class GoogleAuthRequest(BaseModel):
     """Schema for Google OAuth code exchange request."""
     code: str = Field(..., description="Authorization code from Google OAuth")
 
-class FitbitAuthRequest(BaseModel):
-    """Schema for Fitbit OAuth code exchange request."""
-    code: str = Field(..., description="Authorization code from Fitbit OAuth")
-
 # Analytics Schemas
 class WeightProgressPoint(BaseModel):
     """Schema for a single data point in weight progress analytics."""

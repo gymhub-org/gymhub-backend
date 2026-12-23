@@ -52,8 +52,8 @@ class Settings:
         self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
     def health_config_problems(self) -> list[str]:
-        """Return the env vars missing for the selected health provider (empty when ready)."""
-        if os.getenv("HEALTH_PROVIDER", "").strip().lower() != "google":
+        """Return the env vars missing for the Google Health provider (empty when ready)."""
+        if (os.getenv("HEALTH_PROVIDER") or "google").strip().lower() != "google":
             return []
         required = {
             "GOOGLE_HEALTH_CLIENT_ID": self.GOOGLE_HEALTH_CLIENT_ID,

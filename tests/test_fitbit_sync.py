@@ -6,9 +6,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app import models
-from app.fitbit_utils import FitbitSyncFailure
+from app.health import (
+    HealthProcessingError,
+    HealthRateLimitedError,
+    HealthReauthRequiredError,
+    HealthResponseInvalidError,
+    HealthUnavailableError,
+)
 from app.routers.fitbit_sync import _activity_matches_any_workout, _fitbit_sync_cutoff
-from app.health.legacy_fitbit import _to_activity
+from health_fakes import list_activities_with_failures, patch_provider, to_activity as _to_activity
 
 def _act(raw: dict):
     """Build the neutral DTO from a Fitbit-shaped dict (startTime defaults to a fixed instant)."""
@@ -18,8 +24,7 @@ def _act(raw: dict):
 
 @pytest.fixture(autouse=True)
 def fitbit_catalog():
-    with patch(
-        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
+    with patch_provider("list_activities",
         return_value=[],
     ) as catalog:
         yield catalog
@@ -140,7 +145,7 @@ def test_activity_matches_cardio_fd_name_mismatch():
 
 
 # ---------------------------------------------------------------------------
-# sync_fitbit_bulk — POST /workouts/sync-fitbit-bulk
+# sync_fitbit_bulk — POST /workouts/sync-health-bulk
 # ---------------------------------------------------------------------------
 
 
@@ -148,7 +153,7 @@ def test_activity_matches_cardio_fd_name_mismatch():
 async def test_sync_fitbit_bulk_no_tokens(client, auth_headers):
     # Fitbit is an optional, best-effort step in the calendar sync flow, so a
     # missing connection returns gracefully (200) rather than raising 400.
-    resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["synced"] == 0
@@ -159,7 +164,7 @@ async def test_sync_fitbit_bulk_no_tokens(client, auth_headers):
 async def test_sync_fitbit_bulk_no_workouts(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
-    resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["synced"] == 0
@@ -171,8 +176,8 @@ async def test_sync_fitbit_bulk_no_matching_activity(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=None):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    with patch_provider("find_activity", return_value=None):
+        resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["not_found"] == 1
 
@@ -193,10 +198,10 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
         "activityName": "Weights",
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps") as probe,
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     probe.assert_not_called()
     assert resp.status_code == 200
     assert resp.json()["synced"] == 1
@@ -232,10 +237,10 @@ async def test_sync_fitbit_bulk_updates_existing_fitbit_data(client, auth_header
         "activityName": "Weights",
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["synced"] == 1
 
@@ -249,7 +254,7 @@ async def test_sync_fitbit_bulk_round_trips_correlation_and_logs(
     correlation_id = str(uuid.uuid4())
     with caplog.at_level("INFO", logger="app.routers.fitbit_sync"):
         resp = await client.post(
-            "/workouts/sync-fitbit-bulk",
+            "/workouts/sync-health-bulk",
             headers={**auth_headers, "X-Correlation-ID": correlation_id},
         )
 
@@ -267,7 +272,7 @@ async def test_sync_fitbit_bulk_round_trips_correlation_and_logs(
 @pytest.mark.anyio
 async def test_sync_fitbit_bulk_replaces_invalid_correlation(client, auth_headers):
     resp = await client.post(
-        "/workouts/sync-fitbit-bulk",
+        "/workouts/sync-health-bulk",
         headers={**auth_headers, "X-Correlation-ID": "not-safe arbitrary log text"},
     )
 
@@ -279,9 +284,9 @@ async def test_sync_fitbit_bulk_replaces_invalid_correlation(client, auth_header
 @pytest.mark.parametrize(
     ("failure",),
     [
-        (FitbitSyncFailure("fitbit_auth", "FITBIT_REAUTH_REQUIRED", 424, False),),
-        (FitbitSyncFailure("fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429),),
-        (FitbitSyncFailure("processing", "FITBIT_RESPONSE_INVALID", 502, False),),
+        (HealthReauthRequiredError("fitbit_auth", "FITBIT_REAUTH_REQUIRED", 424, False),),
+        (HealthRateLimitedError("fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429),),
+        (HealthResponseInvalidError("processing", "FITBIT_RESPONSE_INVALID", 502, False),),
     ],
 )
 async def test_sync_fitbit_bulk_maps_safe_typed_failures(
@@ -294,12 +299,11 @@ async def test_sync_fitbit_bulk_maps_safe_typed_failures(
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
     correlation_id = str(uuid.uuid4())
-    with patch(
-        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity",
+    with patch_provider("find_activity",
         side_effect=failure,
     ):
         resp = await client.post(
-            "/workouts/sync-fitbit-bulk",
+            "/workouts/sync-health-bulk",
             headers={**auth_headers, "X-Correlation-ID": correlation_id},
         )
 
@@ -328,17 +332,16 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
         "duration": 1000,
         "activityName": "Weights",
     }
-    processing_failure = FitbitSyncFailure(
+    processing_failure = HealthProcessingError(
         "processing", "FITBIT_ACTIVITY_PROCESSING_FAILED", 500, False
     )
     with (
-        patch(
-            "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity",
+        patch_provider("find_activity",
             side_effect=[processing_failure, valid],
         ),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk?days=365", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk?days=365", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "partial"
@@ -363,11 +366,10 @@ async def test_sync_fitbit_bulk_aborts_after_provider_failure(client, auth_heade
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
     _make_workout(db, user.id, start=datetime(2026, 6, 11, 10), end=datetime(2026, 6, 11, 11))
-    failure = FitbitSyncFailure("fitbit_api", "FITBIT_API_UNAVAILABLE", 503, True)
-    with patch(
-        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", side_effect=failure
+    failure = HealthUnavailableError("fitbit_api", "FITBIT_API_UNAVAILABLE", 503, True)
+    with patch_provider("find_activity", side_effect=failure
     ) as get_activity:
-        resp = await client.post("/workouts/sync-fitbit-bulk?days=365", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk?days=365", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "partial"
@@ -394,12 +396,12 @@ async def test_sync_fitbit_bulk_rolls_back_persistence_failure(
 
     caplog.set_level("INFO", logger="app.routers.fitbit_sync")
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=activity),
+        patch_provider("has_gps", return_value=False),
         patch.object(db, "flush", side_effect=fail_final_flush),
         patch.object(db, "rollback", wraps=db.rollback) as rollback,
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
 
     assert resp.status_code == 500
     assert resp.json()["detail"]["stage"] == "database_persistence"
@@ -433,25 +435,24 @@ async def test_sync_fitbit_bulk_completes_provider_work_before_staging(
         return False
 
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=activity),
-        patch(
-            "app.routers.fitbit_sync.fitbit_utils.probe_has_gps",
+        patch_provider("find_activity", return_value=activity),
+        patch_provider("has_gps",
             side_effect=assert_no_staged_fitbit_data,
         ),
     ):
-        resp = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
 
     assert resp.status_code == 200
 
 
 # ---------------------------------------------------------------------------
-# sync_fitbit_create_missing — POST /workouts/sync-fitbit-create-missing
+# sync_fitbit_create_missing — POST /workouts/sync-health-create-missing
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.anyio
 async def test_sync_fitbit_create_missing_no_tokens(client, auth_headers):
-    resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 0
 
@@ -460,8 +461,8 @@ async def test_sync_fitbit_create_missing_no_tokens(client, auth_headers):
 async def test_sync_fitbit_create_missing_no_activities(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=[]):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    with patch_provider("list_activities", return_value=[]):
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 0
 
@@ -471,8 +472,8 @@ async def test_sync_fitbit_create_missing_skips_walk(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     activities = [{"activityName": "Walk", "startTime": "2026-06-10T10:00:00Z", "duration": 1800000}]
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=activities):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    with patch_provider("list_activities", side_effect=list_activities_with_failures(activities)):
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 0
 
@@ -503,10 +504,10 @@ async def test_sync_fitbit_create_missing_creates_run(client, auth_headers, db):
         }
     ]
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=activities),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
+        patch_provider("list_activities", return_value=activities),
+        patch_provider("has_gps") as probe,
     ):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     probe.assert_not_called()
     assert resp.status_code == 200
     assert resp.json()["created"] == 1
@@ -533,10 +534,10 @@ async def test_bulk_reuses_catalog_and_never_probes_tcx(client, auth_headers, db
     ]
     fitbit_catalog.return_value = activities
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", side_effect=activities),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps") as probe,
+        patch_provider("find_activity", side_effect=activities),
+        patch_provider("has_gps") as probe,
     ):
-        response = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+        response = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert response.json()["synced"] == 2
     assert fitbit_catalog.call_count == 1
     probe.assert_not_called()
@@ -547,11 +548,11 @@ async def test_bulk_stops_all_provider_work_after_rate_limit(client, auth_header
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
-    fitbit_catalog.side_effect = FitbitSyncFailure(
+    fitbit_catalog.side_effect = HealthRateLimitedError(
         "fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429, 0, 120
     )
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity") as match:
-        response = await client.post("/workouts/sync-fitbit-bulk", headers=auth_headers)
+    with patch_provider("find_activity") as match:
+        response = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
     assert response.json()["issues"][0]["code"] == "FITBIT_API_RATE_LIMITED"
     assert fitbit_catalog.call_count == 1
     match.assert_not_called()
@@ -572,8 +573,8 @@ async def test_sync_fitbit_create_missing_skips_existing_log_id(client, auth_hea
             "calories": 400,
         }
     ]
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=activities):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    with patch_provider("list_activities", side_effect=list_activities_with_failures(activities)):
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 0
 
@@ -591,8 +592,8 @@ async def test_sync_fitbit_create_missing_invalid_start_time(client, auth_header
             "duration": 3600000,
         }
     ]
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range", return_value=activities):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+    with patch_provider("list_activities", side_effect=list_activities_with_failures(activities)):
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 0
     assert resp.json()["failed"] == 1
@@ -615,13 +616,10 @@ async def test_sync_fitbit_create_missing_partial_persists_valid_activity(
         },
     ]
     with (
-        patch(
-            "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
-            return_value=activities,
-        ),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("list_activities", side_effect=list_activities_with_failures(activities)),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["created"] == 1
@@ -637,12 +635,11 @@ async def test_sync_fitbit_create_missing_maps_provider_failure(
 ):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
-    failure = FitbitSyncFailure("fitbit_api", "FITBIT_API_TIMEOUT", 504, True)
-    with patch(
-        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
+    failure = HealthUnavailableError("fitbit_api", "FITBIT_API_TIMEOUT", 504, True)
+    with patch_provider("list_activities",
         side_effect=failure,
     ):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
 
     assert resp.status_code == 504
     assert resp.json()["detail"]["code"] == "FITBIT_API_TIMEOUT"
@@ -670,14 +667,13 @@ async def test_sync_fitbit_create_missing_rolls_back_all_rows(client, auth_heade
         return original_flush(*args, **kwargs)
 
     with (
-        patch(
-            "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
+        patch_provider("list_activities",
             return_value=[activity],
         ),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("has_gps", return_value=False),
         patch.object(db, "flush", side_effect=fail_second_flush),
     ):
-        resp = await client.post("/workouts/sync-fitbit-create-missing", headers=auth_headers)
+        resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
 
     assert resp.status_code == 500
     assert resp.json()["detail"]["code"] == "FITBIT_PERSISTENCE_FAILED"
@@ -687,13 +683,13 @@ async def test_sync_fitbit_create_missing_rolls_back_all_rows(client, auth_heade
 
 
 # ---------------------------------------------------------------------------
-# list_fitbit_pending — GET /workouts/fitbit-pending
+# list_fitbit_pending — GET /workouts/health-pending
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.anyio
 async def test_fitbit_pending_no_tokens(client, auth_headers):
-    resp = await client.get("/workouts/fitbit-pending", headers=auth_headers)
+    resp = await client.get("/workouts/health-pending", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json() == []
 
@@ -715,11 +711,10 @@ async def test_fitbit_pending_lists_unimported(client, auth_headers, db):
         },
         {"activityName": "Walk", "startTime": "2026-06-15T12:00:00Z", "duration": 600000},
     ]
-    with patch(
-        "app.routers.fitbit_sync.fitbit_utils.get_fitbit_activities_range",
+    with patch_provider("list_activities",
         return_value=activities,
     ):
-        resp = await client.get("/workouts/fitbit-pending", headers=auth_headers)
+        resp = await client.get("/workouts/health-pending", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     # Walk is skipped by _should_skip_activity; only the Run is pending.
@@ -729,13 +724,13 @@ async def test_fitbit_pending_lists_unimported(client, auth_headers, db):
 
 
 # ---------------------------------------------------------------------------
-# sync_fitbit_to_workout — POST /workouts/{workout_id}/sync-fitbit
+# sync_fitbit_to_workout — POST /workouts/{workout_id}/sync-health
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.anyio
 async def test_sync_fitbit_to_workout_not_found(client, auth_headers):
-    resp = await client.post("/workouts/00000000-0000-0000-0000-000000000000/sync-fitbit", headers=auth_headers)
+    resp = await client.post("/workouts/00000000-0000-0000-0000-000000000000/sync-health", headers=auth_headers)
     assert resp.status_code == 404
 
 
@@ -743,7 +738,7 @@ async def test_sync_fitbit_to_workout_not_found(client, auth_headers):
 async def test_sync_fitbit_to_workout_no_tokens(client, auth_headers, db):
     user = _get_user(db)
     w = _make_workout(db, user.id)
-    resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+    resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 400
 
 
@@ -752,8 +747,8 @@ async def test_sync_fitbit_to_workout_no_activity(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id)
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=None):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+    with patch_provider("find_activity", return_value=None):
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 404
 
 
@@ -774,10 +769,10 @@ async def test_sync_fitbit_to_workout_success_weights(client, auth_headers, db):
         "hasGps": False,
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["calories"] == 350
@@ -805,10 +800,10 @@ async def test_sync_fitbit_to_workout_connected_gps_sets_has_gps(client, auth_he
         "hasGps": False,  # Connected GPS — list flag lies
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=True),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=True),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["has_gps"] is True
 
@@ -838,10 +833,10 @@ async def test_sync_fitbit_to_workout_run_creates_cardio_set(client, auth_header
         "hasGps": True,
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200
     db.expire_all()
     sets = db.query(models.ExerciseSet).filter(models.ExerciseSet.workout_id == w.id).all()
@@ -866,10 +861,10 @@ async def test_sync_fitbit_to_workout_run_no_cardio_exercise(client, auth_header
         "hasGps": False,
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200
 
 
@@ -894,11 +889,11 @@ async def test_sync_fitbit_to_workout_updates_calendar(client, auth_headers, db)
         "hasGps": False,
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
         patch("app.routers.fitbit_sync.update_google_calendar_event", return_value="ev-123"),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=auth_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200
 
 
@@ -937,10 +932,10 @@ async def test_sync_fitbit_to_workout_root_creates_cardio_exercise(client, root_
         "hasGps": False,
     }
     with (
-        patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_activity", return_value=mock_activity),
-        patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=False),
+        patch_provider("find_activity", return_value=mock_activity),
+        patch_provider("has_gps", return_value=False),
     ):
-        resp = await client.post(f"/workouts/{w.id}/sync-fitbit", headers=root_headers)
+        resp = await client.post(f"/workouts/{w.id}/sync-health", headers=root_headers)
     assert resp.status_code == 200
     db.expire_all()
     cardio_ex = db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
@@ -981,7 +976,7 @@ async def test_sync_gps_flags_updates_record(client, auth_headers, db):
     db.add(fd)
     db.commit()
 
-    with patch("app.routers.fitbit_sync.fitbit_utils.probe_has_gps", return_value=True):
+    with patch_provider("has_gps", return_value=True):
         resp = await client.post("/workouts/sync-gps-flags", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -1042,7 +1037,7 @@ async def test_get_workout_route_no_points(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id, fitbit_log_id="log-route-2")
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_route", return_value=[]):
+    with patch_provider("get_route", return_value=[]):
         resp = await client.get(f"/workouts/{w.id}/route", headers=auth_headers)
     assert resp.status_code == 404
 
@@ -1053,7 +1048,7 @@ async def test_get_workout_route_success(client, auth_headers, db):
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id, fitbit_log_id="log-route-3")
     points = [{"lat": 40.4, "lon": -3.7, "ele": 650.0}]
-    with patch("app.routers.fitbit_sync.fitbit_utils.get_fitbit_route", return_value=points):
+    with patch_provider("get_route", return_value=points):
         resp = await client.get(f"/workouts/{w.id}/route", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()

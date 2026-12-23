@@ -16,6 +16,16 @@ from app.main import app  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app import auth, models  # noqa: E402
 
+@pytest.fixture(autouse=True)
+def fake_health_provider(monkeypatch):
+    """Route every health call to ``FakeHealthProvider`` unless a test picks another provider."""
+    from app.health import factory
+    from health_fakes import FakeHealthProvider
+
+    monkeypatch.setitem(factory._REGISTRY, FakeHealthProvider.name, FakeHealthProvider)
+    monkeypatch.setenv("HEALTH_PROVIDER", FakeHealthProvider.name)
+
+
 @pytest.fixture(params=["asyncio"])
 def anyio_backend(request):
     return request.param

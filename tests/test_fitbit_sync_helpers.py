@@ -8,7 +8,7 @@ from app.routers.fitbit_sync import (
     _activity_matches_any_workout,
 )
 from app import models
-from app.health.legacy_fitbit import _to_activity
+from health_fakes import to_activity as _to_activity
 
 def _act(raw: dict):
     """Build the neutral DTO from a Fitbit-shaped dict (startTime defaults to a fixed instant)."""
