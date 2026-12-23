@@ -328,21 +328,27 @@ async def reset_all_data(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
-    """Root-only: wipes all workouts, exercises, and muscles; resets the sync token."""
+    """Root-only: wipes the catalog (and every set that uses it) plus the root user's own
+    workouts; other users keep their workouts but lose their sets. Resets the sync token."""
     user_workout_ids = (
         db.query(models.Workout.id)
         .filter(models.Workout.user_id == current_user.id)
         .subquery()
     )
-    db.query(models.ExerciseSet).filter(
-        models.ExerciseSet.workout_id.in_(user_workout_ids)
-    ).delete(synchronize_session=False)
+    # Every exercise is about to be deleted with a bulk statement that bypasses the ORM
+    # cascade, so remove ALL sets (any user's) explicitly. Otherwise other users keep
+    # orphan sets pointing at deleted exercises on databases that do not enforce FKs.
+    db.query(models.ExerciseSet).delete(synchronize_session=False)
     db.query(models.FitbitData).filter(
         models.FitbitData.workout_id.in_(user_workout_ids)
     ).delete(synchronize_session=False)
     db.query(models.Workout).filter(
         models.Workout.user_id == current_user.id
     ).delete(synchronize_session=False)
+    # Mirror the FK `ON DELETE SET NULL` of exercise requests for the same reason.
+    db.query(models.ExerciseRequest).update(
+        {"muscle_id": None, "exercise_id": None}, synchronize_session=False
+    )
     db.query(models.Exercise).delete(synchronize_session=False)
     db.query(models.Muscle).delete(synchronize_session=False)
     user_tokens = (

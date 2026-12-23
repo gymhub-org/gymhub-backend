@@ -383,3 +383,24 @@ async def test_sync_is_idempotent_for_the_same_event(client, auth_headers, db):
         db.query(models.FitbitData).filter(models.FitbitData.workout_id == workout.id).count()
         <= 1
     )
+
+
+@pytest.mark.anyio
+async def test_non_root_sync_after_catalog_reset_creates_workout_with_no_sets(
+    client, auth_headers, root_headers, db
+):
+    """After `reset-all` the catalog is empty and only root recreates it: a non-root sync
+    keeps the workout but cannot resolve any exercise, so it must not crash or invent sets."""
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    _catalog(db)
+    reset = await client.post("/exercises/reset-all", headers=root_headers)
+    assert reset.status_code == 200
+
+    resp = await _resync(
+        client, auth_headers, _event("evt-1", "[GymHub]\nPecho - Press banca 80kg")
+    )
+
+    assert resp.status_code == 200
+    workout = db.query(models.Workout).filter(models.Workout.google_event_id == "evt-1").one()
+    assert _sets_of(db, workout.id) == []
