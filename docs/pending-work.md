@@ -38,10 +38,10 @@ Still open:
 
 - [ ] **B-04**: destructive exercise catalog endpoints still have no extra
       protection. Decide who may call them (root only, confirmation, or remove).
-- [x] `GET /exercises/{id}/media` is stale-while-revalidate (cache-aside,
-      intentional): `Exercise.media_fetched_at` plus a 14-day `MEDIA_RETRY_WINDOW`.
-      Stale stored media is returned at once and refreshed in a background task;
-      missing media is only looked up again after the window.
+- [x] `GET /exercises/{id}/media` stays lazy (cache-aside, intentional): it calls
+      YouTube/Pexels only when never fetched or `Exercise.media_fetched_at` is
+      older than the 14-day `MEDIA_RETRY_WINDOW`, and returns the fresh result in
+      the same request.
 - [ ] Remaining decisions from the refactor audit (Q1–Q6).
 
 ## Configuration

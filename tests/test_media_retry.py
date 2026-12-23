@@ -81,19 +81,6 @@ async def test_missing_and_fetched_15_days_ago_fetches_again(client, auth_header
 
 
 @pytest.mark.anyio
-async def test_all_present_never_calls_external(client, auth_headers, db, sample_exercise):
-    sample_exercise.video_url_1 = "https://y/1"
-    sample_exercise.video_url_2 = "https://y/2"
-    sample_exercise.image_url = "https://i"
-    sample_exercise.media_fetched_at = NOW - timedelta(days=400)
-    db.commit()
-    resp, yt, px = await _get(client, auth_headers, sample_exercise.id)
-    assert resp.json()["image_url"] == "https://i"
-    yt.assert_not_called()
-    px.assert_not_called()
-
-
-@pytest.mark.anyio
 async def test_partial_found_keeps_existing_and_fills_missing(client, auth_headers, db, sample_exercise):
     sample_exercise.video_url_1 = "https://y/old"
     db.commit()
@@ -104,155 +91,75 @@ async def test_partial_found_keeps_existing_and_fills_missing(client, auth_heade
 
 
 # ---------------------------------------------------------------------------
-# Stale-while-revalidate
+# Stale media is refreshed in the same request
 # ---------------------------------------------------------------------------
-
-
-def _full(exercise, fetched_at):
-    exercise.video_url_1 = "https://y/old1"
-    exercise.video_url_2 = "https://y/old2"
-    exercise.image_url = "https://i/old"
-    exercise.media_fetched_at = fetched_at
-
 
 OLD = {"video_url_1": "https://y/old1", "video_url_2": "https://y/old2", "image_url": "https://i/old"}
 
 
-@pytest.fixture
-def bg_sessions(monkeypatch, db):
-    """Route the background refresh to a recorded, separate session on the test engine."""
-    from sqlalchemy.orm import sessionmaker
-
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=db.get_bind())
-    opened = []
-
-    def factory():
-        session = TestingSessionLocal()
-        opened.append(session)
-        return session
-
-    monkeypatch.setattr("app.routers.exercises.database.SessionLocal", factory)
-    return opened
+def _full(exercise, fetched_at):
+    exercise.video_url_1 = OLD["video_url_1"]
+    exercise.video_url_2 = OLD["video_url_2"]
+    exercise.image_url = OLD["image_url"]
+    exercise.media_fetched_at = fetched_at
 
 
 @pytest.mark.anyio
-async def test_stale_returns_stored_immediately_and_refreshes_in_background(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
+async def test_fresh_media_makes_no_external_call(client, auth_headers, db, sample_exercise):
+    _full(sample_exercise, NOW - timedelta(days=3))
+    db.commit()
+    resp, yt, px = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
+    assert resp.json() == OLD
+    yt.assert_not_called()
+    px.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_stale_media_is_fetched_and_new_values_returned(client, auth_headers, db, sample_exercise):
     _full(sample_exercise, NOW - timedelta(days=20))
     db.commit()
     resp, yt, px = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
-    assert resp.json() == OLD  # response carries the stored media
+    assert resp.json() == {"video_url_1": "https://y/n1", "video_url_2": "https://y/n2", "image_url": "https://i/new"}
     yt.assert_called_once()
     px.assert_called_once()
     db.expire_all()
     ex = db.get(models.Exercise, sample_exercise.id)
-    assert (ex.video_url_1, ex.video_url_2, ex.image_url) == ("https://y/n1", "https://y/n2", "https://i/new")
+    assert ex.image_url == "https://i/new"
     assert ex.media_fetched_at == NOW
 
 
 @pytest.mark.anyio
-async def test_stale_refresh_with_empty_result_keeps_old_values(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
+async def test_stale_with_empty_api_result_keeps_old_values_and_stamps(client, auth_headers, db, sample_exercise):
     _full(sample_exercise, NOW - timedelta(days=20))
     db.commit()
     resp, yt, _ = await _get(client, auth_headers, sample_exercise.id)
-    yt.assert_called_once()
-    db.expire_all()
-    ex = db.get(models.Exercise, sample_exercise.id)
-    assert (ex.video_url_1, ex.video_url_2, ex.image_url) == tuple(OLD.values())
-    assert ex.media_fetched_at == NOW
-
-
-@pytest.mark.anyio
-async def test_stale_partial_api_result_replaces_only_returned_fields(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
-    _full(sample_exercise, NOW - timedelta(days=20))
-    db.commit()
-    await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", None), None)
-    db.expire_all()
-    ex = db.get(models.Exercise, sample_exercise.id)
-    assert (ex.video_url_1, ex.video_url_2, ex.image_url) == ("https://y/n1", "https://y/old2", "https://i/old")
-
-
-@pytest.mark.anyio
-async def test_stored_media_with_null_timestamp_is_stale(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
-    _full(sample_exercise, None)
-    db.commit()
-    resp, yt, _ = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
     assert resp.json() == OLD
     yt.assert_called_once()
-    db.expire_all()
-    assert db.get(models.Exercise, sample_exercise.id).video_url_1 == "https://y/n1"
-
-
-@pytest.mark.anyio
-async def test_fresh_media_makes_no_external_call(client, auth_headers, db, sample_exercise, bg_sessions):
-    _full(sample_exercise, NOW - timedelta(days=3))
-    db.commit()
-    resp, yt, px = await _get(client, auth_headers, sample_exercise.id)
-    assert resp.json() == OLD
-    yt.assert_not_called()
-    px.assert_not_called()
-    assert bg_sessions == []
-
-
-@pytest.mark.anyio
-async def test_second_request_does_not_schedule_another_refresh(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
-    _full(sample_exercise, NOW - timedelta(days=20))
-    db.commit()
-    p_now, p_yt, p_px = _patches(("https://y/n1", "https://y/n2"), "https://i/new")
-    with p_now, p_yt as yt, p_px:
-        # Stamp is committed before scheduling; simulate the work being deferred.
-        with patch("app.routers.exercises._refresh_media_in_background", new=AsyncMock()) as bg:
-            await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
-            await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
-    assert bg.await_count == 1
-    yt.assert_not_called()
     db.expire_all()
     assert db.get(models.Exercise, sample_exercise.id).media_fetched_at == NOW
 
 
 @pytest.mark.anyio
-async def test_background_refresh_uses_its_own_session__and_is_separate(
-    client, auth_headers, db, sample_exercise, bg_sessions
-):
+async def test_stale_partial_api_result_replaces_only_returned_fields(client, auth_headers, db, sample_exercise):
     _full(sample_exercise, NOW - timedelta(days=20))
     db.commit()
-    await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
-    assert len(bg_sessions) == 1
-    assert bg_sessions[0] is not db
+    resp, _, _ = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", None), None)
+    assert resp.json() == {"video_url_1": "https://y/n1", "video_url_2": "https://y/old2", "image_url": "https://i/old"}
 
 
 @pytest.mark.anyio
-async def test_background_errors_are_logged_not_raised(
-    client, auth_headers, db, sample_exercise, bg_sessions, caplog
-):
-    _full(sample_exercise, NOW - timedelta(days=20))
+async def test_stored_media_with_null_timestamp_is_fetched(client, auth_headers, db, sample_exercise):
+    _full(sample_exercise, None)
     db.commit()
-    with (
-        patch("app.routers.exercises._utcnow", return_value=NOW),
-        patch("app.routers.exercises._fetch_youtube_videos", new=AsyncMock(side_effect=RuntimeError("boom"))),
-        patch("app.routers.exercises._fetch_pexels_image", new=AsyncMock(return_value=None)),
-    ):
-        resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
-    assert resp.status_code == 200
-    assert "boom" in caplog.text or "refresh" in caplog.text.lower()
+    resp, yt, _ = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
+    assert resp.json()["video_url_1"] == "https://y/n1"
+    yt.assert_called_once()
 
 
 @pytest.mark.anyio
-async def test_missing_fields_and_stale_fetches_synchronously(client, auth_headers, db, sample_exercise):
+async def test_missing_field_and_stale_fetches(client, auth_headers, db, sample_exercise):
     sample_exercise.video_url_1 = "https://y/old1"
     sample_exercise.media_fetched_at = NOW - timedelta(days=20)
     db.commit()
     resp, _, _ = await _get(client, auth_headers, sample_exercise.id, ("https://y/n1", "https://y/n2"), "https://i/new")
-    data = resp.json()
-    assert data["video_url_1"] == "https://y/old1"
-    assert data["video_url_2"] == "https://y/n2"
-    assert data["image_url"] == "https://i/new"
+    assert resp.json() == {"video_url_1": "https://y/n1", "video_url_2": "https://y/n2", "image_url": "https://i/new"}

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -401,94 +401,42 @@ async def reset_exercises_and_force_resync(
     }
 
 
-async def _refresh_media_in_background(exercise_id: str, now: datetime) -> None:
-    """Refresh stale media with its own DB session (the request session is already closed).
-
-    Each field is replaced only when the APIs return a value; a stored URL is never
-    overwritten with None. Errors are logged, never raised.
-    """
-    db = database.SessionLocal()
-    try:
-        exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
-        if not exercise:
-            return
-        muscle_name = exercise.muscle.name if exercise.muscle else None
-        v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
-        img = await _fetch_pexels_image(exercise.name, muscle_name)
-        if v1:
-            exercise.video_url_1 = v1
-        if v2:
-            exercise.video_url_2 = v2
-        if img:
-            exercise.image_url = img
-        exercise.media_fetched_at = now
-        db.commit()
-    except Exception:
-        logger.exception("Background media refresh failed for exercise %s", exercise_id)
-        db.rollback()
-    finally:
-        db.close()
+async def _fetch_and_store_media(exercise: models.Exercise, db: Session, now: datetime) -> None:
+    """Look the media up and store it. A field changes only when the API returns a value."""
+    muscle_name = exercise.muscle.name if exercise.muscle else None
+    v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
+    img = await _fetch_pexels_image(exercise.name, muscle_name)
+    if v1:
+        exercise.video_url_1 = v1
+    if v2:
+        exercise.video_url_2 = v2
+    if img:
+        exercise.image_url = img
+    # Stamp even when nothing was found, so the next opens do not hit the APIs again.
+    exercise.media_fetched_at = now
+    db.commit()
 
 
 @router.get("/exercises/{exercise_id}/media", response_model=schemas.ExerciseMedia)
 async def get_exercise_media(
     exercise_id: str,
-    background_tasks: BackgroundTasks,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Return media URLs for an exercise (cache-aside, stale-while-revalidate).
+    """Return media URLs for an exercise.
 
-    - Nothing stored, or fields missing and the last lookup is older than
-      MEDIA_RETRY_WINDOW (or never happened): fetch synchronously and store.
-    - Everything stored and fresh: return it, no external call.
-    - Everything stored but stale: return it now and refresh in the background.
-    - Fields missing but looked up recently: return what is stored, no external call.
+    The APIs are called (and the new result returned) only when the exercise was never
+    fetched or the last fetch is at least MEDIA_RETRY_WINDOW old; otherwise the stored
+    values are returned as they are, even if some are empty (quota protection).
     """
     exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
 
-    all_present = (
-        exercise.video_url_1 is not None
-        and exercise.video_url_2 is not None
-        and exercise.image_url is not None
-    )
     now = _utcnow()
-    retry_due = (
-        exercise.media_fetched_at is None
-        or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW
-    )
+    if exercise.media_fetched_at is None or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW:
+        await _fetch_and_store_media(exercise, db, now)
 
-    if not all_present and retry_due:
-        muscle_name = exercise.muscle.name if exercise.muscle else None
-
-        if exercise.video_url_1 is None or exercise.video_url_2 is None:
-            v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
-            if v1 and exercise.video_url_1 is None:
-                exercise.video_url_1 = v1
-            if v2 and exercise.video_url_2 is None:
-                exercise.video_url_2 = v2
-
-        if exercise.image_url is None:
-            exercise.image_url = await _fetch_pexels_image(exercise.name, muscle_name)
-
-        # Stamp even when nothing was found, so the next opens do not hit the APIs again.
-        exercise.media_fetched_at = now
-        db.commit()
-        media = _media_of(exercise)
-    else:
-        media = _media_of(exercise)
-        if all_present and retry_due:
-            # Claim the refresh first so concurrent requests do not schedule duplicates.
-            exercise.media_fetched_at = now
-            db.commit()
-            background_tasks.add_task(_refresh_media_in_background, exercise_id, now)
-
-    return media
-
-
-def _media_of(exercise: models.Exercise) -> schemas.ExerciseMedia:
     return schemas.ExerciseMedia(
         video_url_1=exercise.video_url_1,
         video_url_2=exercise.video_url_2,
