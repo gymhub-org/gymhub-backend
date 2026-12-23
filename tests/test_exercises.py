@@ -215,13 +215,13 @@ async def test_get_unique_exercises(client, auth_headers, sample_exercise):
 
 
 @pytest.mark.anyio
-async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle):
+async def test_cleanup_unused_exercises(client, root_headers, db, sample_muscle):
     used_ex = models.Exercise(name="dominadas", muscle_id=sample_muscle.id)
     unused_ex = models.Exercise(name="curl concentrado", muscle_id=sample_muscle.id)
     db.add_all([used_ex, unused_ex])
     db.flush()
 
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
+    user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     workout = models.Workout(
         user_id=user.id,
         start_time=datetime(2026, 5, 1, 10, 0),
@@ -241,7 +241,7 @@ async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle)
     )
     db.commit()
 
-    resp = await client.post("/exercises/cleanup-unused", headers=auth_headers)
+    resp = await client.post("/exercises/cleanup-unused", headers=root_headers)
     assert resp.status_code == 200
     assert resp.json()["deleted"] == 1
 
@@ -252,7 +252,7 @@ async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle)
 
 
 @pytest.mark.anyio
-async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
+async def test_standardize_exercises(client, root_headers, db, sample_muscle):
     ex1 = models.Exercise(name="press banca plano", muscle_id=sample_muscle.id)
     ex2 = models.Exercise(name="banca plano", muscle_id=sample_muscle.id)
     db.add_all([ex1, ex2])
@@ -262,7 +262,7 @@ async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
 
     resp = await client.post(
         "/exercises/standardize",
-        headers=auth_headers,
+        headers=root_headers,
         json={
             "standard_name": "Press de Banca",
             "exercise_ids_to_merge": [ex1.id, ex2.id],
@@ -281,10 +281,10 @@ async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
 
 
 @pytest.mark.anyio
-async def test_standardize_missing_fields(client, auth_headers):
+async def test_standardize_missing_fields(client, root_headers):
     resp = await client.post(
         "/exercises/standardize",
-        headers=auth_headers,
+        headers=root_headers,
         json={"standard_name": "Press de Banca"},
     )
     assert resp.status_code == 400
@@ -384,34 +384,6 @@ async def test_delete_exercise_not_found(client, root_headers):
 
 
 @pytest.mark.anyio
-async def test_reset_exercises_and_force_resync(client, auth_headers, db, sample_exercise):
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
-    workout = models.Workout(
-        user_id=user.id,
-        title="Para reset",
-        start_time=datetime(2026, 5, 1, 10, 0),
-        end_time=datetime(2026, 5, 1, 11, 0),
-    )
-    db.add(workout)
-    db.flush()
-    db.add(
-        models.ExerciseSet(
-            workout_id=workout.id,
-            exercise_id=sample_exercise.id,
-            value="50",
-            measurement="kg",
-            is_completed=True,
-        )
-    )
-    db.commit()
-
-    resp = await client.post("/exercises/reset-and-resync", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "deleted_sets" in data
-
-
-@pytest.mark.anyio
 async def test_reset_all_data_root(client, root_headers, db, sample_exercise):
     user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     workout = models.Workout(
@@ -436,14 +408,13 @@ async def test_reset_all_data_root(client, root_headers, db, sample_exercise):
 
 
 @pytest.mark.anyio
-async def test_get_exercise_media_no_api_keys(client, auth_headers, sample_exercise):
+async def test_get_exercise_media_no_api_keys(client, root_headers, sample_exercise):
     with (
         patch("app.routers.exercises._fetch_youtube_videos", new=AsyncMock(return_value=(None, None))),
         patch("app.routers.exercises._fetch_pexels_image", new=AsyncMock(return_value=None)),
     ):
-        resp = await client.get(
-            f"/exercises/{sample_exercise.id}/media",
-            headers=auth_headers,
+        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh",
+            headers=root_headers,
         )
     assert resp.status_code == 200
     data = resp.json()
@@ -464,7 +435,7 @@ async def test_get_exercise_media_not_found(client, auth_headers):
 
 
 @pytest.mark.anyio
-async def test_fetch_youtube_videos_with_key(client, auth_headers, db, sample_exercise):
+async def test_fetch_youtube_videos_with_key(client, root_headers, db, sample_exercise):
     """With YOUTUBE_API_KEY set, fetches and caches YouTube URLs."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -485,7 +456,7 @@ async def test_fetch_youtube_videos_with_key(client, auth_headers, db, sample_ex
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
+        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh", headers=root_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -494,7 +465,7 @@ async def test_fetch_youtube_videos_with_key(client, auth_headers, db, sample_ex
 
 
 @pytest.mark.anyio
-async def test_fetch_youtube_videos_exception_handled(client, auth_headers, db, sample_exercise):
+async def test_fetch_youtube_videos_exception_handled(client, root_headers, db, sample_exercise):
     """Exception during YouTube fetch is caught and returns None URLs."""
     import os
     from unittest.mock import AsyncMock, patch
@@ -508,7 +479,7 @@ async def test_fetch_youtube_videos_exception_handled(client, auth_headers, db, 
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
+        resp = await client.post(f"/exercises/{sample_exercise.id}/media/refresh", headers=root_headers)
 
     assert resp.status_code == 200
 
@@ -519,7 +490,7 @@ async def test_fetch_youtube_videos_exception_handled(client, auth_headers, db, 
 
 
 @pytest.mark.anyio
-async def test_fetch_pexels_image_with_key(client, auth_headers, db, sample_muscle):
+async def test_fetch_pexels_image_with_key(client, root_headers, db, sample_muscle):
     """With PEXELS_API_KEY set and no YouTube key, fetches and caches Pexels image."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -545,7 +516,7 @@ async def test_fetch_pexels_image_with_key(client, auth_headers, db, sample_musc
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
+        resp = await client.post(f"/exercises/{ex.id}/media/refresh", headers=root_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -553,7 +524,7 @@ async def test_fetch_pexels_image_with_key(client, auth_headers, db, sample_musc
 
 
 @pytest.mark.anyio
-async def test_fetch_pexels_image_error_status(client, auth_headers, db, sample_muscle):
+async def test_fetch_pexels_image_error_status(client, root_headers, db, sample_muscle):
     """Pexels API returns non-200 → image_url stays None (line 66-68)."""
     import os
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -576,7 +547,7 @@ async def test_fetch_pexels_image_error_status(client, auth_headers, db, sample_
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
         patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
     ):
-        resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
+        resp = await client.post(f"/exercises/{ex.id}/media/refresh", headers=root_headers)
 
     assert resp.status_code == 200
     assert resp.json()["image_url"] is None
@@ -644,7 +615,7 @@ async def test_update_exercise_target_muscle_not_found(client, root_headers, db,
 
 
 @pytest.mark.anyio
-async def test_standardize_exercises_existing_standard(client, auth_headers, db, sample_muscle):
+async def test_standardize_exercises_existing_standard(client, root_headers, db, sample_muscle):
     """standardize_exercises when standard exercise already exists (line 456-459)."""
     ex1 = models.Exercise(name="press banca std1", muscle_id=sample_muscle.id)
     ex2 = models.Exercise(name="press banca std2", muscle_id=sample_muscle.id)
@@ -660,18 +631,18 @@ async def test_standardize_exercises_existing_standard(client, auth_headers, db,
             "exercise_ids_to_merge": [ex1.id, ex2.id],
             "muscle_id": sample_muscle.id,
         },
-        headers=auth_headers,
+        headers=root_headers,
     )
     assert resp.status_code == 200
     assert "merged" in resp.json()["message"]
 
 
 @pytest.mark.anyio
-async def test_standardize_with_calendar_update(client, auth_headers, db, sample_muscle):
+async def test_standardize_with_calendar_update(client, root_headers, db, sample_muscle):
     """standardize_exercises when user has tokens with calendar — hits lines 477-487."""
     from unittest.mock import patch
 
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
+    user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     tokens = models.UserTokens(
         user_id=user.id,
         selected_calendar_id="cal-std",
@@ -704,6 +675,6 @@ async def test_standardize_with_calendar_update(client, auth_headers, db, sample
                 "exercise_ids_to_merge": [ex1.id, ex2.id],
                 "muscle_id": sample_muscle.id,
             },
-            headers=auth_headers,
+            headers=root_headers,
         )
     assert resp.status_code == 200
