@@ -26,13 +26,18 @@ Still open:
 
 - [ ] Remove `FITBIT_CLIENT_ID`, `FITBIT_CLIENT_SECRET` and `FITBIT_REDIRECT_URI`
       from Dokploy, local `.env` files and `.env.example` (nothing reads them now).
-- [ ] API contract rename in one PR together with gymhub-frontend and gymhub-ai:
-      `fitbit_data`, `fitbit_log_id`, `fitbit_connected`, the `fitbit_auth` /
-      `fitbit_api` stages and the `FITBIT_*` error codes.
+- [x] API contract rename (this change, mapping in `docs/api-contract-rename.md`):
+      `health_data`, `health_log_id`, `health_connected` only, `health_auth` /
+      `health_api` stages, `HEALTH_*` / `GOOGLE_HEALTH_*` error codes. gymhub-frontend
+      and gymhub-ai must adapt and ship in the same release.
 - [ ] Decide what to do with the legacy columns, tables (`fitbit_data`) and rows
       with `provider='fitbit_legacy'` (keep for compatibility or migrate away).
-- [ ] Optionally rename `routers/fitbit_sync.py` and `routers/fitbit_health.py`
-      (they serve the neutral `/workouts/*` and `/health/*` routes).
+- [x] Rename `routers/fitbit_sync.py` and `routers/fitbit_health.py` to
+      `workout_health_sync.py` and `health_metrics.py` (URLs unchanged).
+- [ ] DB-level rename in a migration (the API already maps them): table `fitbit_data`
+      and model `FitbitData`, relationship `Workout.fitbit_data`, columns
+      `fitbit_data.fitbit_log_id` and `sleep_logs.fitbit_log_id`, `user_tokens.fitbit_id` /
+      `fitbit_access_token` / `fitbit_refresh_token`, and the `fitbit_legacy` provider value.
 
 ## Open decisions
 

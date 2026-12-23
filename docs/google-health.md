@@ -54,7 +54,7 @@ until the deploy window is over; dropping them is a later change.
   `fitbit_*` tokens. Legacy data is kept.
 - **`DELETE /auth/fitbit` no longer exists.** Disconnecting is `DELETE /auth/health`, which keeps synced data.
 - **Workout dedup** between legacy and Google rows is by time window, never by id. Sleep nights
-  merge by time overlap in `fitbit_health._upsert_sleep`; daily rows are keyed by date, so the latest
+  merge by time overlap in `health_metrics._upsert_sleep`; daily rows are keyed by date, so the latest
   provider wins.
 - **Sleep `efficiency`** does not exist in Google Health; it is derived as
   `minutesAsleep / minutesInSleepPeriod * 100`.
@@ -77,7 +77,7 @@ until the deploy window is over; dropping them is a later change.
 | `GET /auth/health/callback` | Redirects to `{FRONTEND_URL}/health-success` or `{FRONTEND_URL}/health-error?reason=<CODE>` |
 | `GET /auth/health/status` | `{provider, connected, reconnect_required, has_location_scope, missing_scopes}` |
 | `DELETE /auth/health` | Revokes and clears tokens; synced data is kept |
-| `GET /auth/me` | adds `health_connected`, `health_reconnect_required`; `fitbit_connected` stays and is true for either provider |
+| `GET /auth/me` | exposes `health_connected` (Google Health linked) and `health_reconnect_required`; `fitbit_connected` was removed (see `docs/api-contract-rename.md`) |
 | `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | Neutral names; the old `*-fitbit-*` aliases were removed |
 | `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | Neutral prefix; the old `/fitbit/*` alias was removed |
 
@@ -87,8 +87,8 @@ account has no Google Health/Fitbit profile), `GOOGLE_HEALTH_REAUTH_REQUIRED`,
 `GOOGLE_HEALTH_SCOPE_MISSING`, `GOOGLE_HEALTH_API_DISABLED` (the Cloud project of
 `GOOGLE_HEALTH_CLIENT_ID` has the Google Health API disabled: a server setup problem, not the
 user's), `GOOGLE_HEALTH_RATE_LIMITED`, `GOOGLE_HEALTH_UNAVAILABLE`,
-`GOOGLE_HEALTH_REJECTED`, `GOOGLE_HEALTH_RESPONSE_INVALID`. Sync error `stage` keeps the
-existing enum values (`fitbit_auth`, `fitbit_api`, ...).
+`GOOGLE_HEALTH_REJECTED`, `GOOGLE_HEALTH_RESPONSE_INVALID`. Sync error `stage` values are
+`health_auth`, `health_api`, `processing`, `database_persistence` and `google_calendar`.
 
 ## Fixtures and capture tooling
 
