@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Body
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -401,13 +401,50 @@ async def reset_exercises_and_force_resync(
     }
 
 
+async def _refresh_media_in_background(exercise_id: str, now: datetime) -> None:
+    """Refresh stale media with its own DB session (the request session is already closed).
+
+    Each field is replaced only when the APIs return a value; a stored URL is never
+    overwritten with None. Errors are logged, never raised.
+    """
+    db = database.SessionLocal()
+    try:
+        exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
+        if not exercise:
+            return
+        muscle_name = exercise.muscle.name if exercise.muscle else None
+        v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
+        img = await _fetch_pexels_image(exercise.name, muscle_name)
+        if v1:
+            exercise.video_url_1 = v1
+        if v2:
+            exercise.video_url_2 = v2
+        if img:
+            exercise.image_url = img
+        exercise.media_fetched_at = now
+        db.commit()
+    except Exception:
+        logger.exception("Background media refresh failed for exercise %s", exercise_id)
+        db.rollback()
+    finally:
+        db.close()
+
+
 @router.get("/exercises/{exercise_id}/media", response_model=schemas.ExerciseMedia)
 async def get_exercise_media(
     exercise_id: str,
+    background_tasks: BackgroundTasks,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Return cached media URLs for an exercise, fetching from YouTube/Google if not yet stored."""
+    """Return media URLs for an exercise (cache-aside, stale-while-revalidate).
+
+    - Nothing stored, or fields missing and the last lookup is older than
+      MEDIA_RETRY_WINDOW (or never happened): fetch synchronously and store.
+    - Everything stored and fresh: return it, no external call.
+    - Everything stored but stale: return it now and refresh in the background.
+    - Fields missing but looked up recently: return what is stored, no external call.
+    """
     exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
@@ -423,7 +460,6 @@ async def get_exercise_media(
         or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW
     )
 
-    # Found media is kept; missing media is only looked up again once the retry window has passed.
     if not all_present and retry_due:
         muscle_name = exercise.muscle.name if exercise.muscle else None
 
@@ -440,7 +476,19 @@ async def get_exercise_media(
         # Stamp even when nothing was found, so the next opens do not hit the APIs again.
         exercise.media_fetched_at = now
         db.commit()
+        media = _media_of(exercise)
+    else:
+        media = _media_of(exercise)
+        if all_present and retry_due:
+            # Claim the refresh first so concurrent requests do not schedule duplicates.
+            exercise.media_fetched_at = now
+            db.commit()
+            background_tasks.add_task(_refresh_media_in_background, exercise_id, now)
 
+    return media
+
+
+def _media_of(exercise: models.Exercise) -> schemas.ExerciseMedia:
     return schemas.ExerciseMedia(
         video_url_1=exercise.video_url_1,
         video_url_2=exercise.video_url_2,
