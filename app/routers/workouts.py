@@ -1,5 +1,4 @@
 import logging
-import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -14,6 +13,7 @@ from .. import auth, calendar_utils, database, models, schemas
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
+from ..set_values import expand_set_value, normalize_set_value_piece
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -116,15 +116,12 @@ def _calendar_provider_diagnostic(status_code: Optional[int]) -> tuple[str, bool
 
 
 def _expand_set_values(value: str) -> List[str]:
-    """Split a multi-weight value into individual weights, one per set.
+    """Split a validated set value into one normalized weight per ExerciseSet row.
 
-    A value that encodes several weights in one entry (e.g. a progressive
-    series ``"12-15"`` or ``"45/40"``) is expanded into one weight per
-    ExerciseSet row. Single values, empty strings and non-numeric values
-    (e.g. ``"bodyweight"``) are returned unchanged.
+    ``"12-15"`` or ``"45/40"`` become two rows; ``"42'5"`` becomes ``"42.5"``. Raises
+    ``ValueError`` for malformed values (the request schemas reject those first).
     """
-    parts = [p.strip() for p in re.split(r"[-/]", value) if p.strip()]
-    return parts if len(parts) > 1 else [value]
+    return expand_set_value(value)
 
 
 def _require_existing_exercises(db: Session, sets) -> None:
@@ -923,15 +920,25 @@ async def sync_all_from_calendar(
                     skipped_set_lines += 1
                     continue
 
-            for single_value in _expand_set_values(ps["value"]):
-                new_set_rows.append(
-                    {
-                        "exercise_id": exercise_obj.id,
-                        "value": single_value,
-                        "measurement": ps["measurement"],
-                        "is_completed": ps.get("is_completed", False),
-                    }
+            # Calendar import stays tolerant: a value that is not a valid number does not
+            # fail the sync, it counts as an unrecognised line (stored sets are kept).
+            single_value = normalize_set_value_piece(ps["value"])
+            if single_value is None:
+                logger.warning(
+                    "Calendar sync: ignoring non-numeric value %r for exercise '%s'",
+                    ps["value"],
+                    ps["exercise_name"],
                 )
+                skipped_set_lines += 1
+                continue
+            new_set_rows.append(
+                {
+                    "exercise_id": exercise_obj.id,
+                    "value": single_value,
+                    "measurement": ps["measurement"],
+                    "is_completed": ps.get("is_completed", False),
+                }
+            )
 
         # The event description is the source of truth only when it is fully understood.
         # An empty/garbled description or lines we could not resolve would otherwise

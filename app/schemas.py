@@ -2,7 +2,9 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from .set_values import expand_set_value
 
 # Muscle Schemas
 class MuscleBase(BaseModel):
@@ -58,7 +60,12 @@ class ExerciseSetBase(BaseModel):
 
 class ExerciseSetCreate(ExerciseSetBase):
     """Schema for creating a new exercise set."""
-    pass
+
+    @field_validator("value")
+    @classmethod
+    def _check_value(cls, value: str) -> str:
+        expand_set_value(value)  # raises ValueError -> 422
+        return value
 
 class ExerciseSet(ExerciseSetBase):
     """Schema for returning exercise set details."""

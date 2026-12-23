@@ -404,3 +404,53 @@ async def test_non_root_sync_after_catalog_reset_creates_workout_with_no_sets(
     assert resp.status_code == 200
     workout = db.query(models.Workout).filter(models.Workout.google_event_id == "evt-1").one()
     assert _sets_of(db, workout.id) == []
+
+
+@pytest.mark.anyio
+async def test_resync_with_non_numeric_value_keeps_sets_and_logs_a_warning(
+    client, auth_headers, db, caplog
+):
+    """Calendar import stays tolerant: a value that is not a number never fails the sync."""
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+    description = "[GymHub]\nPecho - Press banca 1,2,3kg\nPecho - Aperturas 20kg"
+
+    with caplog.at_level("WARNING", logger="app.routers.workouts"):
+        resp = await _resync(client, auth_headers, _event("evt-1", description))
+
+    assert resp.status_code == 200
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+    assert "1 kept unchanged" in resp.json()["message"]
+    assert any("non-numeric value" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.anyio
+async def test_new_workout_import_skips_non_numeric_value_and_keeps_valid_ones(
+    client, auth_headers, db
+):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    _catalog(db)
+    description = "[GymHub]\nPecho - Press banca 1,2,3kg\nPecho - Aperturas 42'5kg"
+
+    resp = await _resync(client, auth_headers, _event("evt-new", description))
+
+    assert resp.status_code == 200
+    workout = db.query(models.Workout).filter(models.Workout.google_event_id == "evt-new").one()
+    assert _sets_of(db, workout.id) == [("aperturas", "42.5")]
+
+
+@pytest.mark.anyio
+async def test_resync_with_emptied_description_keeps_existing_sets(client, auth_headers, db):
+    """Emptying the event text must never wipe the stored sets."""
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+
+    resp = await _resync(client, auth_headers, _event("evt-1", "[GymHub]"))
+
+    assert resp.status_code == 200
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]

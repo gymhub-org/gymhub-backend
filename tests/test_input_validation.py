@@ -203,43 +203,106 @@ async def test_update_workout_with_unknown_exercise_is_404_and_keeps_previous_se
 
 
 # ---------------------------------------------------------------------------
-# Set `value` is free text by design: odd values must never cause a 500
+# Set `value`: every dash/slash separated piece must be a finite number >= 0
 # ---------------------------------------------------------------------------
+
+VALID_VALUES = [
+    ("10", ["10"]),
+    ("0", ["0"]),  # boundary: lowest valid
+    ("45-50", ["45", "50"]),
+    ("45/40", ["45", "40"]),
+    ("42'5", ["42.5"]),  # Spanish decimal apostrophe is normalized
+    ("42,5", ["42.5"]),
+]
+INVALID_VALUES = [
+    "",
+    "--",
+    "-",
+    "-5",  # leading dash splits to an empty piece: malformed, never a negative number
+    "45-",
+    "abc",
+    "45-abc",
+    "1e999",
+    "inf",
+    "nan",
+]
+
+
+def _sets_payload(exercise_id, value):
+    return _workout_payload(
+        "2026-06-01T10:00:00", "2026-06-01T11:00:00", [_set(exercise_id, value)]
+    )
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize(
-    ("value", "stored"),
-    [
-        ("50", ["50"]),  # numeric
-        ("42,5", ["42,5"]),  # decimal comma
-        ("12-15", ["12", "15"]),  # progressive series is expanded
-        ("bodyweight", ["bodyweight"]),  # non-numeric is kept as typed
-        ("abc-def", ["abc", "def"]),  # non-numeric series
-        ("1e999", ["1e999"]),  # overflows float()
-        ("-5", ["-5"]),  # negative
-    ],
-)
-async def test_unusual_set_values_are_stored_and_do_not_break_analytics(
-    client, auth_headers, db, sample_exercise, value, stored
+@pytest.mark.parametrize(("value", "stored"), VALID_VALUES)
+async def test_create_workout_accepts_valid_set_values_and_reads_them_back(
+    client, auth_headers, sample_exercise, value, stored
 ):
-    payload = _workout_payload(
-        "2026-06-01T10:00:00",
-        "2026-06-01T11:00:00",
-        [_set(sample_exercise.id, value)],
+    created = await client.post(
+        "/workouts", json=_sets_payload(sample_exercise.id, value), headers=auth_headers
     )
 
-    created = await client.post("/workouts", json=payload, headers=auth_headers)
-
     assert created.status_code == 200
-    assert [s["value"] for s in created.json()["exercise_sets"]] == stored
-    for url in (
-        "/analytics/summary?days=3650",
-        "/analytics/max-lifts",
-        f"/analytics/exercise-history/{sample_exercise.id}",
-        "/analytics/volume-trend?days=3650",
-    ):
-        assert (await client.get(url, headers=auth_headers)).status_code == 200, url
+    read_back = (await client.get(f"/workouts/{created.json()['id']}", headers=auth_headers)).json()
+    assert [s["value"] for s in read_back["exercise_sets"]] == stored
+    assert (await client.get("/analytics/summary?days=3650", headers=auth_headers)).status_code == 200
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("value", INVALID_VALUES)
+async def test_create_workout_rejects_invalid_set_values_and_writes_nothing(
+    client, auth_headers, db, sample_exercise, value
+):
+    resp = await client.post(
+        "/workouts", json=_sets_payload(sample_exercise.id, value), headers=auth_headers
+    )
+
+    assert resp.status_code == 422
+    assert _count_workouts(db) == 0
+    assert db.query(models.ExerciseSet).count() == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("value", "stored"), VALID_VALUES)
+async def test_update_workout_accepts_valid_set_values_and_reads_them_back(
+    client, auth_headers, sample_exercise, value, stored
+):
+    created = await client.post(
+        "/workouts", json=_sets_payload(sample_exercise.id, "5"), headers=auth_headers
+    )
+    workout_id = created.json()["id"]
+
+    resp = await client.put(
+        f"/workouts/{workout_id}",
+        json=_sets_payload(sample_exercise.id, value),
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    read_back = (await client.get(f"/workouts/{workout_id}", headers=auth_headers)).json()
+    assert [s["value"] for s in read_back["exercise_sets"]] == stored
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("value", INVALID_VALUES)
+async def test_update_workout_rejects_invalid_set_values_and_keeps_previous_sets(
+    client, auth_headers, sample_exercise, value
+):
+    created = await client.post(
+        "/workouts", json=_sets_payload(sample_exercise.id, "80"), headers=auth_headers
+    )
+    workout_id = created.json()["id"]
+
+    resp = await client.put(
+        f"/workouts/{workout_id}",
+        json=_sets_payload(sample_exercise.id, value),
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 422
+    read_back = (await client.get(f"/workouts/{workout_id}", headers=auth_headers)).json()
+    assert [s["value"] for s in read_back["exercise_sets"]] == ["80"]
 
 
 # ---------------------------------------------------------------------------

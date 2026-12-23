@@ -25,16 +25,18 @@ def test_expand_slash_range():
 
 
 def test_expand_decimal_comma_single():
-    # A single decimal value with comma is not a range and stays intact
-    assert _expand_set_values("42,5") == ["42,5"]
+    # A single decimal value with comma is not a range; it is normalized to a dot
+    assert _expand_set_values("42,5") == ["42.5"]
 
 
-def test_expand_non_numeric():
-    assert _expand_set_values("bodyweight") == ["bodyweight"]
+def test_expand_non_numeric_is_rejected():
+    with pytest.raises(ValueError):
+        _expand_set_values("bodyweight")
 
 
-def test_expand_empty():
-    assert _expand_set_values("") == [""]
+def test_expand_empty_is_rejected():
+    with pytest.raises(ValueError):
+        _expand_set_values("")
 
 
 @pytest.mark.anyio
