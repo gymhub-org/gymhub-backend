@@ -3,8 +3,8 @@
 > **Findings closed by the phase 1 PR (`fix/audit-phase1-regressions`):**
 > - [x] **C1** Calendar full sync deleting workouts on an empty or partial listing
 > - [x] **C3** Calendar re-sync dropping stored sets
-> - [x] **C2** Root catalog deletes: `reset-all` fixed; `DELETE /exercises/{id}` and `DELETE /muscles/{id}` cascade pinned with tests (documented behavior, product question open)
-> - [x] **H3** Input validation: `days` overflow, inverted workout dates, unknown exercise ids, assistant roles/empty payloads; profile height bounds pinned (already enforced)
+> - [x] **C2** Root catalog deletes: `reset-all` fixed; `DELETE /exercises/{id}` and `DELETE /muscles/{id}` answer 409 while sets reference the item
+> - [x] **H3** Input validation: `days` overflow, inverted workout dates, unknown exercise ids, assistant roles, empty payloads and maximum lengths, set value validation; profile height bounds pinned (already enforced)
 >
 > Everything else (H1, H2, H4-H7, M1-M6, Low, and the CRUD lifecycle matrix of Appendix B) is still open.
 
