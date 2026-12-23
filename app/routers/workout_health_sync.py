@@ -19,6 +19,7 @@ from ..health import (
 )
 from ..health.storage import store_activity
 from ..health.workouts import is_weights_workout
+from ..services.cardio import record_cardio_set
 from ..services.google_calendar import update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -848,7 +849,6 @@ async def sync_health_create_missing(
             has_gps = False
         prepared.append((activity, activity_name, act_start, act_end, new_log_id, azm, has_gps))
 
-    cardio_ex = db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
     created_activities = []
     try:
         for activity, activity_name, act_start, act_end, new_log_id, azm, has_gps in prepared:
@@ -866,17 +866,7 @@ async def sync_health_create_missing(
             health_data.has_gps = has_gps
             db.add(health_data)
             workout.fitbit_data = health_data
-            act_name_lower = activity_name.lower()
-            if cardio_ex and "weights" not in act_name_lower and "walk" not in act_name_lower:
-                db.add(
-                    models.ExerciseSet(
-                        workout_id=workout.id,
-                        exercise_id=cardio_ex.id,
-                        value=str(activity.duration_ms // 60000),
-                        measurement="min",
-                        is_completed=True,
-                    )
-                )
+            record_cardio_set(db, workout, health_data)
             created_activities.append(
                 {"activity_name": activity_name, "date": act_start.strftime("%Y-%m-%d %H:%M")}
             )
@@ -999,42 +989,8 @@ async def sync_health_to_workout(
     db.commit()
     db.refresh(health_data)
 
-    act_name_lower = health_data.activity_name.lower()
-    if "weights" not in act_name_lower and "walk" not in act_name_lower:
-        cardio_ex = (
-            db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
-        )
-        if not cardio_ex:
-            muscle_for_cardio = (
-                db.query(models.Muscle).filter(models.Muscle.name == "abdomen").first()
-            )
-            if muscle_for_cardio and current_user.is_root == 1:
-                cardio_ex = models.Exercise(
-                    name="cardio", muscle_id=muscle_for_cardio.id
-                )
-                db.add(cardio_ex)
-                db.flush()
-
-        if cardio_ex:
-            existing_cardio_set = (
-                db.query(models.ExerciseSet)
-                .filter(
-                    models.ExerciseSet.workout_id == workout_id,
-                    models.ExerciseSet.exercise_id == cardio_ex.id,
-                )
-                .first()
-            )
-            if not existing_cardio_set:
-                db.add(
-                    models.ExerciseSet(
-                        workout_id=workout_id,
-                        exercise_id=cardio_ex.id,
-                        value=str(health_data.duration_ms // 60000),
-                        measurement="min",
-                        is_completed=True,
-                    )
-                )
-                db.commit()
+    if record_cardio_set(db, db.get(models.Workout, workout_id), health_data):
+        db.commit()
 
     if user_tokens and user_tokens.selected_calendar_id:
         db_workout = (

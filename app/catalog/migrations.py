@@ -13,6 +13,7 @@ columns of existing tables are added here. Rules (spec 3.0):
 columns); ``apply_catalog_migrations`` runs the whole sequence and is safe to run again.
 """
 import logging
+import uuid
 from contextlib import contextmanager
 
 from sqlalchemy import inspect, text
@@ -185,6 +186,45 @@ def _backfill_tracking_types(conn) -> None:
         conn.execute(text("UPDATE exercises SET tracking_type = :t WHERE id = :i"), {"t": kind, "i": row.id})
 
 
+CARDIO = "cardio"  # name of the cardio muscle and of the one cardio exercise
+
+
+def _ensure_cardio_catalog(conn) -> None:
+    """Make sure the ``cardio`` muscle (kind ``cardio``) and the ``cardio`` exercise exist.
+
+    Health activities are recorded on that exercise (``app/services/cardio.py``), which never
+    creates catalog rows. Runs before the slug/name backfills so new rows get their identity.
+    """
+    muscle_id = conn.execute(text("SELECT id FROM muscles WHERE name = :n"), {"n": CARDIO}).scalar()
+    if muscle_id is None:
+        muscle_id = str(uuid.uuid4())
+        conn.execute(text("INSERT INTO muscles (id, name, kind) VALUES (:i, :n, 'cardio')"), {"i": muscle_id, "n": CARDIO})
+    else:
+        conn.execute(text("UPDATE muscles SET kind = 'cardio' WHERE id = :i AND (kind IS NULL OR kind != 'cardio')"),
+                     {"i": muscle_id})
+    if conn.execute(text("SELECT id FROM exercises WHERE name = :n"), {"n": CARDIO}).scalar() is None:
+        conn.execute(
+            text("INSERT INTO exercises (id, name, muscle_id, tracking_type, source, status) "
+                 "VALUES (:i, :n, :m, 'cardio', 'legacy', 'active')"),
+            {"i": str(uuid.uuid4()), "n": CARDIO, "m": muscle_id},
+        )
+    conn.commit()
+
+
+def _reassign_cardio_exercise(conn) -> None:
+    """Move a pre-existing ``cardio`` exercise (it lived under ``abdomen``) to the cardio muscle.
+
+    Only while its tracking type is not yet ``cardio``, so it happens once and an owner who later
+    moves the exercise is not overruled at the next startup. Its ``min`` rows were converted to
+    ``duration_s`` by the set-model backfill.
+    """
+    conn.execute(text(
+        "UPDATE exercises SET tracking_type = 'cardio', "
+        "muscle_id = (SELECT id FROM muscles WHERE name = :n) "
+        "WHERE name = :n AND (tracking_type IS NULL OR tracking_type != 'cardio')"), {"n": CARDIO})
+    conn.commit()
+
+
 def _create_unique_indexes(conn) -> None:
     for table in ("muscles", "exercises"):
         conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_slug ON {table} (slug)"))
@@ -196,9 +236,11 @@ def apply_catalog_migrations(conn) -> None:
     ensure_catalog_schema(conn)
     with _advisory_lock(conn):
         before = _counts(conn)
+        _ensure_cardio_catalog(conn)
         _backfill_muscles(conn)
         _backfill_exercises(conn)
         _backfill_set_model(conn)
+        _reassign_cardio_exercise(conn)
         _create_unique_indexes(conn)
         after = _counts(conn)
     logger.info("catalog migration counts before=%s after=%s", before, after)
