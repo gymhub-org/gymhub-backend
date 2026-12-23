@@ -6,6 +6,7 @@ from typing import List, Literal, Optional
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .catalog import SUPPORTED_LOCALES
+from .set_model import FIELDS
 from .set_values import expand_set_value
 
 # Muscle Schemas
@@ -72,22 +73,42 @@ class ExerciseMedia(BaseModel):
 # ExerciseSet Schemas
 class ExerciseSetBase(BaseModel):
     exercise_id: str = Field(..., description="ID of the exercise performed in this set")
-    value: str = Field(..., description="Recorded value for the set (e.g., '45-40', '10')")
-    measurement: str = Field(..., description="Unit of measurement (e.g., 'kg', 'rep', 's')")
     is_completed: bool = Field(False, description="Whether the exercise set was completed")
 
 class ExerciseSetCreate(ExerciseSetBase):
-    """Schema for creating a new exercise set."""
+    """A set to store. Send **either** the set-model fields (which of them depends on the
+    exercise's tracking type) **or** the legacy ``value`` + ``measurement`` pair, never both."""
+    reps: Optional[int] = Field(None, ge=0, le=1000, description="Repetitions")
+    weight_kg: Optional[float] = Field(None, ge=0, le=1000, allow_inf_nan=False, description="Load in kg")
+    duration_s: Optional[float] = Field(None, ge=0, le=86400, allow_inf_nan=False, description="Time in seconds")
+    distance_m: Optional[float] = Field(None, ge=0, le=1_000_000, allow_inf_nan=False, description="Distance in metres")
+    value: Optional[str] = Field(None, description="Legacy: recorded value (e.g. '45-40', '10')")
+    measurement: Optional[str] = Field(None, description="Legacy: unit of the value (e.g. 'kg', 'reps', 's')")
 
-    @field_validator("value")
-    @classmethod
-    def _check_value(cls, value: str) -> str:
-        expand_set_value(value)  # raises ValueError -> 422
-        return value
+    @model_validator(mode="after")
+    def _one_shape(self) -> "ExerciseSetCreate":
+        has_new = any(getattr(self, name) is not None for name in FIELDS)
+        has_legacy = self.value is not None or self.measurement is not None
+        if has_new and has_legacy:
+            raise ValueError("send either the set fields or value + measurement, not both")
+        if has_legacy:
+            if self.value is None or self.measurement is None:
+                raise ValueError("value and measurement go together")
+            expand_set_value(self.value)  # raises ValueError -> 422
+        elif not has_new:
+            raise ValueError("a set needs its fields (reps, weight_kg, duration_s, distance_m) or value + measurement")
+        return self
 
 class ExerciseSet(ExerciseSetBase):
-    """Schema for returning exercise set details."""
+    """Schema for returning exercise set details: the set-model fields and the legacy pair."""
     id: str = Field(..., description="Unique identifier of the exercise set")
+    value: str = Field(..., description="Legacy: recorded value")
+    measurement: str = Field(..., description="Legacy: unit of the value")
+    set_number: Optional[int] = Field(None, description="Order of the set inside that exercise in the workout")
+    reps: Optional[int] = None
+    weight_kg: Optional[float] = None
+    duration_s: Optional[float] = None
+    distance_m: Optional[float] = None
     exercise: Optional[Exercise] = Field(None, description="Details of the associated exercise")
 
     model_config = ConfigDict(from_attributes=True)

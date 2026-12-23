@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from app import auth, models
-from app.routers.workouts import _expand_set_values
+from app.set_values import expand_set_value as _expand_set_values
 
 
 # ---------------------------------------------------------------------------

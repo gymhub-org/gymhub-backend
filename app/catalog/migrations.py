@@ -13,12 +13,12 @@ columns of existing tables are added here. Rules (spec 3.0):
 columns); ``apply_catalog_migrations`` runs the whole sequence and is safe to run again.
 """
 import logging
-import math
 from contextlib import contextmanager
 
 from sqlalchemy import inspect, text
 
 from ..database import Base
+from ..set_model import canonical_unit, legacy_fields
 from .identity import (
     ensure_exercise_names,
     ensure_muscle_names,
@@ -132,38 +132,9 @@ def _backfill_exercises(conn) -> None:
     conn.commit()
 
 
-# Legacy measurement spellings -> (canonical unit); anything else is ignored by the backfill.
-_UNIT_ALIASES = {
-    "kg": "kg", "kgs": "kg",
-    "reps": "reps", "rep": "reps",
-    "s": "s", "sec": "s", "secs": "s", "seg": "s", "segs": "s",
-    "min": "min", "mins": "min",
-}
 _TRACKING_OF_UNIT = {"kg": "weight_reps", "reps": "reps", "s": "duration", "min": "duration"}
 _TRACKING_ORDER = ("weight_reps", "reps", "duration")  # tie-break, most common first
 FALLBACK_TRACKING_TYPE = "weight_reps"
-
-
-def _legacy_unit(measurement) -> str | None:
-    return _UNIT_ALIASES.get((measurement or "").strip().lower())
-
-
-def _legacy_fields(value, measurement) -> dict:
-    """The new columns a legacy ``(value, measurement)`` row maps to (spec 2.5); ``{}`` if none."""
-    unit = _legacy_unit(measurement)
-    try:
-        number = float((value or "").strip().replace(",", "."))
-    except ValueError:
-        return {}
-    if unit is None or not math.isfinite(number) or number < 0:
-        return {}
-    if unit == "kg":
-        return {"weight_kg": number}
-    if unit == "s":
-        return {"duration_s": number}
-    if unit == "min":
-        return {"duration_s": number * 60}
-    return {"reps": int(number)} if number.is_integer() else {}  # unit == "reps"
 
 
 def _backfill_set_model(conn) -> None:
@@ -187,7 +158,7 @@ def _backfill_set_model(conn) -> None:
         key = (row.workout_id, row.exercise_id)
         taken[key] = taken.get(key, 0) + 1
         fields = {"reps": None, "weight_kg": None, "duration_s": None, "distance_m": None}
-        fields.update(_legacy_fields(row.value, row.measurement))
+        fields.update(legacy_fields(row.value, row.measurement))
         updates.append({"id": row.id, "set_number": taken[key], **fields})
     if updates:
         conn.execute(text(
@@ -203,7 +174,7 @@ def _backfill_tracking_types(conn) -> None:
     tally: dict[str, dict[str, int]] = {}
     for row in conn.execute(text(
             "SELECT exercise_id, measurement, COUNT(*) AS n FROM exercise_sets GROUP BY exercise_id, measurement")):
-        unit = _legacy_unit(row.measurement)
+        unit = canonical_unit(row.measurement)
         if unit:
             kind = _TRACKING_OF_UNIT[unit]
             tally.setdefault(row.exercise_id, {}).setdefault(kind, 0)
