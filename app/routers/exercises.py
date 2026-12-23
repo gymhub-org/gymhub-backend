@@ -4,12 +4,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import auth, database, models, schemas
+from .. import auth, catalog, database, models, schemas
 
 logger = logging.getLogger(__name__)
 
@@ -122,10 +122,34 @@ def seed_muscles(db: Session) -> None:
     db.commit()
 
 
-@router.get("/muscles", response_model=List[schemas.Muscle])
-async def get_muscles(db: Session = Depends(database.get_db)):
-    """Retrieves a list of all available muscle groups (pure read)."""
-    return db.query(models.Muscle).all()
+def _exercise_entries(
+    db: Session, exercises: List[models.Exercise], locale: str
+) -> List[schemas.ExerciseEntry]:
+    """Exercises with their catalog identity; ``display_name`` is in ``locale``."""
+    names = catalog.display_names(db, exercises, locale)
+    return [
+        schemas.ExerciseEntry.model_validate(e).model_copy(update={"display_name": names[e.id]})
+        for e in exercises
+    ]
+
+
+@router.get("/muscles", response_model=List[schemas.MuscleEntry])
+async def get_muscles(
+    lang: Optional[str] = None,
+    accept_language: Optional[str] = Header(None),
+    db: Session = Depends(database.get_db),
+):
+    """Retrieves a list of all available muscle groups (pure read).
+
+    ``display_name`` is in the locale of ``?lang=``, else ``Accept-Language``, else ``en``.
+    """
+    muscles = db.query(models.Muscle).all()
+    locale = catalog.resolve_locale(lang, None, accept_language)
+    names = catalog.display_names(db, muscles, locale)
+    return [
+        schemas.MuscleEntry.model_validate(m).model_copy(update={"display_name": names[m.id]})
+        for m in muscles
+    ]
 
 
 @router.post("/muscles", response_model=schemas.Muscle)
@@ -273,20 +297,56 @@ async def delete_exercise(
     return {"message": f"Exercise '{db_exercise.name}' deleted"}
 
 
-@router.get("/exercises", response_model=List[schemas.Exercise])
+@router.get("/exercises", response_model=List[schemas.ExerciseEntry])
 async def get_exercises(
     muscle_id: Optional[str] = None,
+    lang: Optional[str] = None,
+    accept_language: Optional[str] = Header(None),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.get_current_user) # Only authenticated users can get exercises
 ):
     """
     Retrieves a list of exercises, optionally filtered by muscle ID.
-    Accessible only by authenticated users.
+    Accessible only by authenticated users. ``display_name`` is in the locale of ``?lang=``,
+    else the user's locale, else ``Accept-Language``, else ``en``.
     """
     query = db.query(models.Exercise).outerjoin(models.Muscle)
     if muscle_id:
         query = query.filter(models.Exercise.muscle_id == muscle_id)
-    return query.all()
+    locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
+    return _exercise_entries(db, query.all(), locale)
+
+
+@router.get("/exercises/resolve", response_model=schemas.ExerciseResolution, response_model_exclude_none=True)
+async def resolve_exercise(
+    text: str = Query(..., min_length=1, max_length=200),
+    muscle: Optional[str] = Query(None, description="Muscle id or name that narrows several matches"),
+    lang: Optional[str] = None,
+    accept_language: Optional[str] = Header(None),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    """Resolve free text to one exercise: ``matched``, ``ambiguous`` (with candidates) or ``unknown``.
+
+    Never creates or changes anything and never guesses: an ambiguous text lists its candidates.
+    The text is looked up in the request locale first, then in every locale.
+    """
+    locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
+    muscle_id = None
+    if muscle:
+        found = db.get(models.Muscle, muscle)
+        if found is None:
+            resolved = catalog.resolve_muscle(db, muscle)
+            found = resolved.match if resolved.status == catalog.MATCHED else None
+        if found is None:
+            raise HTTPException(status_code=404, detail="Muscle not found")
+        muscle_id = found.id
+    result = catalog.resolve_exercise(db, text, locale=locale, muscle_id=muscle_id)
+    if result.status == catalog.MATCHED:
+        return {"status": result.status, "exercise": _exercise_entries(db, [result.match], locale)[0]}
+    if result.status == catalog.AMBIGUOUS:
+        return {"status": result.status, "candidates": _exercise_entries(db, list(result.candidates), locale)}
+    return {"status": result.status}
 
 @router.post("/exercises", response_model=schemas.Exercise)
 async def create_exercise(

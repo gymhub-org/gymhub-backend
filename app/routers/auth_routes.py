@@ -8,7 +8,7 @@ from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from sqlalchemy.orm import Session
 
-from .. import auth, database, models, schemas
+from .. import auth, catalog, database, models, schemas
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ def _build_user_schema(
             user_tokens and user_tokens.fitbit_id and not user_tokens.health_user_id
         ),
         height_cm=user.height_cm,
+        locale=user.locale,
     )
 
 
@@ -85,7 +86,14 @@ async def google_auth(
     if not user:
         root_emails = os.getenv("ROOT_EMAILS", "").split(",")
         is_root = 1 if email in root_emails else 0
-        user = models.User(email=email, name=name, picture_url=picture, is_root=is_root)
+        user = models.User(
+            email=email,
+            name=name,
+            picture_url=picture,
+            is_root=is_root,
+            # Initial language from the Google account; the user can change it in Settings.
+            locale=catalog.locale_from_tag(id_info.get("locale")),
+        )
         db.add(user)
         db.flush()
 
