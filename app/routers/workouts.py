@@ -13,7 +13,8 @@ from .. import auth, calendar_utils, database, models, schemas
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
-from ..set_values import expand_set_value, normalize_set_value_piece
+from ..set_model import set_rows
+from ..set_values import normalize_set_value_piece
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -115,16 +116,28 @@ def _calendar_provider_diagnostic(status_code: Optional[int]) -> tuple[str, bool
     return "GOOGLE_CALENDAR_API_UNAVAILABLE", True
 
 
-def _expand_set_values(value: str) -> List[str]:
-    """Split a validated set value into one normalized weight per ExerciseSet row.
+def _build_set_rows(db: Session, sets) -> List[dict]:
+    """Rows to store for the sets of a request, validated against each exercise's tracking type.
 
-    ``"12-15"`` or ``"45/40"`` become two rows; ``"42'5"`` becomes ``"42.5"``. Raises
-    ``ValueError`` for malformed values (the request schemas reject those first).
+    Raises 404 for an unknown exercise and 422 for a set that does not fit its exercise. Nothing is
+    written here, so a failing request leaves the stored sets untouched. ``set_number`` counts
+    from 1 per exercise in payload order.
     """
-    return expand_set_value(value)
+    exercises = _require_existing_exercises(db, sets)
+    rows: List[dict] = []
+    counters: dict = {}
+    for index, es in enumerate(sets):
+        try:
+            made = set_rows(es, exercises[es.exercise_id].tracking_type)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"Set {index + 1}: {exc}")
+        for row in made:
+            counters[es.exercise_id] = counters.get(es.exercise_id, 0) + 1
+            rows.append({**row, "set_number": counters[es.exercise_id]})
+    return rows
 
 
-def _require_existing_exercises(db: Session, sets) -> None:
+def _require_existing_exercises(db: Session, sets) -> dict:
     """404 when any set references an exercise that is not in the catalog.
 
     Without this check SQLite stores dangling references and PostgreSQL answers with an
@@ -132,16 +145,16 @@ def _require_existing_exercises(db: Session, sets) -> None:
     """
     wanted = {es.exercise_id for es in sets}
     if not wanted:
-        return
+        return {}
     found = {
-        row[0]
-        for row in db.query(models.Exercise.id).filter(models.Exercise.id.in_(wanted)).all()
+        e.id: e for e in db.query(models.Exercise).filter(models.Exercise.id.in_(wanted)).all()
     }
-    missing = sorted(wanted - found)
+    missing = sorted(wanted - set(found))
     if missing:
         raise HTTPException(
             status_code=404, detail=f"Exercise not found: {', '.join(missing)}"
         )
+    return found
 
 
 @router.post("/create-calendar", response_model=dict)
@@ -271,7 +284,7 @@ async def create_workout(
     db: Session = Depends(database.get_db),
 ):
     """Create a new workout and sync it to Google Calendar if connected."""
-    _require_existing_exercises(db, workout.exercise_sets)
+    rows = _build_set_rows(db, workout.exercise_sets)
     db_workout = models.Workout(
         user_id=current_user.id,
         start_time=workout.start_time,
@@ -281,17 +294,8 @@ async def create_workout(
     db.add(db_workout)
     db.flush()
 
-    for es in workout.exercise_sets:
-        for single_value in _expand_set_values(es.value):
-            db.add(
-                models.ExerciseSet(
-                    workout_id=db_workout.id,
-                    exercise_id=es.exercise_id,
-                    value=single_value,
-                    measurement=es.measurement,
-                    is_completed=es.is_completed,
-                )
-            )
+    for row in rows:
+        db.add(models.ExerciseSet(workout_id=db_workout.id, **row))
 
     db.commit()
     db.refresh(db_workout)
@@ -419,7 +423,7 @@ async def update_workout(
     )
     if not db_workout:
         raise HTTPException(status_code=404, detail="Workout not found")
-    _require_existing_exercises(db, workout_update.exercise_sets)
+    rows = _build_set_rows(db, workout_update.exercise_sets)
 
     db_workout.start_time = workout_update.start_time
     db_workout.end_time = workout_update.end_time
@@ -430,17 +434,8 @@ async def update_workout(
     ).delete(synchronize_session=False)
     db.flush()
 
-    for es in workout_update.exercise_sets:
-        for single_value in _expand_set_values(es.value):
-            db.add(
-                models.ExerciseSet(
-                    workout_id=db_workout.id,
-                    exercise_id=es.exercise_id,
-                    value=single_value,
-                    measurement=es.measurement,
-                    is_completed=es.is_completed,
-                )
-            )
+    for row in rows:
+        db.add(models.ExerciseSet(workout_id=db_workout.id, **row))
 
     db.flush()
     db.refresh(db_workout)
