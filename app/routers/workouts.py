@@ -15,6 +15,7 @@ from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..set_model import set_rows
 from ..set_values import normalize_set_value_piece
+from ..services.cardio import record_cardio_set
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -477,49 +478,7 @@ async def update_workout(
                 db.flush()
                 db_workout.fitbit_data = health_data
 
-                act_name_lower = health_data.activity_name.lower()
-                if "weights" not in act_name_lower and "walk" not in act_name_lower:
-                    cardio_ex = (
-                        db.query(models.Exercise)
-                        .filter(models.Exercise.name == "cardio")
-                        .first()
-                    )
-                    if not cardio_ex:
-                        muscle_for_cardio = (
-                            db.query(models.Muscle)
-                            .filter(models.Muscle.name == "abdomen")
-                            .first()
-                        )
-                        if muscle_for_cardio and current_user.is_root == 1:
-                            cardio_ex = models.Exercise(
-                                name="cardio", muscle_id=muscle_for_cardio.id
-                            )
-                            db.add(cardio_ex)
-                            db.flush()
-
-                    if cardio_ex:
-                        existing_cardio_set = (
-                            db.query(models.ExerciseSet)
-                            .filter(
-                                models.ExerciseSet.workout_id == workout_id,
-                                models.ExerciseSet.exercise_id == cardio_ex.id,
-                            )
-                            .first()
-                        )
-                        if not existing_cardio_set:
-                            db.add(
-                                models.ExerciseSet(
-                                    workout_id=db_workout.id,
-                                    exercise_id=cardio_ex.id,
-                                    value=str(health_data.duration_ms // 60000),
-                                    measurement="min",
-                                    is_completed=True,
-                                )
-                            )
-                            logger.debug(
-                                "Added cardio set for activity: %s",
-                                health_data.activity_name,
-                            )
+                record_cardio_set(db, db_workout, health_data)
         except Exception as e:
             logger.warning("Auto-sync health error: %s", e)
 

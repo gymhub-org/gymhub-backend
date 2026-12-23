@@ -128,13 +128,16 @@ def test_tracking_type_is_the_one_of_the_most_used_measurement(conn):
         "bike": "duration",  # min and mins
         "odd": "weight_reps",  # kg has the most known rows; unknown units are ignored
         "unused": "weight_reps",  # fallback
+        "cardio": "cardio",  # guaranteed by the migration
     }
 
 
 def test_muscles_default_to_the_strength_kind(conn):
     apply_catalog_migrations(conn)
 
-    assert {r[0] for r in conn.execute(text("SELECT kind FROM muscles"))} == {"strength"}
+    kinds = dict(conn.execute(text("SELECT name, kind FROM muscles")).fetchall())
+    assert kinds.pop("cardio") == "cardio"  # the only cardio muscle, created by the migration
+    assert set(kinds.values()) == {"strength"}
 
 
 def test_every_legacy_row_is_kept_and_its_legacy_columns_never_change(conn):

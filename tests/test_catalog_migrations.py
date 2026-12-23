@@ -86,7 +86,7 @@ def test_migration_gives_every_exercise_a_slug_and_a_spanish_name(conn):
     apply_catalog_migrations(conn)
 
     exercises = {r[0]: r for r in _rows(conn, "SELECT name, slug, source, status FROM exercises")}
-    assert set(exercises) == set(EXERCISES)
+    assert set(exercises) == set(EXERCISES) | {"cardio"}  # the migration guarantees the cardio exercise
     assert exercises["Press Banca"][1] == "press-banca"  # backfill walks names in order
     assert exercises["press banca"][1:] == ("press-banca-2", "legacy", "active")  # collision suffix
     assert len({r[1] for r in exercises.values()}) == len(exercises)  # slugs unique
@@ -94,19 +94,19 @@ def test_migration_gives_every_exercise_a_slug_and_a_spanish_name(conn):
     assert sorted(names) == sorted((n, "es", n, "name") for n in exercises)
 
 
-def test_no_unit_or_cardio_is_introduced_by_the_catalog_migration(conn):
+def test_no_default_unit_is_introduced_and_cardio_is_guaranteed_once(conn):
     apply_catalog_migrations(conn)
 
     columns = {c["name"] for c in inspect(conn).get_columns("exercises")}
     assert "default_unit" not in columns  # the set model owns units (spec 2.5)
-    assert _rows(conn, "SELECT COUNT(*) FROM exercises WHERE name = 'cardio'") == [(0,)]
+    assert _rows(conn, "SELECT COUNT(*) FROM exercises WHERE name = 'cardio'") == [(1,)]
 
 
 def test_migration_gives_muscles_slugs_and_es_en_names_and_aliases(conn):
     apply_catalog_migrations(conn)
 
     slugs = dict(_rows(conn, "SELECT name, slug FROM muscles"))
-    assert slugs == {"pecho": "chest", "abdomen": "abs", "Cuello": "cuello"}
+    assert slugs == {"pecho": "chest", "abdomen": "abs", "Cuello": "cuello", "cardio": "cardio"}
     names = {(r[0], r[1], r[2], r[3]) for r in _rows(
         conn, "SELECT m.name, n.locale, n.name, n.kind FROM muscle_names n JOIN muscles m ON m.id = n.muscle_id")}
     assert ("pecho", "es", "pecho", "name") in names

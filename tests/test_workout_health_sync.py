@@ -840,7 +840,9 @@ async def test_sync_fitbit_to_workout_run_creates_cardio_set(client, auth_header
     assert resp.status_code == 200
     db.expire_all()
     sets = db.query(models.ExerciseSet).filter(models.ExerciseSet.workout_id == w.id).all()
-    assert any(s.exercise_id == cardio_ex.id for s in sets)
+    (cardio_set,) = [s for s in sets if s.exercise_id == cardio_ex.id]
+    assert (cardio_set.duration_s, cardio_set.distance_m) == (3600.0, 8000.0)
+    assert (cardio_set.value, cardio_set.measurement, cardio_set.is_completed) == ("60", "min", True)
 
 
 @pytest.mark.anyio
@@ -898,8 +900,8 @@ async def test_sync_fitbit_to_workout_updates_calendar(client, auth_headers, db)
 
 
 @pytest.mark.anyio
-async def test_sync_fitbit_to_workout_root_creates_cardio_exercise(client, root_headers, db):
-    """Root user with abdomen muscle and no cardio exercise → creates cardio exercise."""
+async def test_sync_fitbit_to_workout_never_creates_the_cardio_exercise(client, root_headers, db):
+    """Not even a root user gets a cardio exercise made on the fly: the migration guarantees it."""
     user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     tokens = models.UserTokens(
         user_id=user.id,
@@ -938,8 +940,8 @@ async def test_sync_fitbit_to_workout_root_creates_cardio_exercise(client, root_
         resp = await client.post(f"/workouts/{w.id}/sync-health", headers=root_headers)
     assert resp.status_code == 200
     db.expire_all()
-    cardio_ex = db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
-    assert cardio_ex is not None
+    assert db.query(models.Exercise).filter(models.Exercise.name == "cardio").first() is None
+    assert db.query(models.ExerciseSet).filter(models.ExerciseSet.workout_id == w.id).count() == 0
 
 
 # ---------------------------------------------------------------------------
