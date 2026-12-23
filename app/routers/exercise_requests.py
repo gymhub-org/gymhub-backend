@@ -10,6 +10,12 @@ from ..database import get_db
 router = APIRouter(prefix="/exercise-requests", tags=["exercise-requests"])
 
 
+def _require_muscle(db, muscle_id: str) -> None:
+    """Raise 404 unless the muscle exists, before the request is modified."""
+    if not db.query(models.Muscle).filter(models.Muscle.id == muscle_id).first():
+        raise HTTPException(404, "Muscle not found")
+
+
 @router.post("", response_model=schemas.ExerciseRequestResponse, status_code=201)
 def create_request(
     body: schemas.ExerciseRequestCreate,
@@ -108,6 +114,7 @@ def update_exercise_request(
     if data.exercise_name is not None:
         req.exercise_name = data.exercise_name
     if data.muscle_id is not None:
+        _require_muscle(db, data.muscle_id)
         req.muscle_id = data.muscle_id
     if data.muscle_name is not None:
         req.muscle_name = data.muscle_name
@@ -135,6 +142,7 @@ def admin_edit_request(
     if data.exercise_name is not None:
         req.exercise_name = data.exercise_name
     if data.muscle_id is not None:
+        _require_muscle(db, data.muscle_id)
         req.muscle_id = data.muscle_id
     if data.muscle_name is not None:
         req.muscle_name = data.muscle_name

@@ -1,4 +1,5 @@
-from datetime import datetime
+import re
+from datetime import date as _date, datetime
 from enum import Enum
 from typing import List, Literal, Optional
 
@@ -309,8 +310,21 @@ class MaxLift(BaseModel):
     date: datetime
 
 # Weight Log Schemas
+_ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
 class WeightLogCreate(BaseModel):
     date: str = Field(..., description="Date of the entry (YYYY-MM-DD)")
+
+    @field_validator("date")
+    @classmethod
+    def _check_date(cls, value: str) -> str:
+        """Only real calendar days in YYYY-MM-DD, the format every client sends."""
+        if not _ISO_DAY.match(value):
+            raise ValueError("date must be YYYY-MM-DD")
+        _date.fromisoformat(value)  # rejects 2026-02-30
+        return value
+
     weight_kg: float = Field(..., description="Body weight in kilograms", gt=0, le=500)
     body_fat_pct: Optional[float] = Field(None, description="Body fat percentage", ge=1, le=70)
 
@@ -324,8 +338,11 @@ class WeightLogResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 # Feedback Schemas
+FEEDBACK_MAX_LENGTH = 2000
+
+
 class FeedbackCreate(BaseModel):
-    message: str = Field(..., min_length=5, description="Feedback message from the user")
+    message: str = Field(..., min_length=5, max_length=FEEDBACK_MAX_LENGTH, description="Feedback message from the user")
     rating: Optional[int] = Field(None, description="Optional 1–5 rating", ge=1, le=5)
 
 class FeedbackResponse(BaseModel):
@@ -400,15 +417,33 @@ class ExerciseRequestCreate(BaseModel):
     muscle_id: Optional[str] = None
     muscle_name: Optional[str] = None
 
+    @field_validator("exercise_name")
+    @classmethod
+    def _check_exercise_name(cls, value: str) -> str:
+        return _strip_required_name(value)
+
 
 class ExerciseRequestReview(BaseModel):
     """Schema for rejecting a request with an optional reason."""
     rejection_reason: Optional[str] = None
 
 
+def _strip_required_name(value: str) -> str:
+    """Trim a name and refuse it when nothing is left."""
+    value = value.strip()
+    if not value:
+        raise ValueError("name must not be blank")
+    return value
+
+
 class ExerciseRequestUpdate(BaseModel):
     """Schema for editing an exercise request's fields."""
     exercise_name: Optional[str] = None
+
+    @field_validator("exercise_name")
+    @classmethod
+    def _check_exercise_name(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_required_name(value)
     muscle_id: Optional[str] = None
     muscle_name: Optional[str] = None
 

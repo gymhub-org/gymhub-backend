@@ -113,3 +113,11 @@ async def test_delete_weight_log_not_found(client, auth_headers):
 async def test_delete_weight_log_requires_auth(client):
     resp = await client.delete("/weight/some-id")
     assert resp.status_code == 401
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("bad", ["not-a-date", "2026-02-30", "20260501", "2026-5-1", "2026-05-01T10:00:00", ""])
+async def test_log_weight_rejects_invalid_dates(client, auth_headers, bad):
+    resp = await client.post("/weight/", headers=auth_headers, json={"date": bad, "weight_kg": 70})
+    assert resp.status_code == 422
+    assert (await client.get("/weight/", headers=auth_headers, params={"days": 36500})).json() == []
