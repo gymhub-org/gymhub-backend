@@ -297,4 +297,4 @@ async def test_me_exposes_health_flags(client, db, auth_headers):
     tokens.health_user_id = "H1"
     db.commit()
     me = (await client.get("/auth/me", headers=auth_headers)).json()
-    assert me["health_connected"] is True and me["fitbit_connected"] is True
+    assert me["health_connected"] is True and "fitbit_connected" not in me

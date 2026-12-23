@@ -373,7 +373,7 @@ async def update_workout(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Update an existing workout, auto-sync Fitbit data, and update the Calendar event."""
+    """Update an existing workout, auto-sync health data, and update the Calendar event."""
     db_workout = (
         db.query(models.Workout)
         .filter(
@@ -427,26 +427,26 @@ async def update_workout(
                 else None,
             )
             if activity:
-                fitbit_data = (
+                health_data = (
                     db.query(models.FitbitData)
                     .filter(models.FitbitData.workout_id == workout_id)
                     .first()
                 )
-                if not fitbit_data:
-                    fitbit_data = models.FitbitData(workout_id=db_workout.id)
-                    db.add(fitbit_data)
+                if not health_data:
+                    health_data = models.FitbitData(workout_id=db_workout.id)
+                    db.add(health_data)
 
                 log_id = activity.external_id or None
-                store_activity(fitbit_data, activity, provider.name, log_id)
-                fitbit_data.activity_name = activity.name or "Unknown"
+                store_activity(health_data, activity, provider.name, log_id)
+                health_data.activity_name = activity.name or "Unknown"
                 # Probe the route for GPS positions — the list `hasGps` flag is
                 # unreliable for Connected GPS (phone-paired) run activities.
-                fitbit_data.has_gps = provider.has_gps(log_id) if log_id else False
+                health_data.has_gps = provider.has_gps(log_id) if log_id else False
 
                 db.flush()
-                db_workout.fitbit_data = fitbit_data
+                db_workout.fitbit_data = health_data
 
-                act_name_lower = fitbit_data.activity_name.lower()
+                act_name_lower = health_data.activity_name.lower()
                 if "weights" not in act_name_lower and "walk" not in act_name_lower:
                     cardio_ex = (
                         db.query(models.Exercise)
@@ -480,17 +480,17 @@ async def update_workout(
                                 models.ExerciseSet(
                                     workout_id=db_workout.id,
                                     exercise_id=cardio_ex.id,
-                                    value=str(fitbit_data.duration_ms // 60000),
+                                    value=str(health_data.duration_ms // 60000),
                                     measurement="min",
                                     is_completed=True,
                                 )
                             )
                             logger.debug(
                                 "Added cardio set for activity: %s",
-                                fitbit_data.activity_name,
+                                health_data.activity_name,
                             )
         except Exception as e:
-            logger.warning("Auto-sync Fitbit error: %s", e)
+            logger.warning("Auto-sync health error: %s", e)
 
     db.commit()
     db.refresh(db_workout)
@@ -610,7 +610,7 @@ async def test_parse_calendar_events(
                 "summary": summary,
                 "raw_description": desc,
                 "parsed_sets": sync_result["sets"],
-                "parsed_fitbit": sync_result["fitbit"],
+                "parsed_health": sync_result["health"],
             }
         )
 
@@ -845,7 +845,7 @@ async def sync_all_from_calendar(
             title=summary_title,
         )
         parsed_sets = sync_result["sets"]
-        parsed_fitbit_data = sync_result["fitbit"]
+        parsed_health_data = sync_result["health"]
 
         sets_added_to_workout = 0
         for ps in parsed_sets:
@@ -895,63 +895,63 @@ async def sync_all_from_calendar(
                 sets_added_to_workout += 1
 
         stale_walk_detected = False
-        if parsed_fitbit_data:
+        if parsed_health_data:
             # If the calendar description was populated by a previous sync with a
             # stale activity_name (e.g. "Walk" from the original bug), don't blindly
             # restore it for weights workouts — the bulk sync will determine it.
             if sets_added_to_workout > 0:
-                parsed_activity = (parsed_fitbit_data.get("activity_name") or "").lower()
+                parsed_activity = (parsed_health_data.get("activity_name") or "").lower()
                 if parsed_activity == "walk":
                     stale_walk_detected = True
-                    parsed_fitbit_data.pop("activity_name", None)
+                    parsed_health_data.pop("activity_name", None)
 
             existing_fd = workout.fitbit_data
             if existing_fd:
-                existing_fd.calories = parsed_fitbit_data.get("calories", existing_fd.calories)
-                existing_fd.heart_rate_avg = parsed_fitbit_data.get(
+                existing_fd.calories = parsed_health_data.get("calories", existing_fd.calories)
+                existing_fd.heart_rate_avg = parsed_health_data.get(
                     "heart_rate_avg", existing_fd.heart_rate_avg
                 )
-                existing_fd.duration_ms = parsed_fitbit_data.get(
+                existing_fd.duration_ms = parsed_health_data.get(
                     "duration_ms", existing_fd.duration_ms
                 )
-                existing_fd.distance_km = parsed_fitbit_data.get(
+                existing_fd.distance_km = parsed_health_data.get(
                     "distance_km", existing_fd.distance_km
                 )
-                existing_fd.elevation_gain_m = parsed_fitbit_data.get(
+                existing_fd.elevation_gain_m = parsed_health_data.get(
                     "elevation_gain_m", existing_fd.elevation_gain_m
                 )
                 # For weights workouts, reset a stale "Walk" so it's not preserved
                 if sets_added_to_workout > 0 and existing_fd.activity_name and existing_fd.activity_name.lower() == "walk":
                     existing_fd.activity_name = "Unknown"
                 else:
-                    existing_fd.activity_name = parsed_fitbit_data.get(
+                    existing_fd.activity_name = parsed_health_data.get(
                         "activity_name", existing_fd.activity_name
                     )
-                existing_fd.azm_fat_burn = parsed_fitbit_data.get(
+                existing_fd.azm_fat_burn = parsed_health_data.get(
                     "azm_fat_burn", existing_fd.azm_fat_burn
                 )
-                existing_fd.azm_cardio = parsed_fitbit_data.get(
+                existing_fd.azm_cardio = parsed_health_data.get(
                     "azm_cardio", existing_fd.azm_cardio
                 )
-                existing_fd.azm_peak = parsed_fitbit_data.get(
+                existing_fd.azm_peak = parsed_health_data.get(
                     "azm_peak", existing_fd.azm_peak
                 )
             else:
-                new_activity_name = parsed_fitbit_data.get("activity_name", "Unknown")
+                new_activity_name = parsed_health_data.get("activity_name", "Unknown")
                 if sets_added_to_workout > 0 and new_activity_name.lower() == "walk":
                     new_activity_name = "Unknown"
                 db.add(
                     models.FitbitData(
                         workout_id=workout.id,
-                        calories=parsed_fitbit_data.get("calories", 0),
-                        heart_rate_avg=parsed_fitbit_data.get("heart_rate_avg", 0),
-                        duration_ms=parsed_fitbit_data.get("duration_ms", 0),
-                        distance_km=parsed_fitbit_data.get("distance_km", 0.0),
-                        elevation_gain_m=parsed_fitbit_data.get("elevation_gain_m", 0.0),
+                        calories=parsed_health_data.get("calories", 0),
+                        heart_rate_avg=parsed_health_data.get("heart_rate_avg", 0),
+                        duration_ms=parsed_health_data.get("duration_ms", 0),
+                        distance_km=parsed_health_data.get("distance_km", 0.0),
+                        elevation_gain_m=parsed_health_data.get("elevation_gain_m", 0.0),
                         activity_name=new_activity_name,
-                        azm_fat_burn=parsed_fitbit_data.get("azm_fat_burn", 0),
-                        azm_cardio=parsed_fitbit_data.get("azm_cardio", 0),
-                        azm_peak=parsed_fitbit_data.get("azm_peak", 0),
+                        azm_fat_burn=parsed_health_data.get("azm_fat_burn", 0),
+                        azm_cardio=parsed_health_data.get("azm_cardio", 0),
+                        azm_peak=parsed_health_data.get("azm_peak", 0),
                     )
                 )
 
@@ -979,7 +979,7 @@ async def sync_all_from_calendar(
                     cal_err,
                 )
 
-        if sets_added_to_workout > 0 or parsed_fitbit_data:
+        if sets_added_to_workout > 0 or parsed_health_data:
             processed_count += 1
 
     deleted_count = 0
@@ -1022,7 +1022,7 @@ async def list_cardio_pending(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """List Fitbit cardio workouts not yet pushed to Google Calendar."""
+    """List health-provider cardio workouts not yet pushed to Google Calendar."""
     workouts_q = (
         db.query(models.Workout)
         .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
@@ -1058,7 +1058,7 @@ async def sync_cardio_to_calendar(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Push selected Fitbit cardio workouts to Google Calendar."""
+    """Push selected health-provider cardio workouts to Google Calendar."""
     user_tokens = (
         db.query(models.UserTokens)
         .filter(models.UserTokens.user_id == current_user.id)

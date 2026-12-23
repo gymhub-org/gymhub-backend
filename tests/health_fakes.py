@@ -144,7 +144,7 @@ def list_activities_with_failures(raw_activities: list):
                 activities.append(to_activity(raw))
             except (KeyError, TypeError, ValueError):
                 if processing_failures is not None:
-                    processing_failures.append("FITBIT_ACTIVITY_PROCESSING_FAILED")
+                    processing_failures.append("GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED")
         return activities
 
     return _list

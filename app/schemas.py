@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 # Muscle Schemas
 class MuscleBase(BaseModel):
@@ -67,32 +67,36 @@ class ExerciseSet(ExerciseSetBase):
 
     model_config = ConfigDict(from_attributes=True)
 
-# FitbitData Schemas
-class FitbitDataBase(BaseModel):
+# HealthData Schemas (backed by the legacy ``fitbit_data`` table)
+class HealthDataBase(BaseModel):
     calories: Optional[int] = Field(0, description="Total calories burned")
     heart_rate_avg: Optional[int] = Field(0, description="Average heart rate during activity")
     duration_ms: Optional[int] = Field(0, description="Duration of the activity in milliseconds")
     distance_km: Optional[float] = Field(0.0, description="Distance covered in kilometers")
     elevation_gain_m: Optional[float] = Field(0.0, description="Elevation gain in meters")
-    activity_name: Optional[str] = Field("Unknown", description="Name of the Fitbit activity")
+    activity_name: Optional[str] = Field("Unknown", description="Name of the provider activity")
     azm_fat_burn: Optional[int] = Field(0, description="Active Zone Minutes in Fat Burn zone")
     azm_cardio: Optional[int] = Field(0, description="Active Zone Minutes in Cardio zone")
     azm_peak: Optional[int] = Field(0, description="Active Zone Minutes in Peak zone")
     has_gps: bool = Field(False, description="Whether this activity has a GPS route available")
 
-class FitbitData(FitbitDataBase):
-    """Schema for returning Fitbit data details."""
-    id: str = Field(..., description="Unique identifier of the Fitbit data record")
+class HealthData(HealthDataBase):
+    """Schema for returning health provider activity details."""
+    id: str = Field(..., description="Unique identifier of the health data record")
     workout_id: str = Field(..., description="ID of the associated workout")
-    fitbit_log_id: Optional[str] = Field(None, description="Fitbit's internal activity ID")
+    health_log_id: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("health_log_id", "fitbit_log_id"),
+        description="Provider's internal activity ID",
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ServerSyncStage(str, Enum):
     GOOGLE_CALENDAR = "google_calendar"
-    FITBIT_AUTH = "fitbit_auth"
-    FITBIT_API = "fitbit_api"
+    HEALTH_AUTH = "health_auth"
+    HEALTH_API = "health_api"
     PROCESSING = "processing"
     DATABASE_PERSISTENCE = "database_persistence"
 
@@ -123,7 +127,7 @@ class SyncErrorResponse(BaseModel):
     detail: SyncErrorDetail
 
 
-class FitbitBulkSyncResponse(BaseModel):
+class HealthBulkSyncResponse(BaseModel):
     synced: int = 0
     not_found: int = 0
     total: int = 0
@@ -135,14 +139,14 @@ class FitbitBulkSyncResponse(BaseModel):
     message: str = ""
 
 
-class CreatedFitbitActivity(BaseModel):
+class CreatedHealthActivity(BaseModel):
     activity_name: str
     date: str
 
 
-class FitbitCreateMissingResponse(BaseModel):
+class HealthCreateMissingResponse(BaseModel):
     created: int = 0
-    created_activities: List[CreatedFitbitActivity] = Field(default_factory=list)
+    created_activities: List[CreatedHealthActivity] = Field(default_factory=list)
     failed: int = 0
     outcome: SyncOutcome
     correlation_id: str
@@ -151,10 +155,12 @@ class FitbitCreateMissingResponse(BaseModel):
 
 # SleepLog Schemas
 class SleepLog(BaseModel):
-    """Schema for returning a Fitbit sleep session."""
+    """Schema for returning a health provider sleep session."""
     id: str
     user_id: str
-    fitbit_log_id: Optional[str] = None
+    health_log_id: Optional[str] = Field(
+        None, validation_alias=AliasChoices("health_log_id", "fitbit_log_id")
+    )
     date: str
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
@@ -176,7 +182,7 @@ class SleepLog(BaseModel):
 
 # DailyHealth Schemas
 class DailyHealth(BaseModel):
-    """Schema for returning a Fitbit daily activity summary."""
+    """Schema for returning a health provider daily activity summary."""
     id: str
     user_id: str
     date: str
@@ -213,7 +219,11 @@ class Workout(WorkoutBase):
     user_id: str = Field(..., description="ID of the user who owns this workout")
     google_event_id: Optional[str] = Field(None, description="Google Calendar event ID if synced")
     exercise_sets: List[ExerciseSet] = Field([], description="List of exercise sets in the workout")
-    fitbit_data: Optional[FitbitData] = Field(None, description="Fitbit activity data associated with the workout")
+    health_data: Optional[HealthData] = Field(
+        None,
+        validation_alias=AliasChoices("health_data", "fitbit_data"),
+        description="Health provider activity data associated with the workout",
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -232,7 +242,6 @@ class User(UserBase):
     id: str = Field(..., description="Unique identifier of the user")
     is_root: int = Field(0, description="User's root status (0: regular, 1: root)")
     has_calendar: bool = Field(False, description="Indicates if user has connected a Google Calendar")
-    fitbit_connected: bool = Field(False, description="True when a health provider (Google Health or legacy Fitbit) is connected. Kept for backward compatibility; prefer health_connected")
     health_connected: bool = Field(False, description="Indicates if user has connected Google Health")
     health_reconnect_required: bool = Field(False, description="True for legacy Fitbit users who must reconnect through Google Health")
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")

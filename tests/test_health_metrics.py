@@ -12,7 +12,7 @@ from app.database import Base
 from app import models
 from app.health import DailyMetrics, SleepSession
 from health_fakes import FakeHealthProvider
-from app.routers.fitbit_health import (
+from app.routers.health_metrics import (
     _apply_upsert,
     _determine_sync_range,
     _last_synced_date,
@@ -268,7 +268,7 @@ def test_sync_sleep_range_saves_entries():
     db.add(tokens)
     db.commit()
 
-    from app.routers.fitbit_health import _sync_sleep_range
+    from app.routers.health_metrics import _sync_sleep_range
 
     mock_entries = [
         _session("100001", date="2026-06-10", efficiency=88, minutes_deep=60),
@@ -299,7 +299,7 @@ def test_sync_sleep_range_stops_outside_window():
     db.add(tokens)
     db.commit()
 
-    from app.routers.fitbit_health import _sync_sleep_range
+    from app.routers.health_metrics import _sync_sleep_range
 
     mock_entries = [
         _session("200001", date="2026-06-15", efficiency=90),
@@ -326,7 +326,7 @@ def test_sync_daily_range_saves_days():
     db.add(tokens)
     db.commit()
 
-    from app.routers.fitbit_health import _sync_daily_range
+    from app.routers.health_metrics import _sync_daily_range
 
     metrics = [
         DailyMetrics(date="2026-06-10", steps=8000),
@@ -348,7 +348,7 @@ def test_sync_daily_range_with_resting_hr():
     db.add(tokens)
     db.commit()
 
-    from app.routers.fitbit_health import _sync_daily_range
+    from app.routers.health_metrics import _sync_daily_range
 
     metrics = [DailyMetrics(date="2026-06-12", steps=7500, resting_heart_rate=58)]
     with patch.object(FakeHealthProvider, "get_daily_metrics", return_value=metrics):
@@ -382,8 +382,8 @@ async def test_fitbit_sync_with_tokens(client, auth_headers, db):
     db.commit()
 
     with (
-        patch("app.routers.fitbit_health._sync_sleep_range", return_value=5),
-        patch("app.routers.fitbit_health._sync_daily_range", return_value=30),
+        patch("app.routers.health_metrics._sync_sleep_range", return_value=5),
+        patch("app.routers.health_metrics._sync_daily_range", return_value=30),
     ):
         resp = await client.post("/health/sync", headers=auth_headers)
 

@@ -1,7 +1,7 @@
 """Tests for pure utility functions in fitbit_sync.py."""
 from datetime import datetime
 
-from app.routers.fitbit_sync import (
+from app.routers.workout_health_sync import (
     _is_gym_activity,
     _resolve_activity_name,
     _should_skip_activity,

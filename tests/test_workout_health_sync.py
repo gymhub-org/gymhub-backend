@@ -13,7 +13,7 @@ from app.health import (
     HealthResponseInvalidError,
     HealthUnavailableError,
 )
-from app.routers.fitbit_sync import _activity_matches_any_workout, _fitbit_sync_cutoff
+from app.routers.workout_health_sync import _activity_matches_any_workout, _health_sync_cutoff
 from health_fakes import list_activities_with_failures, patch_provider, to_activity as _to_activity
 
 def _act(raw: dict):
@@ -157,7 +157,7 @@ async def test_sync_fitbit_bulk_no_tokens(client, auth_headers):
     assert resp.status_code == 200
     data = resp.json()
     assert data["synced"] == 0
-    assert data["skipped"] == "fitbit_not_connected"
+    assert data["skipped"] == "health_not_connected"
 
 
 @pytest.mark.anyio
@@ -252,7 +252,7 @@ async def test_sync_fitbit_bulk_round_trips_correlation_and_logs(
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     correlation_id = str(uuid.uuid4())
-    with caplog.at_level("INFO", logger="app.routers.fitbit_sync"):
+    with caplog.at_level("INFO", logger="app.routers.workout_health_sync"):
         resp = await client.post(
             "/workouts/sync-health-bulk",
             headers={**auth_headers, "X-Correlation-ID": correlation_id},
@@ -263,8 +263,8 @@ async def test_sync_fitbit_bulk_round_trips_correlation_and_logs(
     assert resp.json()["outcome"] == "no_data"
     records = [record for record in caplog.records if hasattr(record, "correlation_id")]
     assert [record.event for record in records] == [
-        "fitbit_sync.started",
-        "fitbit_sync.completed",
+        "health_sync.started",
+        "health_sync.completed",
     ]
     assert all(record.correlation_id == correlation_id for record in records)
 
@@ -284,9 +284,9 @@ async def test_sync_fitbit_bulk_replaces_invalid_correlation(client, auth_header
 @pytest.mark.parametrize(
     ("failure",),
     [
-        (HealthReauthRequiredError("fitbit_auth", "FITBIT_REAUTH_REQUIRED", 424, False),),
-        (HealthRateLimitedError("fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429),),
-        (HealthResponseInvalidError("processing", "FITBIT_RESPONSE_INVALID", 502, False),),
+        (HealthReauthRequiredError("health_auth", "GOOGLE_HEALTH_REAUTH_REQUIRED", 424, False),),
+        (HealthRateLimitedError("health_api", "GOOGLE_HEALTH_RATE_LIMITED", 503, True, 429),),
+        (HealthResponseInvalidError("processing", "GOOGLE_HEALTH_RESPONSE_INVALID", 502, False),),
     ],
 )
 async def test_sync_fitbit_bulk_maps_safe_typed_failures(
@@ -333,7 +333,7 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
         "activityName": "Weights",
     }
     processing_failure = HealthProcessingError(
-        "processing", "FITBIT_ACTIVITY_PROCESSING_FAILED", 500, False
+        "processing", "GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED", 500, False
     )
     with (
         patch_provider("find_activity",
@@ -366,7 +366,7 @@ async def test_sync_fitbit_bulk_aborts_after_provider_failure(client, auth_heade
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
     _make_workout(db, user.id, start=datetime(2026, 6, 11, 10), end=datetime(2026, 6, 11, 11))
-    failure = HealthUnavailableError("fitbit_api", "FITBIT_API_UNAVAILABLE", 503, True)
+    failure = HealthUnavailableError("health_api", "GOOGLE_HEALTH_UNAVAILABLE", 503, True)
     with patch_provider("find_activity", side_effect=failure
     ) as get_activity:
         resp = await client.post("/workouts/sync-health-bulk?days=365", headers=auth_headers)
@@ -394,7 +394,7 @@ async def test_sync_fitbit_bulk_rolls_back_persistence_failure(
             raise RuntimeError("SQL with private provider body")
         return original_flush(*args, **kwargs)
 
-    caplog.set_level("INFO", logger="app.routers.fitbit_sync")
+    caplog.set_level("INFO", logger="app.routers.workout_health_sync")
     with (
         patch_provider("find_activity", return_value=activity),
         patch_provider("has_gps", return_value=False),
@@ -408,7 +408,7 @@ async def test_sync_fitbit_bulk_rolls_back_persistence_failure(
     assert "SQL" not in resp.text
     rollback.assert_called()
     failed_record = next(
-        record for record in caplog.records if getattr(record, "event", None) == "fitbit_sync.failed"
+        record for record in caplog.records if getattr(record, "event", None) == "health_sync.failed"
     )
     assert failed_record.exception_type == "RuntimeError"
     assert "private provider body" not in caplog.text
@@ -514,12 +514,12 @@ async def test_sync_fitbit_create_missing_creates_run(client, auth_headers, db):
 
 
 @pytest.mark.anyio
-async def test_fitbit_sync_cutoff_uses_latest_linked_timestamp_not_log_id(auth_headers, db):
+async def test_health_sync_cutoff_uses_latest_linked_timestamp_not_log_id(auth_headers, db):
     user = _get_user(db)
     older = _make_workout(db, user.id, start=datetime(2026, 7, 1), fitbit_log_id="999")
     latest = _make_workout(db, user.id, start=datetime(2026, 7, 8), fitbit_log_id="100")
     assert older.start_time < latest.start_time
-    assert _fitbit_sync_cutoff(db, user.id, None) == latest.start_time - timedelta(days=2)
+    assert _health_sync_cutoff(db, user.id, None) == latest.start_time - timedelta(days=2)
 
 
 @pytest.mark.anyio
@@ -549,11 +549,11 @@ async def test_bulk_stops_all_provider_work_after_rate_limit(client, auth_header
     _fitbit_tokens(db, user.id)
     _make_workout(db, user.id)
     fitbit_catalog.side_effect = HealthRateLimitedError(
-        "fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429, 0, 120
+        "health_api", "GOOGLE_HEALTH_RATE_LIMITED", 503, True, 429, 0, 120
     )
     with patch_provider("find_activity") as match:
         response = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
-    assert response.json()["issues"][0]["code"] == "FITBIT_API_RATE_LIMITED"
+    assert response.json()["issues"][0]["code"] == "GOOGLE_HEALTH_RATE_LIMITED"
     assert fitbit_catalog.call_count == 1
     match.assert_not_called()
 
@@ -635,14 +635,14 @@ async def test_sync_fitbit_create_missing_maps_provider_failure(
 ):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
-    failure = HealthUnavailableError("fitbit_api", "FITBIT_API_TIMEOUT", 504, True)
+    failure = HealthUnavailableError("health_api", "GOOGLE_HEALTH_UNAVAILABLE", 504, True)
     with patch_provider("list_activities",
         side_effect=failure,
     ):
         resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
 
     assert resp.status_code == 504
-    assert resp.json()["detail"]["code"] == "FITBIT_API_TIMEOUT"
+    assert resp.json()["detail"]["code"] == "GOOGLE_HEALTH_UNAVAILABLE"
     assert resp.status_code != 401
 
 
@@ -676,7 +676,7 @@ async def test_sync_fitbit_create_missing_rolls_back_all_rows(client, auth_heade
         resp = await client.post("/workouts/sync-health-create-missing", headers=auth_headers)
 
     assert resp.status_code == 500
-    assert resp.json()["detail"]["code"] == "FITBIT_PERSISTENCE_FAILED"
+    assert resp.json()["detail"]["code"] == "HEALTH_PERSISTENCE_FAILED"
     assert "private SQL" not in resp.text
     db.expire_all()
     assert db.query(models.FitbitData).filter(models.FitbitData.fitbit_log_id == "3").count() == 0
@@ -891,7 +891,7 @@ async def test_sync_fitbit_to_workout_updates_calendar(client, auth_headers, db)
     with (
         patch_provider("find_activity", return_value=mock_activity),
         patch_provider("has_gps", return_value=False),
-        patch("app.routers.fitbit_sync.update_google_calendar_event", return_value="ev-123"),
+        patch("app.routers.workout_health_sync.update_google_calendar_event", return_value="ev-123"),
     ):
         resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200

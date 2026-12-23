@@ -842,7 +842,7 @@ async def test_sync_all_gymhub_event_creates_workout(client, auth_headers, db):
         "nextSyncToken": "tok-gymhub",
     }
 
-    mock_parse_result = {"sets": [], "fitbit": {"calories": 350, "heart_rate_avg": 140, "duration_ms": 3600000}}
+    mock_parse_result = {"sets": [], "health": {"calories": 350, "heart_rate_avg": 140, "duration_ms": 3600000}}
 
     with (
         patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
@@ -888,7 +888,7 @@ async def test_sync_all_root_creates_muscle_and_exercise(client, root_headers, d
                 "is_completed": True,
             }
         ],
-        "fitbit": None,
+        "health": None,
     }
 
     with (
@@ -1252,7 +1252,7 @@ async def test_sync_all_updates_existing_workout(client, auth_headers, db):
         patch("app.routers.workouts.build", return_value=mock_svc),
         patch(
             "app.routers.workouts.calendar_utils.parse_calendar_description",
-            return_value={"sets": [], "fitbit": None},
+            return_value={"sets": [], "health": None},
         ),
     ):
         resp = await client.get("/workouts/sync-all", headers=auth_headers)
@@ -1307,7 +1307,7 @@ async def test_sync_all_updates_existing_fitbit_data(client, auth_headers, db):
     }
     mock_parse = {
         "sets": [],
-        "fitbit": {
+        "health": {
             "calories": 500,
             "heart_rate_avg": 155,
             "duration_ms": 3600000,
