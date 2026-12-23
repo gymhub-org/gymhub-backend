@@ -77,6 +77,16 @@ async def auth_headers(client, db):
 
 
 @pytest.fixture
+async def user_b_headers(client, db):
+    """A second regular user, to prove one user cannot touch another user's data."""
+    user = models.User(email="user-b@test.com", name="Second User")
+    db.add(user)
+    db.commit()
+    token = auth.create_access_token(data={"sub": user.email})
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
 async def root_headers(client, db):
     user = models.User(email="root@test.com", name="Root User", is_root=1)
     db.add(user)
