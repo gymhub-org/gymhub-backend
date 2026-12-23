@@ -41,9 +41,10 @@ Still open:
       `cleanup-unused`, `standardize`, and `reset-all`.
       `POST /exercises/reset-and-resync` was removed (no client called it).
       Reads stay open to any logged-in user.
-- [ ] `GET /exercises/{id}/media` fetches and stores on first open (cache-aside,
-      intentional). Handled in a separate PR: stop re-calling YouTube/Pexels on
-      every open when nothing was found (retry window).
+- [x] `GET /exercises/{id}/media` stays lazy (cache-aside, intentional): it calls
+      YouTube/Pexels only when never fetched or `Exercise.media_fetched_at` is
+      older than the 14-day `MEDIA_RETRY_WINDOW`, and returns the fresh result in
+      the same request.
 - [ ] Remaining decisions from the refactor audit (Q1–Q6).
 
 ## Configuration

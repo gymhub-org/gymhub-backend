@@ -37,6 +37,7 @@ _COLUMN_MIGRATIONS = [
     ("exercises", "video_url_1", "TEXT"),
     ("exercises", "video_url_2", "TEXT"),
     ("exercises", "image_url", "TEXT"),
+    ("exercises", "media_fetched_at", "TIMESTAMP"),
     ("users", "height_cm", "FLOAT"),
     ("chat_usage", "window_start", "TIMESTAMP"),
     ("fitbit_data", "calendar_fix_applied", "BOOLEAN"),
