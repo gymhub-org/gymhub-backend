@@ -346,7 +346,9 @@ class GoogleAuthRequest(BaseModel):
 class WeightProgressPoint(BaseModel):
     """Schema for a single data point in weight progress analytics."""
     date: datetime = Field(..., description="Date of the weight recording")
-    value: float = Field(..., description="Maximum weight value recorded for that day/period")
+    value: float = Field(..., description="Maximum value recorded for that day/period")
+    metric: str = Field("weight_kg", description="Set field the value comes from (weight_kg, reps, duration_s)")
+    unit: str = Field("kg", description="Unit of the value: kg, reps or s")
 
 class ExerciseFrequency(BaseModel):
     """Schema for exercise frequency analytics."""
@@ -361,6 +363,7 @@ class MaxLift(BaseModel):
     muscle_name: str
     max_value: float
     measurement: str
+    metric: str = "weight_kg"
     date: datetime
 
 # Weight Log Schemas
@@ -420,6 +423,12 @@ class AnalyticsSummary(BaseModel):
     prev_avg_duration_min: Optional[float]
     pr_count: int
     prev_pr_count: int
+    total_sets: int = 0
+    prev_total_sets: int = 0
+    total_time_s: float = 0.0
+    prev_total_time_s: float = 0.0
+    total_reps: int = 0
+    prev_total_reps: int = 0
 
 
 class WorkoutFrequencyPoint(BaseModel):
@@ -432,6 +441,7 @@ class VolumeTrendPoint(BaseModel):
     """Total exercise volume (kg) per session date."""
     date: datetime
     volume: float
+    volume_kind: str = "legacy"
 
 
 class MuscleBalancePoint(BaseModel):
@@ -439,6 +449,7 @@ class MuscleBalancePoint(BaseModel):
     week: str
     muscle: str
     volume: float
+    sets: int = 0
 
 
 class SessionDuration(BaseModel):
