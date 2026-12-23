@@ -64,6 +64,16 @@ def resolve_locale(
     return DEFAULT_LOCALE
 
 
+def locale_from_tag(tag: Optional[str]) -> Optional[str]:
+    """Supported locale for a language tag such as ``es-419`` or ``en_GB``, else ``None``.
+
+    Used for the locale Google reports at login.
+    """
+    if not tag:
+        return None
+    return _supported(re.split(r"[-_]", tag.strip(), maxsplit=1)[0])
+
+
 def _supported(code: Optional[str]) -> Optional[str]:
     if not code:
         return None

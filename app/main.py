@@ -18,7 +18,7 @@ from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
-from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, weight, workout_health_sync, workouts  # noqa: E402
+from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -246,6 +246,7 @@ async def global_exception_handler(request, exc):
 
 # Include routers — workout_health_sync before workouts so specific paths match before /{workout_id}
 app.include_router(auth_routes.router)
+app.include_router(users.router)
 app.include_router(auth_health.router)
 app.include_router(exercises.router)
 app.include_router(exercise_requests.router)

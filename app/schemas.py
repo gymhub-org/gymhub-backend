@@ -5,6 +5,7 @@ from typing import List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from .catalog import SUPPORTED_LOCALES
 from .set_values import expand_set_value
 
 # Muscle Schemas
@@ -24,6 +25,11 @@ class Muscle(MuscleBase):
     id: str = Field(..., description="Unique identifier of the muscle group")
 
     model_config = ConfigDict(from_attributes=True)
+
+class MuscleEntry(Muscle):
+    """A muscle as listed by ``GET /muscles``: the old fields plus its catalog identity."""
+    slug: Optional[str] = Field(None, description="Stable English identifier (e.g. 'chest')")
+    display_name: Optional[str] = Field(None, description="Name in the request locale")
 
 # Exercise Schemas
 class ExerciseBase(BaseModel):
@@ -45,6 +51,17 @@ class Exercise(ExerciseBase):
     muscle: Optional[Muscle] = Field(None, description="Details of the associated muscle group")
 
     model_config = ConfigDict(from_attributes=True)
+
+class ExerciseEntry(Exercise):
+    """An exercise as listed by ``GET /exercises``: the old fields plus its catalog identity."""
+    slug: Optional[str] = Field(None, description="Stable identifier, never shown")
+    display_name: Optional[str] = Field(None, description="Name in the request locale")
+
+class ExerciseResolution(BaseModel):
+    """Answer of ``GET /exercises/resolve``: one match, the candidates of an ambiguous text, or neither."""
+    status: Literal["matched", "ambiguous", "unknown"]
+    exercise: Optional[ExerciseEntry] = Field(None, description="Set when the status is 'matched'")
+    candidates: Optional[List[ExerciseEntry]] = Field(None, description="Set when the status is 'ambiguous'")
 
 class ExerciseMedia(BaseModel):
     """Cached media URLs for an exercise (YouTube videos + Google image)."""
@@ -270,8 +287,24 @@ class User(UserBase):
     health_connected: bool = Field(False, description="Indicates if user has connected Google Health")
     health_reconnect_required: bool = Field(False, description="True for legacy Fitbit users who must reconnect through Google Health")
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
+    locale: Optional[str] = Field(None, description="Chosen language (es, en); null = not chosen yet")
 
     model_config = ConfigDict(from_attributes=True)
+
+class UserLocaleUpdate(BaseModel):
+    """Body of ``PUT /users/me/locale``."""
+    locale: str = Field(..., description="One of the supported locales (es, en)")
+
+    @field_validator("locale")
+    @classmethod
+    def _supported(cls, value: str) -> str:
+        code = value.strip().lower()
+        if code not in SUPPORTED_LOCALES:
+            raise ValueError(f"locale must be one of {', '.join(SUPPORTED_LOCALES)}")
+        return code
+
+class UserLocale(BaseModel):
+    locale: Optional[str] = None
 
 # Auth Schemas
 class Token(BaseModel):

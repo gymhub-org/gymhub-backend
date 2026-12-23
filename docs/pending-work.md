@@ -64,7 +64,7 @@ Still open:
       losing past workout history: catalog + aliases, then import/mapping, then
       remove the calendar dependency. Spec: `docs/new-implementations/exercise-catalog.md`
       in gymhub-org/.github. Phase 1: [x] 1a `app/catalog/` package and backfill (rollback:
-      revert the code, the new tables and nullable columns are inert); [ ] 1b catalog API;
+      revert the code, the new tables and nullable columns are inert); [x] 1b catalog API (`slug`, `display_name`, `GET /exercises/resolve`, `PUT /users/me/locale`, Google locale at first login);
       1c-1h (AI resolver, set model, validation, analytics, cardio, clients) are open.
 - [ ] Catalog: exercises inserted after startup get their slug and `es` name row from the insert hooks,
       but a row inserted by raw SQL only gets them at the next start (backfill is idempotent).
