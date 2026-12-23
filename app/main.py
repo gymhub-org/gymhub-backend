@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 Base.metadata.create_all(bind=engine)
 
 if _missing_health_env := settings.health_config_problems():
-    logger.error("HEALTH_PROVIDER=google but these variables are not set: %s", ", ".join(_missing_health_env))
+    logger.error("Google Health is the health provider but these variables are not set: %s", ", ".join(_missing_health_env))
 
 # Lightweight additive column migrations for deployments whose schema predates
 # a column. Every (table, column, type) here is a hardcoded constant defined in
@@ -243,7 +243,6 @@ app.include_router(auth_health.router)
 app.include_router(exercises.router)
 app.include_router(exercise_requests.router)
 app.include_router(fitbit_health.router)
-app.include_router(fitbit_health.legacy_router)
 app.include_router(fitbit_sync.router)
 app.include_router(workouts.router)
 app.include_router(analytics.router)

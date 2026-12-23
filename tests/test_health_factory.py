@@ -5,42 +5,42 @@ import pytest
 
 from app.health import (
     DEFAULT_PROVIDER,
+    GoogleHealthProvider,
     HealthProvider,
-    LegacyFitbitProvider,
     UnknownHealthProviderError,
     get_health_provider,
     registered_providers,
 )
 
 
-def test_default_provider_is_fitbit_legacy(monkeypatch):
+def test_default_provider_is_google(monkeypatch):
     monkeypatch.delenv("HEALTH_PROVIDER", raising=False)
 
     provider = get_health_provider(MagicMock(), MagicMock())
 
-    assert DEFAULT_PROVIDER == "fitbit_legacy"
-    assert isinstance(provider, LegacyFitbitProvider)
+    assert DEFAULT_PROVIDER == "google"
+    assert isinstance(provider, GoogleHealthProvider)
     assert isinstance(provider, HealthProvider)
 
 
 def test_env_var_selects_provider(monkeypatch):
-    monkeypatch.setenv("HEALTH_PROVIDER", "  FITBIT_LEGACY ")
+    monkeypatch.setenv("HEALTH_PROVIDER", "  GOOGLE ")
 
-    assert isinstance(get_health_provider(MagicMock(), MagicMock()), LegacyFitbitProvider)
+    assert isinstance(get_health_provider(MagicMock(), MagicMock()), GoogleHealthProvider)
 
 
 def test_blank_env_var_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("HEALTH_PROVIDER", "")
 
-    assert isinstance(get_health_provider(MagicMock(), MagicMock()), LegacyFitbitProvider)
+    assert isinstance(get_health_provider(MagicMock(), MagicMock()), GoogleHealthProvider)
 
 
 def test_explicit_name_overrides_env(monkeypatch):
-    monkeypatch.setenv("HEALTH_PROVIDER", "google")
+    monkeypatch.setenv("HEALTH_PROVIDER", "garmin")
 
-    provider = get_health_provider(MagicMock(), MagicMock(), name="fitbit_legacy")
+    provider = get_health_provider(MagicMock(), MagicMock(), name="google")
 
-    assert isinstance(provider, LegacyFitbitProvider)
+    assert isinstance(provider, GoogleHealthProvider)
 
 
 def test_unknown_provider_raises_with_available_names(monkeypatch):
@@ -50,8 +50,10 @@ def test_unknown_provider_raises_with_available_names(monkeypatch):
         get_health_provider(MagicMock(), MagicMock())
 
     assert "garmin" in str(caught.value)
-    assert "fitbit_legacy" in str(caught.value)
+    assert "google" in str(caught.value)
 
 
-def test_registered_providers_lists_legacy():
-    assert "fitbit_legacy" in registered_providers()
+def test_legacy_fitbit_provider_is_no_longer_registered():
+    assert "fitbit_legacy" not in registered_providers()
+    with pytest.raises(UnknownHealthProviderError):
+        get_health_provider(MagicMock(), MagicMock(), name="fitbit_legacy")

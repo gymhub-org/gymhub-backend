@@ -10,7 +10,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app import models
-from app.health import LegacyFitbitProvider, SleepSession
+from app.health import DailyMetrics, SleepSession
+from health_fakes import FakeHealthProvider
 from app.routers.fitbit_health import (
     _apply_upsert,
     _determine_sync_range,
@@ -214,7 +215,7 @@ def test_upsert_sleep_merges_overlapping_night_from_another_provider():
 
 @pytest.mark.anyio
 async def test_fitbit_sync_no_tokens_returns_zero(client, auth_headers):
-    resp = await client.post("/fitbit/sync", headers=auth_headers)
+    resp = await client.post("/health/sync", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["sleep_synced"] == 0
@@ -224,7 +225,7 @@ async def test_fitbit_sync_no_tokens_returns_zero(client, auth_headers):
 
 @pytest.mark.anyio
 async def test_fitbit_sync_status(client, auth_headers):
-    resp = await client.get("/fitbit/sync-status", headers=auth_headers)
+    resp = await client.get("/health/sync-status", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert "last_sleep_date" in data
@@ -234,14 +235,14 @@ async def test_fitbit_sync_status(client, auth_headers):
 
 @pytest.mark.anyio
 async def test_fitbit_sleep_empty(client, auth_headers):
-    resp = await client.get("/fitbit/sleep", headers=auth_headers)
+    resp = await client.get("/health/sleep", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json() == []
 
 
 @pytest.mark.anyio
 async def test_fitbit_daily_empty(client, auth_headers):
-    resp = await client.get("/fitbit/daily", headers=auth_headers)
+    resp = await client.get("/health/daily", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json() == []
 
@@ -252,7 +253,7 @@ async def test_fitbit_daily_empty(client, auth_headers):
 
 
 # ---------------------------------------------------------------------------
-# _sync_sleep_range — via mocked fitbit_utils.get_sleep_list (lines 133-145)
+# _sync_sleep_range — via a fake provider's list_sleep
 # ---------------------------------------------------------------------------
 
 
@@ -270,22 +271,19 @@ def test_sync_sleep_range_saves_entries():
     from app.routers.fitbit_health import _sync_sleep_range
 
     mock_entries = [
-        {
-            "logId": 100001,
-            "dateOfSleep": "2026-06-10",
-            "efficiency": 88,
-            "levels": {"summary": {"deep": {"minutes": 60}}},
-        },
-        {
-            "logId": 100002,
-            "dateOfSleep": "2026-06-09",
-            "efficiency": 82,
-            "levels": {"summary": {}},
-        },
+        _session("100001", date="2026-06-10", efficiency=88, minutes_deep=60),
+        _session(
+            "100002",
+            date="2026-06-09",
+            start_time=datetime(2026, 6, 8, 23, 0),
+            end_time=datetime(2026, 6, 9, 7, 0),
+            efficiency=82,
+            minutes_deep=0,
+        ),
     ]
 
-    with patch("app.health.legacy_fitbit.fitbit_utils.get_sleep_list", return_value=mock_entries):
-        saved = _sync_sleep_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-01", "2026-06-15")
+    with patch.object(FakeHealthProvider, "list_sleep", return_value=mock_entries):
+        saved = _sync_sleep_range(db, FakeHealthProvider(db, tokens), user.id, "2026-06-01", "2026-06-15")
 
     assert saved == 2
     db.commit()
@@ -304,12 +302,12 @@ def test_sync_sleep_range_stops_outside_window():
     from app.routers.fitbit_health import _sync_sleep_range
 
     mock_entries = [
-        {"logId": 200001, "dateOfSleep": "2026-06-15", "efficiency": 90, "levels": {"summary": {}}},
-        {"logId": 200002, "dateOfSleep": "2026-05-01", "efficiency": 80, "levels": {"summary": {}}},
+        _session("200001", date="2026-06-15", efficiency=90),
+        _session("200002", date="2026-05-01", efficiency=80),
     ]
 
-    with patch("app.health.legacy_fitbit.fitbit_utils.get_sleep_list", return_value=mock_entries):
-        saved = _sync_sleep_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-10", "2026-06-16")
+    with patch.object(FakeHealthProvider, "list_sleep", return_value=mock_entries):
+        saved = _sync_sleep_range(db, FakeHealthProvider(db, tokens), user.id, "2026-06-10", "2026-06-16")
 
     assert saved == 1  # second entry is before from_date → loop breaks
 
@@ -330,16 +328,13 @@ def test_sync_daily_range_saves_days():
 
     from app.routers.fitbit_health import _sync_daily_range
 
-    ts_rows = [
-        {"dateTime": "2026-06-10", "value": "8000"},
-        {"dateTime": "2026-06-11", "value": "10000"},
+    metrics = [
+        DailyMetrics(date="2026-06-10", steps=8000),
+        DailyMetrics(date="2026-06-11", steps=10000),
     ]
 
-    with (
-        patch("app.health.legacy_fitbit.fitbit_utils.get_activity_time_series", return_value=ts_rows),
-        patch("app.health.legacy_fitbit.fitbit_utils.get_resting_hr_time_series", return_value={}),
-    ):
-        days = _sync_daily_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-10", "2026-06-11")
+    with patch.object(FakeHealthProvider, "get_daily_metrics", return_value=metrics):
+        days = _sync_daily_range(db, FakeHealthProvider(db, tokens), user.id, "2026-06-10", "2026-06-11")
 
     assert days == 2
 
@@ -355,17 +350,9 @@ def test_sync_daily_range_with_resting_hr():
 
     from app.routers.fitbit_health import _sync_daily_range
 
-    with (
-        patch(
-            "app.health.legacy_fitbit.fitbit_utils.get_activity_time_series",
-            return_value=[{"dateTime": "2026-06-12", "value": "7500"}],
-        ),
-        patch(
-            "app.health.legacy_fitbit.fitbit_utils.get_resting_hr_time_series",
-            return_value={"2026-06-12": 58},
-        ),
-    ):
-        days = _sync_daily_range(db, LegacyFitbitProvider(db, tokens), user.id, "2026-06-12", "2026-06-12")
+    metrics = [DailyMetrics(date="2026-06-12", steps=7500, resting_heart_rate=58)]
+    with patch.object(FakeHealthProvider, "get_daily_metrics", return_value=metrics):
+        days = _sync_daily_range(db, FakeHealthProvider(db, tokens), user.id, "2026-06-12", "2026-06-12")
 
     assert days == 1
     db.commit()
@@ -398,7 +385,7 @@ async def test_fitbit_sync_with_tokens(client, auth_headers, db):
         patch("app.routers.fitbit_health._sync_sleep_range", return_value=5),
         patch("app.routers.fitbit_health._sync_daily_range", return_value=30),
     ):
-        resp = await client.post("/fitbit/sync", headers=auth_headers)
+        resp = await client.post("/health/sync", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()

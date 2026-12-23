@@ -13,7 +13,7 @@ from .dto import (
 
 
 class HealthProvider(ABC):
-    """Operations every health data backend (Fitbit legacy, Google Health) offers.
+    """Operations every health data backend (currently Google Health) offers.
 
     An instance is bound to one user's credentials. Data operations accept the
     opt-in ``strict`` flag: when true, failures raise a

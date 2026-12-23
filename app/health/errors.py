@@ -45,35 +45,3 @@ class HealthResponseInvalidError(HealthProviderError):
 
 class HealthProcessingError(HealthProviderError):
     """A record returned by the provider could not be processed."""
-
-
-_FITBIT_CODE_TO_ERROR: dict[str, type[HealthProviderError]] = {
-    "FITBIT_REAUTH_REQUIRED": HealthReauthRequiredError,
-    "FITBIT_AUTH_TIMEOUT": HealthUnavailableError,
-    "FITBIT_AUTH_UNAVAILABLE": HealthUnavailableError,
-    "FITBIT_API_TIMEOUT": HealthUnavailableError,
-    "FITBIT_API_UNAVAILABLE": HealthUnavailableError,
-    "FITBIT_API_RATE_LIMITED": HealthRateLimitedError,
-    "FITBIT_API_REJECTED": HealthRequestRejectedError,
-    "FITBIT_AUTH_REJECTED": HealthRequestRejectedError,
-    "FITBIT_RESPONSE_INVALID": HealthResponseInvalidError,
-    "FITBIT_ACTIVITY_PROCESSING_FAILED": HealthProcessingError,
-}
-
-
-def from_fitbit_failure(failure) -> HealthProviderError:
-    """Map a legacy ``FitbitSyncFailure`` to its neutral error type.
-
-    The original ``code`` string is kept untouched so existing client-facing
-    error codes do not change. Unknown codes degrade to the base error type.
-    """
-    error_type = _FITBIT_CODE_TO_ERROR.get(failure.code, HealthProviderError)
-    return error_type(
-        failure.stage,
-        failure.code,
-        failure.status_code,
-        failure.retryable,
-        failure.provider_status,
-        failure.rate_limit_remaining,
-        failure.rate_limit_reset_seconds,
-    )

@@ -23,13 +23,11 @@ from .factory import (
     registered_providers,
 )
 from .google_health import GoogleHealthProvider
-from .legacy_fitbit import LegacyFitbitProvider
 from .provider import HealthProvider
 
 __all__ = [
     "DEFAULT_PROVIDER",
     "GoogleHealthProvider",
-    "LegacyFitbitProvider",
     "UnknownHealthProviderError",
     "get_health_provider",
     "registered_providers",

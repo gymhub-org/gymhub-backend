@@ -1,4 +1,4 @@
-"""Provider factory selected by the ``HEALTH_PROVIDER`` environment variable."""
+"""Provider factory; Google Health is the only registered provider (``HEALTH_PROVIDER`` is optional)."""
 import os
 from typing import Callable, Optional
 
@@ -6,15 +6,13 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from .google_health import GoogleHealthProvider
-from .legacy_fitbit import LegacyFitbitProvider
 from .provider import HealthProvider
 
-DEFAULT_PROVIDER = "fitbit_legacy"
+DEFAULT_PROVIDER = GoogleHealthProvider.name
 
 ProviderBuilder = Callable[[Session, models.UserTokens], HealthProvider]
 
 _REGISTRY: dict[str, ProviderBuilder] = {
-    LegacyFitbitProvider.name: LegacyFitbitProvider,
     GoogleHealthProvider.name: GoogleHealthProvider,
 }
 

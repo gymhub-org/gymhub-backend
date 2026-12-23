@@ -9,13 +9,12 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `SECRET_KEY` | JWT signing key — no default fallback, app fails if missing. The AI server must use the same value. Access tokens carry `type: "access"`; `refresh` and `oauth_state` tokens are rejected by `get_current_user` |
 | `REFRESH_SECRET_KEY` | Optional signing key for refresh tokens; falls back to `SECRET_KEY`. A distinct value is recommended |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth + Calendar |
-| `FITBIT_CLIENT_ID` / `FITBIT_CLIENT_SECRET` | Fitbit integration (used by the `fitbit_legacy` health provider) |
-| `HEALTH_PROVIDER` | Health data backend: `fitbit_legacy` (default) or `google`. Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError` |
+| `HEALTH_PROVIDER` | Optional. Health data backend; `google` is the default and the only registered provider. Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError` |
 | `GOOGLE_HEALTH_CLIENT_ID` / `GOOGLE_HEALTH_CLIENT_SECRET` | OAuth client "GymHub Health" (same Google Cloud project, separate from the login/Calendar client). Used by the `google` health provider. Redirect URI: `{BACKEND_URL}/auth/health/callback` |
 | `HEALTH_TOKEN_ENCRYPTION_KEY` | Fernet key that encrypts health provider tokens at rest (`user_tokens.health_access_token` / `health_refresh_token`). Required once a health provider stores tokens; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Losing it forces users to reconnect |
 | `ENVIRONMENT` | `production` turns on `Secure` refresh cookies (`SameSite=None`) and **hides** `/docs`, `/redoc` and `/openapi.json` (they return 404). Any other value (default `development`) keeps them |
 | `FRONTEND_URL` | CORS origin (default `http://localhost:5173`) |
-| `BACKEND_URL` | Public URL of this backend, used to build the Fitbit OAuth callback (default `http://localhost:8000`). `BACKEND_HOST` is **deprecated**: it is still read as a fallback when `BACKEND_URL` is unset |
+| `BACKEND_URL` | Public URL of this backend, used to build the Google Health OAuth callback (default `http://localhost:8000`). `BACKEND_HOST` is **deprecated**: it is still read as a fallback when `BACKEND_URL` is unset |
 | `APP_VERSION` / `GIT_COMMIT` | Build info reported by `GET /health` (`version`, `commit`). Set by the Docker build args of the same name in `release.yml`; default `dev` / `local` |
 | `ROOT_EMAILS` | Comma-separated admin emails |
 | `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |

@@ -1,7 +1,6 @@
 """OAuth routes of the Google Health connection (``/auth/health``).
 
-The provider is always ``google`` here: the legacy Fitbit OAuth stays under
-``/auth/fitbit``. Tokens are stored encrypted in the neutral ``health_*``
+The provider is always ``google`` here. Tokens are stored encrypted in the neutral ``health_*``
 columns of ``UserTokens``.
 """
 import logging

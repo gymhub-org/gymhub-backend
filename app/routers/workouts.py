@@ -10,8 +10,9 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, calendar_utils, database, fitbit_utils, models, schemas
+from .. import auth, calendar_utils, database, models, schemas
 from ..health import get_health_provider
+from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
@@ -408,7 +409,7 @@ async def update_workout(
     db.flush()
     db.refresh(db_workout)
     
-    requires_weights_activity = fitbit_utils.is_weights_workout(db_workout)
+    requires_weights_activity = is_weights_workout(db_workout)
 
     user_tokens = (
         db.query(models.UserTokens)

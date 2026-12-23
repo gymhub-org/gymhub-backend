@@ -1,8 +1,7 @@
 # gymhub-backend
 
 FastAPI backend of **GymHub**, a personal fitness platform for tracking workouts, planning routines
-and visualizing analytics. It also integrates with Google Calendar and Fitbit (a Google Health API
-migration is in progress).
+and visualizing analytics. It also integrates with Google Calendar and Google Health (Fitbit data through the Google Health API).
 
 - Stack: Python 3.14, FastAPI, SQLAlchemy (SQLite in dev, PostgreSQL in prod).
 - Other services live in sibling repositories of the [`gymhub-org`](https://github.com/gymhub-org)

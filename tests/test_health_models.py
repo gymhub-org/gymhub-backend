@@ -129,6 +129,6 @@ def test_google_health_config_problems(monkeypatch):
     monkeypatch.setenv("HEALTH_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
     assert settings.health_config_problems() == []
 
-    monkeypatch.setenv("HEALTH_PROVIDER", "fitbit_legacy")
+    monkeypatch.setenv("HEALTH_PROVIDER", "garmin")
     monkeypatch.delenv("GOOGLE_HEALTH_CLIENT_ID")
     assert settings.health_config_problems() == []
