@@ -24,7 +24,7 @@ tests/      pytest suite
 - **`routers/`**:
   - `auth_routes.py` — Google OAuth login, token refresh/logout, `/auth/me`. The Fitbit OAuth routes (`/auth/fitbit*`) were removed
   - `workouts.py` — workout CRUD, correlated Google Calendar sync diagnostics, health provider import
-  - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache
+  - `exercises.py` — global exercise/muscle catalog. Reads (`GET /muscles`, `/exercises`, `/exercises/unique`, `/exercises/{id}/media`) are open to any logged-in user (media is fetched lazily from YouTube + Pexels on first open and stored, cache-aside); **every write is root-only** (`get_current_root_user`): muscle/exercise POST/PUT/DELETE, `cleanup-unused`, `standardize` and `reset-all`. Internal catalog creation during calendar/health sync does not go through these endpoints.
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects
   - `analytics.py` — aggregated stats: KPIs, frequency, volume, PRs, Fitbit summary
   - `fitbit_sync.py` — activity sync through the selected `HealthProvider` (DTOs, `HealthProviderError`); routes `GET /workouts/health-pending`, `POST /workouts/sync-health-bulk`, `POST /workouts/sync-health-create-missing`, `POST /workouts/{id}/sync-health` (the old `*-fitbit-*` aliases were removed). Rows keep the `fitbit_data` table, with `fitbit_log_id` holding the provider activity id plus neutral `external_id` and `provider`. Manual and scheduled sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback

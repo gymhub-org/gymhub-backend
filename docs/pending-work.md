@@ -36,10 +36,14 @@ Still open:
 
 ## Open decisions
 
-- [ ] **B-04**: destructive exercise catalog endpoints still have no extra
-      protection. Decide who may call them (root only, confirmation, or remove).
-- [ ] `GET /exercises/{id}/media` writes to the database on a GET. Move the
-      fetch/store into an explicit refresh endpoint.
+- [x] **B-04**: every write on the global catalog is root-only
+      (`get_current_root_user`): `/muscles*`, `/exercises*` writes,
+      `cleanup-unused`, `standardize`, and `reset-all`.
+      `POST /exercises/reset-and-resync` was removed (no client called it).
+      Reads stay open to any logged-in user.
+- [ ] `GET /exercises/{id}/media` fetches and stores on first open (cache-aside,
+      intentional). Handled in a separate PR: stop re-calling YouTube/Pexels on
+      every open when nothing was found (retry window).
 - [ ] Remaining decisions from the refactor audit (Q1–Q6).
 
 ## Configuration
