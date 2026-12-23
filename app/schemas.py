@@ -438,13 +438,13 @@ class ChatMessageCreate(BaseModel):
     """Payload to record a chat message. Only user/assistant turns may be stored: a stored
     ``system`` message would be replayed to the model as trusted instructions."""
     role: Literal["user", "assistant"] = Field(..., description="Message role: 'user' or 'assistant'")
-    content: str = Field(..., min_length=1, description="Message text content")
+    content: str = Field(..., min_length=1, max_length=4000, description="Message text content")
 
 
 class ChatMemoryCreate(BaseModel):
     """Payload to upsert a memory fact (by key) for the current user."""
-    key: str = Field(..., min_length=1, description="Short label, e.g. 'objetivo'")
-    value: str = Field(..., description="Fact to remember")
+    key: str = Field(..., min_length=1, max_length=100, description="Short label, e.g. 'objetivo'")
+    value: str = Field(..., max_length=500, description="Fact to remember")
 
 
 class ChatMemoryItem(BaseModel):

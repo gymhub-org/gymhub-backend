@@ -313,6 +313,43 @@ async def test_memory_accepts_one_character_key_and_reads_it_back(client, auth_h
     assert [(m["key"], m["value"]) for m in stored] == [("k", "algo")]
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(("length", "expected"), [(4000, 200), (4001, 422)])
+async def test_history_content_length_boundary(client, auth_headers, length, expected):
+    resp = await client.post(
+        "/assistant/history",
+        json={"role": "user", "content": "x" * length},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == expected
+    stored = (await client.get("/assistant/history", headers=auth_headers)).json()
+    assert len(stored) == (1 if expected == 200 else 0)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("key_len", "value_len", "expected"),
+    [
+        (100, 500, 200),  # both at the limit
+        (101, 500, 422),  # key limit + 1
+        (100, 501, 422),  # value limit + 1
+    ],
+)
+async def test_memory_key_and_value_length_boundaries(
+    client, auth_headers, key_len, value_len, expected
+):
+    resp = await client.post(
+        "/assistant/memory",
+        json={"key": "k" * key_len, "value": "v" * value_len},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == expected
+    stored = (await client.get("/assistant/memory", headers=auth_headers)).json()
+    assert len(stored) == (1 if expected == 200 else 0)
+
+
 # ---------------------------------------------------------------------------
 # Profile height: valid 50..300 cm
 # ---------------------------------------------------------------------------
