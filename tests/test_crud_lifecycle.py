@@ -604,7 +604,6 @@ async def test_exercise_request_update_rejects_unknown_muscle(client, auth_heade
 
 
 @pytest.mark.anyio
-@pytest.mark.xfail(strict=True, reason="PUT /exercise-requests/{id} accepts an empty exercise_name")
 async def test_exercise_request_update_rejects_empty_name(client, auth_headers, sample_muscle):
     created = await client.post(
         "/exercise-requests",
@@ -614,7 +613,7 @@ async def test_exercise_request_update_rejects_empty_name(client, auth_headers, 
     response = await client.put(
         f"/exercise-requests/{created.json()['id']}", headers=auth_headers, json={"exercise_name": ""}
     )
-    assert response.status_code in (400, 422)
+    assert response.status_code == 422
 
 
 @pytest.mark.anyio

@@ -420,9 +420,22 @@ class ExerciseRequestReview(BaseModel):
     rejection_reason: Optional[str] = None
 
 
+def _strip_required_name(value: str) -> str:
+    """Trim a name and refuse it when nothing is left."""
+    value = value.strip()
+    if not value:
+        raise ValueError("name must not be blank")
+    return value
+
+
 class ExerciseRequestUpdate(BaseModel):
     """Schema for editing an exercise request's fields."""
     exercise_name: Optional[str] = None
+
+    @field_validator("exercise_name")
+    @classmethod
+    def _check_exercise_name(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_required_name(value)
     muscle_id: Optional[str] = None
     muscle_name: Optional[str] = None
 
