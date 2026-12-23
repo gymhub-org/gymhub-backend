@@ -35,6 +35,18 @@ def resolve_muscles(db: Session, token: str) -> List[models.Muscle]:
     return [resolution.match] if resolution.status == catalog.MATCHED else []
 
 
+def ambiguous_muscles(db: Session, token: str) -> List[models.Muscle]:
+    """The muscles a token could mean when the catalog cannot tell them apart, else ``[]``.
+
+    Production data has such pairs (``gluteo`` and ``gluteos`` both answer to "gluteo"). A line
+    with an ambiguous muscle must still be imported through its exercise, never dropped.
+    """
+    if is_leg_group(token):
+        return []
+    resolution = catalog.resolve_muscle(db, token)
+    return list(resolution.candidates) if resolution.status == catalog.AMBIGUOUS else []
+
+
 def muscles_from_title(db: Session, title: str) -> Optional[Set[str]]:
     """Return the stored names of the muscles referenced in *title*, or None if none found.
 
@@ -45,7 +57,7 @@ def muscles_from_title(db: Session, title: str) -> Optional[Set[str]]:
         return None
     muscles: Set[str] = set()
     for word in catalog.normalize(title).split():
-        muscles.update(m.name for m in resolve_muscles(db, word))
+        muscles.update(m.name for m in resolve_muscles(db, word) + ambiguous_muscles(db, word))
     return muscles or None
 
 
@@ -58,7 +70,8 @@ def has_workout_format(db: Session, description: str) -> bool:
     """Whether some ``<muscle> - <exercise>`` line of ``description`` starts with a known muscle."""
     for line in description.split("\n"):
         line = re.sub(r"^[■✓✅•\-\*\s]+", "", re.sub(r"^\[GymHub\]", "", line.strip())).strip()
-        if " - " in line and resolve_muscles(db, line.partition(" - ")[0]):
+        token = line.partition(" - ")[0]
+        if " - " in line and (resolve_muscles(db, token) or ambiguous_muscles(db, token)):
             return True
     return False
 
@@ -195,7 +208,8 @@ def parse_calendar_description(
 
         muscle_raw, _, rest = line.partition(" - ")
         muscles = resolve_muscles(db, muscle_raw)
-        if not muscles:
+        candidates = [] if muscles else ambiguous_muscles(db, muscle_raw)
+        if not muscles and not candidates:
             continue  # Unrecognised token (e.g. "Sentadilla", "Swim") → skip
 
         result = _parse_line_weight(rest)
@@ -204,10 +218,12 @@ def parse_calendar_description(
 
         exercise_name, values, unit = result
 
-        for muscle in muscles:
+        # An ambiguous muscle yields one entry per value with no muscle: the exercise decides.
+        for muscle in muscles or [None]:
             for val in values:
                 exercise_sets.append({
-                    "muscle_name":   muscle.name,
+                    "muscle_name":   muscle.name if muscle else None,
+                    "muscle_candidates": [c.name for c in candidates],
                     "exercise_name": exercise_name,
                     "value":         val,
                     "measurement":   unit,

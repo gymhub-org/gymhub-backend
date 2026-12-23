@@ -834,7 +834,12 @@ async def sync_all_from_calendar(
         skipped_set_lines = 0
         for ps in parsed_sets:
             muscle_obj = muscle_map.get(ps["muscle_name"].lower() if ps.get("muscle_name") else "")
-            if not muscle_obj:
+            candidate_ids = {
+                muscle_map[n.lower()].id
+                for n in ps.get("muscle_candidates") or []
+                if n.lower() in muscle_map
+            }
+            if not muscle_obj and not candidate_ids:
                 if current_user.is_root == 1 and ps.get("muscle_name"):
                     new_muscle = models.Muscle(name=ps["muscle_name"].strip())
                     db.add(new_muscle)
@@ -846,8 +851,21 @@ async def sync_all_from_calendar(
                     continue
 
             resolution = catalog.resolve_exercise(
-                db, ps["exercise_name"], locale=locale, muscle_id=muscle_obj.id
+                db, ps["exercise_name"], locale=locale, muscle_id=muscle_obj.id if muscle_obj else None
             )
+            if resolution.status == catalog.AMBIGUOUS and candidate_ids:
+                # The line's muscle is ambiguous in the catalog: its exercise may still be one.
+                within = [e for e in resolution.candidates if e.muscle_id in candidate_ids]
+                if len(within) == 1:
+                    resolution = catalog.Resolution(catalog.MATCHED, within[0], tuple(within))
+            if resolution.status == catalog.UNKNOWN and muscle_obj is None:
+                logger.warning(
+                    "Sync: exercise '%s' is unknown and its muscle '%s' is ambiguous, skipping the line",
+                    ps["exercise_name"],
+                    ", ".join(ps["muscle_candidates"]),
+                )
+                skipped_set_lines += 1
+                continue
             if resolution.status == catalog.AMBIGUOUS:
                 logger.warning(
                     "Sync: exercise '%s' matches %s exercises, skipping the line",

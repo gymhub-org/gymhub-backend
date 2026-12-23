@@ -197,3 +197,71 @@ async def test_muscles_from_the_title_resolve_in_any_language(db, seeded):
     assert calendar_utils.muscles_from_title(db, "Legs") == {"gluteos", "femoral", "cuadriceps", "gemelos"}
     assert calendar_utils.muscles_from_title(db, "Pierna") == {"gluteos", "femoral", "cuadriceps", "gemelos"}
     assert calendar_utils.muscles_from_title(db, "Swim") is None
+
+
+# Production has both muscles: ``gluteo`` (with the exercises) and ``gluteos`` (empty); the catalog
+# gives "gluteo" to both. Merging them belongs to phase 2b; until then no set may be dropped.
+@pytest.fixture
+def gluteo_pair(db, seeded):
+    gluteo = models.Muscle(name="gluteo")
+    db.add(gluteo)
+    db.flush()
+    thrust = models.Exercise(name="hip thrust", muscle_id=gluteo.id)
+    db.add(thrust)
+    db.commit()
+    return thrust
+
+
+def test_the_catalog_really_finds_gluteo_ambiguous(db, gluteo_pair):
+    assert catalog.resolve_muscle(db, "gluteo").status == catalog.AMBIGUOUS
+
+
+@pytest.mark.parametrize("token", ["Gluteo", "Gluteos"])
+async def test_lines_of_the_gluteo_pair_import_through_their_exercise(client, auth_headers, db, user, gluteo_pair, token):
+    await _sync(client, auth_headers, [_event("glu", f"[GymHub]\n✅ {token} - Hip thrust 100kg", "Gluteos")])
+    assert _stored(db, "glu") == [(gluteo_pair.id, "100", "kg", True)]
+
+
+async def test_resyncing_an_event_with_the_gluteo_pair_loses_and_moves_no_set(
+    client, auth_headers, db, user, seeded, gluteo_pair
+):
+    event = _event("mix", "[GymHub]\nPecho - Press banca 80kg\nGluteo - Hip thrust 100kg", "Pecho")
+    await _sync(client, auth_headers, [event])
+    first = _stored(db, "mix")
+    assert len(first) == 2
+    await _sync(client, auth_headers, [event])
+    assert _stored(db, "mix") == first
+    moved = db.query(models.Exercise).filter(models.Exercise.id == gluteo_pair.id).one()
+    assert moved.muscle.name == "gluteo"
+
+
+async def test_an_untagged_event_with_a_gluteo_line_is_still_recognised(client, auth_headers, db, user, gluteo_pair):
+    await _sync(client, auth_headers, [_event("untagged", "Gluteo - Hip thrust 100kg", "Entreno")])
+    assert _stored(db, "untagged") == [(gluteo_pair.id, "100", "kg", False)]
+
+
+async def test_an_unknown_exercise_under_the_ambiguous_muscle_is_reported_and_sets_are_kept(
+    client, auth_headers, db, user, seeded, gluteo_pair
+):
+    await _sync(client, auth_headers, [_event("keep", "[GymHub]\nPecho - Press banca 80kg", "Pecho")])
+    before = _stored(db, "keep")
+    body = await _sync(client, auth_headers, [_event("keep", "[GymHub]\nPecho - Press banca 90kg\nGluteo - Patada 20kg", "Pecho")])
+    assert _stored(db, "keep") == before
+    assert "kept unchanged" in body["message"]
+
+
+async def test_an_exercise_name_shared_by_both_gluteo_muscles_is_reported_not_guessed(
+    client, auth_headers, db, user, seeded, gluteo_pair
+):
+    empty = db.query(models.Muscle).filter(models.Muscle.name == "gluteos").one()
+    other = models.Exercise(name="puente", muscle_id=empty.id)
+    db.add(other)
+    db.flush()
+    for ex in (gluteo_pair, other):
+        db.add(ExerciseName(exercise_id=ex.id, locale="es", name="puente de gluteo", normalized="puente de gluteo", kind="alias"))
+    db.commit()
+    await _sync(client, auth_headers, [_event("shared", "[GymHub]\nPecho - Press banca 80kg", "Pecho")])
+    before = _stored(db, "shared")
+    body = await _sync(client, auth_headers, [_event("shared", "[GymHub]\nPecho - Press banca 90kg\nGluteo - Puente de gluteo 20kg", "Pecho")])
+    assert _stored(db, "shared") == before
+    assert "kept unchanged" in body["message"]
