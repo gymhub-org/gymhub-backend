@@ -414,6 +414,11 @@ class ExerciseRequestCreate(BaseModel):
     muscle_id: Optional[str] = None
     muscle_name: Optional[str] = None
 
+    @field_validator("exercise_name")
+    @classmethod
+    def _check_exercise_name(cls, value: str) -> str:
+        return _strip_required_name(value)
+
 
 class ExerciseRequestReview(BaseModel):
     """Schema for rejecting a request with an optional reason."""

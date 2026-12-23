@@ -617,14 +617,36 @@ async def test_exercise_request_update_rejects_empty_name(client, auth_headers, 
 
 
 @pytest.mark.anyio
-@pytest.mark.xfail(strict=True, reason="POST /exercise-requests accepts a blank exercise_name (stored as '')")
 async def test_exercise_request_create_rejects_blank_name(client, auth_headers, sample_muscle):
     response = await client.post(
         "/exercise-requests",
         headers=auth_headers,
         json={"type": "exercise", "exercise_name": "   ", "muscle_id": sample_muscle.id},
     )
-    assert response.status_code in (400, 422)
+    assert response.status_code == 422
+    assert (await client.get("/exercise-requests/my", headers=auth_headers)).json() == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", ["", "\t\n"])
+async def test_exercise_request_create_rejects_empty_names(client, auth_headers, sample_muscle, name):
+    response = await client.post(
+        "/exercise-requests",
+        headers=auth_headers,
+        json={"type": "exercise", "exercise_name": name, "muscle_id": sample_muscle.id},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_exercise_request_create_trims_the_name(client, auth_headers, sample_muscle):
+    response = await client.post(
+        "/exercise-requests",
+        headers=auth_headers,
+        json={"type": "exercise", "exercise_name": "  face pull  ", "muscle_id": sample_muscle.id},
+    )
+    assert response.status_code == 201
+    assert response.json()["exercise_name"] == "face pull"
 
 
 @pytest.mark.anyio
