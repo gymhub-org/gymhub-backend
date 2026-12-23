@@ -36,8 +36,11 @@ Still open:
 
 ## Open decisions
 
-- [ ] **B-04**: destructive exercise catalog endpoints still have no extra
-      protection. Decide who may call them (root only, confirmation, or remove).
+- [x] **B-04**: every write on the global catalog is root-only
+      (`get_current_root_user`): `/muscles*`, `/exercises*` writes,
+      `cleanup-unused`, `standardize`, and `reset-all`.
+      `POST /exercises/reset-and-resync` was removed (no client called it).
+      Reads stay open to any logged-in user.
 - [x] `GET /exercises/{id}/media` stays lazy (cache-aside, intentional): it calls
       YouTube/Pexels only when never fetched or `Exercise.media_fetched_at` is
       older than the 14-day `MEDIA_RETRY_WINDOW`, and returns the fresh result in

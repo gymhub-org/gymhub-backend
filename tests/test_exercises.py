@@ -215,13 +215,13 @@ async def test_get_unique_exercises(client, auth_headers, sample_exercise):
 
 
 @pytest.mark.anyio
-async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle):
+async def test_cleanup_unused_exercises(client, root_headers, db, sample_muscle):
     used_ex = models.Exercise(name="dominadas", muscle_id=sample_muscle.id)
     unused_ex = models.Exercise(name="curl concentrado", muscle_id=sample_muscle.id)
     db.add_all([used_ex, unused_ex])
     db.flush()
 
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
+    user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     workout = models.Workout(
         user_id=user.id,
         start_time=datetime(2026, 5, 1, 10, 0),
@@ -241,7 +241,7 @@ async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle)
     )
     db.commit()
 
-    resp = await client.post("/exercises/cleanup-unused", headers=auth_headers)
+    resp = await client.post("/exercises/cleanup-unused", headers=root_headers)
     assert resp.status_code == 200
     assert resp.json()["deleted"] == 1
 
@@ -252,7 +252,7 @@ async def test_cleanup_unused_exercises(client, auth_headers, db, sample_muscle)
 
 
 @pytest.mark.anyio
-async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
+async def test_standardize_exercises(client, root_headers, db, sample_muscle):
     ex1 = models.Exercise(name="press banca plano", muscle_id=sample_muscle.id)
     ex2 = models.Exercise(name="banca plano", muscle_id=sample_muscle.id)
     db.add_all([ex1, ex2])
@@ -262,7 +262,7 @@ async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
 
     resp = await client.post(
         "/exercises/standardize",
-        headers=auth_headers,
+        headers=root_headers,
         json={
             "standard_name": "Press de Banca",
             "exercise_ids_to_merge": [ex1.id, ex2.id],
@@ -281,10 +281,10 @@ async def test_standardize_exercises(client, auth_headers, db, sample_muscle):
 
 
 @pytest.mark.anyio
-async def test_standardize_missing_fields(client, auth_headers):
+async def test_standardize_missing_fields(client, root_headers):
     resp = await client.post(
         "/exercises/standardize",
-        headers=auth_headers,
+        headers=root_headers,
         json={"standard_name": "Press de Banca"},
     )
     assert resp.status_code == 400
@@ -381,34 +381,6 @@ async def test_delete_exercise_not_found(client, root_headers):
 # ---------------------------------------------------------------------------
 # Reset endpoints
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_reset_exercises_and_force_resync(client, auth_headers, db, sample_exercise):
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
-    workout = models.Workout(
-        user_id=user.id,
-        title="Para reset",
-        start_time=datetime(2026, 5, 1, 10, 0),
-        end_time=datetime(2026, 5, 1, 11, 0),
-    )
-    db.add(workout)
-    db.flush()
-    db.add(
-        models.ExerciseSet(
-            workout_id=workout.id,
-            exercise_id=sample_exercise.id,
-            value="50",
-            measurement="kg",
-            is_completed=True,
-        )
-    )
-    db.commit()
-
-    resp = await client.post("/exercises/reset-and-resync", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "deleted_sets" in data
 
 
 @pytest.mark.anyio
@@ -644,7 +616,7 @@ async def test_update_exercise_target_muscle_not_found(client, root_headers, db,
 
 
 @pytest.mark.anyio
-async def test_standardize_exercises_existing_standard(client, auth_headers, db, sample_muscle):
+async def test_standardize_exercises_existing_standard(client, root_headers, db, sample_muscle):
     """standardize_exercises when standard exercise already exists (line 456-459)."""
     ex1 = models.Exercise(name="press banca std1", muscle_id=sample_muscle.id)
     ex2 = models.Exercise(name="press banca std2", muscle_id=sample_muscle.id)
@@ -660,18 +632,18 @@ async def test_standardize_exercises_existing_standard(client, auth_headers, db,
             "exercise_ids_to_merge": [ex1.id, ex2.id],
             "muscle_id": sample_muscle.id,
         },
-        headers=auth_headers,
+        headers=root_headers,
     )
     assert resp.status_code == 200
     assert "merged" in resp.json()["message"]
 
 
 @pytest.mark.anyio
-async def test_standardize_with_calendar_update(client, auth_headers, db, sample_muscle):
+async def test_standardize_with_calendar_update(client, root_headers, db, sample_muscle):
     """standardize_exercises when user has tokens with calendar — hits lines 477-487."""
     from unittest.mock import patch
 
-    user = db.query(models.User).filter(models.User.email == "user@test.com").first()
+    user = db.query(models.User).filter(models.User.email == "root@test.com").first()
     tokens = models.UserTokens(
         user_id=user.id,
         selected_calendar_id="cal-std",
@@ -704,6 +676,6 @@ async def test_standardize_with_calendar_update(client, auth_headers, db, sample
                 "exercise_ids_to_merge": [ex1.id, ex2.id],
                 "muscle_id": sample_muscle.id,
             },
-            headers=auth_headers,
+            headers=root_headers,
         )
     assert resp.status_code == 200
