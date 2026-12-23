@@ -86,6 +86,23 @@ def _raise_calendar_sync_failure(
     raise HTTPException(status_code=status_code, detail=detail.model_dump())
 
 
+def _calendar_event_is_gone(service, calendar_id: str, event_id: str) -> bool:
+    """Return True only when Google confirms the event no longer exists.
+
+    A 404/410 answer or a ``cancelled`` tombstone counts as gone. Any other outcome
+    (event still alive, quota/auth/server errors, timeouts) is inconclusive, so the
+    caller must keep the local data.
+    """
+    try:
+        event = service.events().get(calendarId=calendar_id, eventId=event_id).execute()
+    except HttpError as e:
+        return getattr(e.resp, "status", None) in (404, 410)
+    except Exception:
+        logger.warning("Calendar sync: could not confirm deletion of event %s", event_id)
+        return False
+    return isinstance(event, dict) and event.get("status") == "cancelled"
+
+
 def _calendar_provider_diagnostic(status_code: Optional[int]) -> tuple[str, bool]:
     if status_code in {401, 403}:
         return "GOOGLE_CALENDAR_REAUTH_REQUIRED", False
@@ -994,7 +1011,11 @@ async def sync_all_from_calendar(
             .all()
         )
         for lw in local_workouts:
-            if lw.google_event_id not in calendar_event_ids:
+            if lw.google_event_id in calendar_event_ids:
+                continue
+            # Absence from the listing is not proof of deletion (empty answer, wrong
+            # calendar, partial result): only delete what Google confirms is gone.
+            if _calendar_event_is_gone(service, calendar_id, lw.google_event_id):
                 db.delete(lw)
                 deleted_count += 1
 
