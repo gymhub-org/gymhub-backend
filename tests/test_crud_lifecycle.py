@@ -650,7 +650,6 @@ async def test_exercise_request_create_trims_the_name(client, auth_headers, samp
 
 
 @pytest.mark.anyio
-@pytest.mark.xfail(strict=True, reason="POST /feedback/ has no maximum length (100 000 characters accepted)")
 async def test_feedback_message_has_a_length_limit(client, auth_headers):
     response = await client.post("/feedback/", headers=auth_headers, json={"message": "x" * 100_000})
     assert response.status_code == 422

@@ -51,3 +51,15 @@ async def test_list_feedback_as_root(client, root_headers, auth_headers):
     assert "message" in entry
     assert "rating" in entry
     assert "user_email" in entry
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("length,expected", [(2000, 201), (2001, 422), (0, 422), (4, 422), (5, 201)])
+async def test_feedback_message_length_boundaries(client, auth_headers, root_headers, length, expected):
+    from app.schemas import FEEDBACK_MAX_LENGTH
+
+    assert FEEDBACK_MAX_LENGTH == 2000
+    response = await client.post("/feedback/", headers=auth_headers, json={"message": "x" * length})
+    assert response.status_code == expected
+    stored = (await client.get("/feedback/", headers=root_headers)).json()
+    assert len(stored) == (1 if expected == 201 else 0)

@@ -10,7 +10,7 @@
 > - [x] **Appendix B** CRUD lifecycle matrix (`tests/test_crud_lifecycle.py`) for all 9 entities, with a second regular user fixture (`user_b_headers`)
 > - [x] **M1** cross-user reads, updates and deletes pinned per entity (404 for workouts, weight and memory; 403 for exercise requests and root-only writes)
 > - [x] **Appendix A** 401 (no token, invalid token) on all 70 protected routes and 403 on all 15 root routes (`tests/test_route_auth_matrix.py`); every one of the 76 endpoints is in the covered list guarded by `tests/test_endpoint_coverage.py`
-> - [ ] 5 bugs found by the new tests are pinned as `xfail(strict=True)`, not fixed (see "Bugs found in phase 2" at the end)
+> - [x] The 5 bugs found by the new tests are fixed in the same PR, one commit each (see "Bugs found in phase 2" at the end)
 >
 > Everything else (H1, H2, H4-H7, M2-M6, Low) is still open.
 
@@ -296,14 +296,14 @@ Findings from the table (before phase 2):
 | Known errors / domain (4.4.5) | Domain risks not targeted: time zones and all-day events, DST, ISO week 53, wearable late-arriving data, provider id uniqueness, quota exhaustion. Each bug found here should become a regression test first | H4, H5, H7, M5 |
 | Coverage false security (4.4.6) | 93 % lines yet the probes found a 500 (`days` overflow), accepted invalid data and a destructive sync with no test; branch coverage not measured; line-covered routes still lack 401/403/404/422 cases (7 of 76 endpoints fully covered) | Coverage table, endpoint matrix, Low |
 
-## Bugs found in phase 2 (pinned as `xfail(strict=True)` in `tests/test_crud_lifecycle.py`)
+## Bugs found in phase 2 (all fixed in the same PR)
 
-| Test | Behavior today | Expected |
+| Test | Behavior before | Now |
 |---|---|---|
-| `test_weight_rejects_a_malformed_date` | `POST /weight/` stores `"not-a-date"` as the date (201) | 422 |
-| `test_exercise_request_update_rejects_unknown_muscle` | `PUT /exercise-requests/{id}` accepts a `muscle_id` that does not exist (200) | 404 or 422 |
-| `test_exercise_request_update_rejects_empty_name` | `PUT /exercise-requests/{id}` accepts `exercise_name: ""` (200) | 400 or 422 |
-| `test_exercise_request_create_rejects_blank_name` | `POST /exercise-requests` accepts `"   "` and stores `""` (201) | 400 or 422 |
-| `test_feedback_message_has_a_length_limit` | `POST /feedback/` accepts 100 000 characters (201) | 422 above a maximum |
+| `test_weight_rejects_a_malformed_date` (+ `test_log_weight_rejects_invalid_dates`) | `POST /weight/` stored `"not-a-date"` as the date (201) | 422 unless the date is a real `YYYY-MM-DD` day (the format the frontend and the AI MCP send) |
+| `test_exercise_request_update_rejects_unknown_muscle` (+ admin-edit twin) | `PUT /exercise-requests/{id}` (and `/admin-edit`) accepted a `muscle_id` that does not exist | 404 "Muscle not found", nothing written |
+| `test_exercise_request_update_rejects_empty_name` | `PUT /exercise-requests/{id}` accepted `exercise_name: ""` | 422 (trimmed, at least 1 character) |
+| `test_exercise_request_create_rejects_blank_name` | `POST /exercise-requests` accepted `"   "` and stored `""` | 422; names are trimmed. The catalog has no maximum name length, so none was added |
+| `test_feedback_message_has_a_length_limit` (+ boundary tests in `test_feedback.py`) | `POST /feedback/` accepted 100 000 characters | 422 above `FEEDBACK_MAX_LENGTH = 2000` (2000 accepted, 2001 refused) |
 
-Noted, not pinned (product call): `POST /workouts` accepts an empty title and an empty set list.
+Noted, not changed (product decision): `POST /workouts` accepts an empty title and an empty set list.

@@ -338,8 +338,11 @@ class WeightLogResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 # Feedback Schemas
+FEEDBACK_MAX_LENGTH = 2000
+
+
 class FeedbackCreate(BaseModel):
-    message: str = Field(..., min_length=5, description="Feedback message from the user")
+    message: str = Field(..., min_length=5, max_length=FEEDBACK_MAX_LENGTH, description="Feedback message from the user")
     rating: Optional[int] = Field(None, description="Optional 1–5 rating", ge=1, le=5)
 
 class FeedbackResponse(BaseModel):
