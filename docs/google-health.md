@@ -2,8 +2,9 @@
 
 The Fitbit Web API was switched off on 2026-11-02. GymHub now reads workouts, sleep and daily
 metrics from the **Google Health API** (`health.googleapis.com/v4`) through the provider-neutral
-`app/health/` package. Selected by `HEALTH_PROVIDER=google`; `fitbit_legacy` stays registered only
-for rollback and for data already stored.
+`app/health/` package. Google Health is the only registered provider; the legacy Fitbit provider,
+its client (`fitbit_utils.py`) and the `/auth/fitbit*` routes were removed. Data stored while Fitbit
+was active is kept.
 
 ## Google Cloud setup (one time)
 
@@ -51,7 +52,7 @@ until the deploy window is over; dropping them is a later change.
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports
   `reconnect_required` for users that only have legacy tokens; connecting clears the old
   `fitbit_*` tokens. Legacy data is kept.
-- **No `DELETE /auth/fitbit` during the migration**: it deletes `fitbit_data`.
+- **`DELETE /auth/fitbit` no longer exists.** Disconnecting is `DELETE /auth/health`, which keeps synced data.
 - **Workout dedup** between legacy and Google rows is by time window, never by id. Sleep nights
   merge by time overlap in `fitbit_health._upsert_sleep`; daily rows are keyed by date, so the latest
   provider wins.
@@ -77,8 +78,8 @@ until the deploy window is over; dropping them is a later change.
 | `GET /auth/health/status` | `{provider, connected, reconnect_required, has_location_scope, missing_scopes}` |
 | `DELETE /auth/health` | Revokes and clears tokens; synced data is kept |
 | `GET /auth/me` | adds `health_connected`, `health_reconnect_required`; `fitbit_connected` stays and is true for either provider |
-| `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | New neutral names; the `*-fitbit-*` paths are deprecated aliases |
-| `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | New prefix; `/fitbit/*` is a deprecated alias |
+| `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | Neutral names; the old `*-fitbit-*` aliases were removed |
+| `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | Neutral prefix; the old `/fitbit/*` alias was removed |
 
 Reason codes in `health-error` (and `detail.code` of sync errors): `ACCESS_DENIED` (user cancelled),
 `SCOPES_MISSING` (a required scope was unchecked), `GOOGLE_HEALTH_ACCOUNT_NOT_LINKED` (the Google

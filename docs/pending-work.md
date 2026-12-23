@@ -10,16 +10,29 @@ production (`HEALTH_PROVIDER=google`). Everything below is still open.
 - [ ] Run a health sync and confirm daily metrics and workouts are stored.
 - [ ] Confirm the token refresh path works after the access token expires.
 
-## Legacy Fitbit cleanup (after production is verified)
+## Legacy Fitbit cleanup
+
+Done in this change:
+
+- [x] Delete `app/fitbit_utils.py`, `app/health/legacy_fitbit.py`
+      (`LegacyFitbitProvider`) and the `/auth/fitbit*` routes.
+- [x] Remove the deprecated `*-fitbit-*` route aliases and the `/fitbit/*` prefix
+      (gymhub-ai and gymhub-frontend only call the neutral routes).
+- [x] Drop the `fitbit_legacy` option of `HEALTH_PROVIDER` and the
+      `FITBIT_CLIENT_ID` / `FITBIT_CLIENT_SECRET` / `FITBIT_REDIRECT_URI` reads;
+      docs updated.
+
+Still open:
 
 - [ ] Remove `FITBIT_CLIENT_ID`, `FITBIT_CLIENT_SECRET` and `FITBIT_REDIRECT_URI`
-      from Dokploy, local `.env` files and `.env.example`.
-- [ ] Delete `app/fitbit_utils.py`, `app/health/legacy_fitbit.py`
-      (`LegacyFitbitProvider`) and the `/auth/fitbit` routes.
-- [ ] Remove the deprecated `*-fitbit-*` route aliases once gymhub-ai and
-      gymhub-frontend no longer call them.
-- [ ] Decide what to do with the `fitbit_connected` field and legacy columns
-      (keep for compatibility or migrate away).
+      from Dokploy, local `.env` files and `.env.example` (nothing reads them now).
+- [ ] API contract rename in one PR together with gymhub-frontend and gymhub-ai:
+      `fitbit_data`, `fitbit_log_id`, `fitbit_connected`, the `fitbit_auth` /
+      `fitbit_api` stages and the `FITBIT_*` error codes.
+- [ ] Decide what to do with the legacy columns, tables (`fitbit_data`) and rows
+      with `provider='fitbit_legacy'` (keep for compatibility or migrate away).
+- [ ] Optionally rename `routers/fitbit_sync.py` and `routers/fitbit_health.py`
+      (they serve the neutral `/workouts/*` and `/health/*` routes).
 
 ## Open decisions
 
