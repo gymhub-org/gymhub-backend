@@ -42,7 +42,7 @@ async def test_exercises_keep_every_old_field_and_add_slug_and_display_name(
     assert len(body) == 1
     item = body[0]
     assert OLD_EXERCISE_KEYS <= set(item)
-    assert set(item) == OLD_EXERCISE_KEYS | {"slug", "display_name"}
+    assert set(item) == OLD_EXERCISE_KEYS | {"slug", "display_name", "tracking_type"}
     assert item["id"] == sample_exercise.id
     assert item["name"] == "press banca"
     assert item["muscle_id"] == sample_muscle.id
