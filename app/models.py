@@ -22,6 +22,7 @@ class User(Base):
     picture_url = Column(String, nullable=True)
     is_root = Column(Integer, default=0) # 0 for regular user, 1 for root/admin
     height_cm = Column(Float, nullable=True)
+    locale = Column(String, nullable=True)  # 'es' | 'en' | ...; NULL = not chosen yet
 
     tokens = relationship("UserTokens", back_populates="user", uselist=False, cascade="all, delete-orphan")
     workouts = relationship("Workout", back_populates="user", cascade="all, delete-orphan")
@@ -78,6 +79,7 @@ class Muscle(Base):
     __tablename__ = "muscles"
     id = Column(String, primary_key=True, default=generate_uuid)
     name = Column(String, unique=True, nullable=False) # e.g., "pecho", "hombro"
+    slug = Column(String, nullable=True)  # English kebab-case identity; unique index made by catalog migrations
 
     exercises = relationship("Exercise", back_populates="muscle", cascade="all, delete-orphan")
 
@@ -94,6 +96,18 @@ class Exercise(Base):
     image_url = Column(String, nullable=True)
     # Last external media lookup (UTC); NULL = never fetched. Limits retries when nothing was found.
     media_fetched_at = Column(DateTime, nullable=True)
+
+    # Catalog identity (see app/catalog). The unique index on ``slug`` is made by the catalog migrations.
+    slug = Column(String, nullable=True)
+    source = Column(String, nullable=True, default="custom")  # 'legacy' | 'free-exercise-db' | 'custom'
+    source_id = Column(String, nullable=True)
+    status = Column(String, nullable=True, default="active")  # 'active' | 'pending'
+    # Library info as short codes; NULL for legacy and custom exercises.
+    level = Column(String, nullable=True)
+    equipment = Column(String, nullable=True)
+    mechanic = Column(String, nullable=True)
+    force = Column(String, nullable=True)
+    category = Column(String, nullable=True)
 
     muscle = relationship("Muscle", back_populates="exercises")
     sets = relationship("ExerciseSet", back_populates="exercise", cascade="all, delete-orphan")

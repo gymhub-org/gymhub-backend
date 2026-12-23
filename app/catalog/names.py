@@ -1,0 +1,167 @@
+"""Name normalization, resolution and display names (catalog spec 2.2 and 2.3).
+
+``resolve_exercise`` and ``resolve_muscle`` are the only places that turn free text into a
+catalog entry. They never guess: no stemming, no fuzzy matching. Plurals and synonyms are
+stored as ``alias`` rows.
+"""
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Optional, Sequence, Union
+
+from sqlalchemy.orm import Session
+
+from .. import models
+from .models import KIND_NAME, ExerciseName, MuscleName
+
+SUPPORTED_LOCALES = ("es", "en")
+DEFAULT_LOCALE = "en"
+
+MATCHED = "matched"
+AMBIGUOUS = "ambiguous"
+UNKNOWN = "unknown"
+
+_NON_WORD = re.compile(r"[^0-9a-z]+")
+_ACCEPT_ITEM = re.compile(r"^\s*([A-Za-z]{1,8})(?:-[A-Za-z0-9-]+)?\s*(?:;\s*q\s*=\s*([0-9.]+))?\s*$")
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """Outcome of a resolver: ``matched`` has ``match``; ``ambiguous`` has ``candidates``."""
+
+    status: str
+    match: Any = None
+    candidates: Sequence[Any] = field(default_factory=tuple)
+
+
+def normalize(text: str) -> str:
+    """Casefold, strip accents, turn punctuation and hyphens into spaces, collapse whitespace.
+
+    ``"Press  de bánca."`` -> ``"press de banca"``.
+    """
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return _NON_WORD.sub(" ", unaccented).strip()
+
+
+def resolve_locale(
+    lang: Optional[str] = None,
+    user_locale: Optional[str] = None,
+    accept_language: Optional[str] = None,
+) -> str:
+    """Pick the request locale: ``lang`` -> user's locale -> ``Accept-Language`` -> ``en``.
+
+    A step whose value is missing or not in ``SUPPORTED_LOCALES`` is skipped.
+    """
+    for candidate in (lang, user_locale):
+        code = _supported(candidate)
+        if code:
+            return code
+    for candidate in _accept_language_codes(accept_language):
+        code = _supported(candidate)
+        if code:
+            return code
+    return DEFAULT_LOCALE
+
+
+def _supported(code: Optional[str]) -> Optional[str]:
+    if not code:
+        return None
+    code = code.strip().lower()
+    return code if code in SUPPORTED_LOCALES else None
+
+
+def _accept_language_codes(header: Optional[str]) -> list[str]:
+    """Language subtags of an ``Accept-Language`` header, highest ``q`` first."""
+    if not header:
+        return []
+    ranked = []
+    for index, item in enumerate(header.split(",")):
+        found = _ACCEPT_ITEM.match(item)
+        if not found:
+            continue
+        try:
+            quality = float(found.group(2)) if found.group(2) else 1.0
+        except ValueError:
+            continue
+        if quality > 0:
+            ranked.append((-quality, index, found.group(1).lower()))
+    return [code for _, _, code in sorted(ranked)]
+
+
+def _decide(db: Session, model, ids: list[str], narrow_by: Optional[str] = None) -> Resolution:
+    """One id -> matched; several -> narrowed by muscle when given, else ambiguous."""
+    entries = db.query(model).filter(model.id.in_(ids)).order_by(model.id).all()
+    if len(entries) == 1:
+        return Resolution(MATCHED, entries[0], tuple(entries))
+    if narrow_by:
+        narrowed = [e for e in entries if e.muscle_id == narrow_by]
+        if len(narrowed) == 1:
+            return Resolution(MATCHED, narrowed[0], tuple(narrowed))
+    return Resolution(AMBIGUOUS, None, tuple(entries))
+
+
+def resolve_exercise(
+    db: Session, text: str, *, locale: str, muscle_id: Optional[str] = None
+) -> Resolution:
+    """Resolve ``text`` to one exercise.
+
+    Looks in ``locale`` first; only when that locale has no match does it look in every locale.
+    Several exercises are narrowed by ``muscle_id``; still several -> ``ambiguous``.
+    """
+    normalized = normalize(text)
+    if not normalized:
+        return Resolution(UNKNOWN)
+    base = db.query(ExerciseName.exercise_id).filter(ExerciseName.normalized == normalized)
+    ids = sorted({row[0] for row in base.filter(ExerciseName.locale == locale)})
+    if not ids:
+        ids = sorted({row[0] for row in base})
+    if not ids:
+        return Resolution(UNKNOWN)
+    return _decide(db, models.Exercise, ids, muscle_id)
+
+
+def resolve_muscle(db: Session, text: str) -> Resolution:
+    """Resolve ``text`` to one muscle through its names and aliases in any locale."""
+    normalized = normalize(text)
+    if not normalized:
+        return Resolution(UNKNOWN)
+    ids = sorted(
+        {r[0] for r in db.query(MuscleName.muscle_id).filter(MuscleName.normalized == normalized)}
+    )
+    if not ids:
+        return Resolution(UNKNOWN)
+    return _decide(db, models.Muscle, ids)
+
+
+Item = Union[models.Exercise, models.Muscle]
+
+
+def display_names(db: Session, items: Iterable[Item], locale: str) -> dict[str, str]:
+    """``{item.id: display name}`` for exercises or muscles: locale -> ``en`` -> stored name."""
+    items = list(items)
+    result = {item.id: item.name for item in items}
+    if not items:
+        return result
+    for model, owner in ((ExerciseName, "exercise_id"), (MuscleName, "muscle_id")):
+        entity = models.Exercise if model is ExerciseName else models.Muscle
+        ids = [i.id for i in items if isinstance(i, entity)]
+        if not ids:
+            continue
+        column = getattr(model, owner)
+        rows = (
+            db.query(column, model.locale, model.name)
+            .filter(column.in_(ids), model.kind == KIND_NAME, model.locale.in_({locale, DEFAULT_LOCALE}))
+            .all()
+        )
+        by_owner: dict[str, dict[str, str]] = {}
+        for owner_id, row_locale, name in rows:
+            by_owner.setdefault(owner_id, {})[row_locale] = name
+        for owner_id, names in by_owner.items():
+            result[owner_id] = names.get(locale) or names.get(DEFAULT_LOCALE) or result[owner_id]
+    return result
+
+
+def display_name(db: Session, item: Item, locale: str) -> str:
+    """Name of one exercise or muscle for ``locale``, falling back to ``en`` and then ``name``."""
+    return display_names(db, [item], locale)[item.id]

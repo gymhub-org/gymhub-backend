@@ -17,6 +17,7 @@ from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
+from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -98,6 +99,8 @@ with engine.connect() as conn:
     for _table, _column, _type in _COLUMN_MIGRATIONS:
         _add_column_if_missing(conn, _table, _column, _type)
     apply_health_migrations(conn)
+    # The ORM selects the catalog columns, so they must exist before anything queries it.
+    catalog.ensure_catalog_schema(conn)
     try:
         conn.execute(text(
             "ALTER TABLE exercise_requests ADD COLUMN exercise_id VARCHAR "
@@ -188,6 +191,9 @@ def api_docs_config(is_production: bool) -> dict:
 
 with SessionLocal() as _seed_db:
     exercises.seed_muscles(_seed_db)
+
+with engine.connect() as _catalog_conn:
+    catalog.apply_catalog_migrations(_catalog_conn)
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
