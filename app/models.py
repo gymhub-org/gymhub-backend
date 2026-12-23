@@ -92,6 +92,8 @@ class Exercise(Base):
     video_url_1 = Column(String, nullable=True)
     video_url_2 = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
+    # Last external media lookup (UTC); NULL = never fetched. Limits retries when nothing was found.
+    media_fetched_at = Column(DateTime, nullable=True)
 
     muscle = relationship("Muscle", back_populates="exercises")
     sets = relationship("ExerciseSet", back_populates="exercise", cascade="all, delete-orphan")

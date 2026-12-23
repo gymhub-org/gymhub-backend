@@ -38,8 +38,9 @@ Still open:
 
 - [ ] **B-04**: destructive exercise catalog endpoints still have no extra
       protection. Decide who may call them (root only, confirmation, or remove).
-- [ ] `GET /exercises/{id}/media` writes to the database on a GET. Move the
-      fetch/store into an explicit refresh endpoint.
+- [x] `GET /exercises/{id}/media` stays cache-aside (intentional). Missing media
+      is no longer looked up on every open: `Exercise.media_fetched_at` plus a
+      14-day retry window (`MEDIA_RETRY_WINDOW`).
 - [ ] Remaining decisions from the refactor audit (Q1–Q6).
 
 ## Configuration

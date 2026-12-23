@@ -12,9 +12,9 @@ tests/      pytest suite
 
 ## Modules (`app/`)
 
-- **`main.py`** — FastAPI app, CORS middleware, global exception handler, router registration, startup column migrations.
+- **`main.py`** — FastAPI app, CORS middleware, global exception handler, router registration, startup column migrations (`_COLUMN_MIGRATIONS`, additive `ALTER TABLE ... ADD COLUMN`, applied automatically on every start; no manual step).
 - **`database.py`** — SQLAlchemy engine (SQLite dev / PostgreSQL prod), `get_db` session dependency.
-- **`models.py`** — ORM models: `User`, `UserTokens` (Google, Google Health and legacy Fitbit token columns), `Workout`, `Muscle`, `Exercise` (includes `video_url_1`, `video_url_2`, `image_url`), `ExerciseSet`, `FitbitData`, `SleepLog`, `DailyHealth`, `ExerciseRequest`. All PKs are UUID strings.
+- **`models.py`** — ORM models: `User`, `UserTokens` (Google, Google Health and legacy Fitbit token columns), `Workout`, `Muscle`, `Exercise` (includes `video_url_1`, `video_url_2`, `image_url`, `media_fetched_at`), `ExerciseSet`, `FitbitData`, `SleepLog`, `DailyHealth`, `ExerciseRequest`. All PKs are UUID strings.
 - **`schemas.py`** — Pydantic request/response schemas, including additive Fitbit Calendar sync outcomes, issues, and safe error details.
 - **`auth.py`** — JWT creation/verification, `get_current_user` / `get_current_root_user` FastAPI dependencies, signed OAuth `state` (`create_oauth_state` / `decode_oauth_state`). Login is Google-only: clients send the issued JWT as an `HTTPBearer` token; there is no username/password flow.
 - **`calendar_utils.py`** — Parse and generate Google Calendar event descriptions for workouts.
@@ -24,7 +24,7 @@ tests/      pytest suite
 - **`routers/`**:
   - `auth_routes.py` — Google OAuth login, token refresh/logout, `/auth/me`. The Fitbit OAuth routes (`/auth/fitbit*`) were removed
   - `workouts.py` — workout CRUD, correlated Google Calendar sync diagnostics, health provider import
-  - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache
+  - `exercises.py` — exercise/muscle CRUD, media fetch (YouTube + Pexels), cache-aside; missing media is retried at most every 14 days (`MEDIA_RETRY_WINDOW`, tracked by `Exercise.media_fetched_at`)
   - `exercise_requests.py` — non-root users request new exercises; root approves/rejects
   - `analytics.py` — aggregated stats: KPIs, frequency, volume, PRs, Fitbit summary
   - `fitbit_sync.py` — activity sync through the selected `HealthProvider` (DTOs, `HealthProviderError`); routes `GET /workouts/health-pending`, `POST /workouts/sync-health-bulk`, `POST /workouts/sync-health-create-missing`, `POST /workouts/{id}/sync-health` (the old `*-fitbit-*` aliases were removed). Rows keep the `fitbit_data` table, with `fitbit_log_id` holding the provider activity id plus neutral `external_id` and `provider`. Manual and scheduled sync; Calendar bulk/create routes use canonical correlation IDs, provider-first processing, and explicit persistence rollback

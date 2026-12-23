@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -11,6 +12,15 @@ from sqlalchemy.orm import Session
 from .. import auth, database, models, schemas
 
 logger = logging.getLogger(__name__)
+
+
+# Do not look up missing media again before this much time has passed.
+MEDIA_RETRY_WINDOW = timedelta(days=14)
+
+
+def _utcnow() -> datetime:
+    """Naive UTC now; a seam so tests can inject the clock."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def _fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
@@ -402,24 +412,33 @@ async def get_exercise_media(
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
 
-    needs_save = False
-    muscle_name = exercise.muscle.name if exercise.muscle else None
+    all_present = (
+        exercise.video_url_1 is not None
+        and exercise.video_url_2 is not None
+        and exercise.image_url is not None
+    )
+    now = _utcnow()
+    retry_due = (
+        exercise.media_fetched_at is None
+        or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW
+    )
 
-    # Fetch videos if either is missing (handles case where v1 cached but v2 was null)
-    if exercise.video_url_1 is None or exercise.video_url_2 is None:
-        v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
-        if v1:
-            exercise.video_url_1 = v1
-        if v2:
-            exercise.video_url_2 = v2
-        needs_save = True
+    # Found media is kept; missing media is only looked up again once the retry window has passed.
+    if not all_present and retry_due:
+        muscle_name = exercise.muscle.name if exercise.muscle else None
 
-    if exercise.image_url is None:
-        img = await _fetch_pexels_image(exercise.name, muscle_name)
-        exercise.image_url = img
-        needs_save = True
+        if exercise.video_url_1 is None or exercise.video_url_2 is None:
+            v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
+            if v1 and exercise.video_url_1 is None:
+                exercise.video_url_1 = v1
+            if v2 and exercise.video_url_2 is None:
+                exercise.video_url_2 = v2
 
-    if needs_save:
+        if exercise.image_url is None:
+            exercise.image_url = await _fetch_pexels_image(exercise.name, muscle_name)
+
+        # Stamp even when nothing was found, so the next opens do not hit the APIs again.
+        exercise.media_fetched_at = now
         db.commit()
 
     return schemas.ExerciseMedia(
