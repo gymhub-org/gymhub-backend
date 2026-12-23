@@ -588,17 +588,19 @@ async def test_weight_rejects_a_malformed_date(client, auth_headers):
 
 
 @pytest.mark.anyio
-@pytest.mark.xfail(strict=True, reason="PUT /exercise-requests/{id} accepts a muscle_id that does not exist")
 async def test_exercise_request_update_rejects_unknown_muscle(client, auth_headers, sample_muscle):
     created = await client.post(
         "/exercise-requests",
         headers=auth_headers,
         json={"type": "exercise", "exercise_name": "face pull", "muscle_id": sample_muscle.id},
     )
+    request_id = created.json()["id"]
     response = await client.put(
-        f"/exercise-requests/{created.json()['id']}", headers=auth_headers, json={"muscle_id": "nope"}
+        f"/exercise-requests/{request_id}", headers=auth_headers, json={"muscle_id": "nope"}
     )
-    assert response.status_code in (404, 422)
+    assert response.status_code == 404
+    mine = (await client.get("/exercise-requests/my", headers=auth_headers)).json()
+    assert [r["muscle_id"] for r in mine if r["id"] == request_id] == [sample_muscle.id]
 
 
 @pytest.mark.anyio
@@ -631,3 +633,19 @@ async def test_exercise_request_create_rejects_blank_name(client, auth_headers, 
 async def test_feedback_message_has_a_length_limit(client, auth_headers):
     response = await client.post("/feedback/", headers=auth_headers, json={"message": "x" * 100_000})
     assert response.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_exercise_request_admin_edit_rejects_unknown_muscle(client, auth_headers, root_headers, sample_muscle):
+    created = await client.post(
+        "/exercise-requests",
+        headers=auth_headers,
+        json={"type": "exercise", "exercise_name": "face pull", "muscle_id": sample_muscle.id},
+    )
+    request_id = created.json()["id"]
+    response = await client.put(
+        f"/exercise-requests/{request_id}/admin-edit", headers=root_headers, json={"muscle_id": "nope"}
+    )
+    assert response.status_code == 404
+    mine = (await client.get("/exercise-requests/my", headers=auth_headers)).json()
+    assert [r["muscle_id"] for r in mine if r["id"] == request_id] == [sample_muscle.id]
