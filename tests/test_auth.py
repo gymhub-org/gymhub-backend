@@ -19,9 +19,10 @@ async def test_get_me(client, auth_headers):
     assert data["name"] == "Test User"
     assert "id" in data
     assert "has_calendar" in data
-    assert "fitbit_connected" in data
+    assert "health_connected" in data
+    assert "fitbit_connected" not in data
     assert data["has_calendar"] is False
-    assert data["fitbit_connected"] is False
+    assert data["health_connected"] is False
 
 
 @pytest.mark.anyio

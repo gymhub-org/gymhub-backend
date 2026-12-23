@@ -26,9 +26,8 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 DEFAULT_TIMEOUT = 15
 
 # Error stages are part of the public sync error contract (``ServerSyncStage``).
-# The enum values predate the provider abstraction, so Google calls reuse them.
-STAGE_AUTH = "fitbit_auth"
-STAGE_API = "fitbit_api"
+STAGE_AUTH = "health_auth"
+STAGE_API = "health_api"
 
 CODE_REAUTH = "GOOGLE_HEALTH_REAUTH_REQUIRED"
 CODE_ACCOUNT_NOT_LINKED = "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED"

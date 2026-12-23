@@ -9,10 +9,10 @@ from app.health.errors import (
 
 
 def test_error_preserves_diagnostic_fields():
-    error = HealthRateLimitedError("fitbit_api", "FITBIT_API_RATE_LIMITED", 503, True, 429, 0, 120)
+    error = HealthRateLimitedError("health_api", "GOOGLE_HEALTH_RATE_LIMITED", 503, True, 429, 0, 120)
 
-    assert error.stage == "fitbit_api"
-    assert error.code == "FITBIT_API_RATE_LIMITED"
+    assert error.stage == "health_api"
+    assert error.code == "GOOGLE_HEALTH_RATE_LIMITED"
     assert error.status_code == 503
     assert error.retryable is True
     assert error.provider_status == 429
@@ -21,9 +21,9 @@ def test_error_preserves_diagnostic_fields():
 
 
 def test_neutral_errors_are_raisable_exceptions():
-    error = HealthReauthRequiredError("fitbit_auth", "FITBIT_REAUTH_REQUIRED", 424, False)
+    error = HealthReauthRequiredError("health_auth", "GOOGLE_HEALTH_REAUTH_REQUIRED", 424, False)
 
     with pytest.raises(HealthProviderError) as caught:
         raise error
 
-    assert caught.value.code == "FITBIT_REAUTH_REQUIRED"
+    assert caught.value.code == "GOOGLE_HEALTH_REAUTH_REQUIRED"

@@ -23,21 +23,13 @@ from ..services.google_calendar import update_google_calendar_event
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/workouts", tags=["fitbit"])
+router = APIRouter(prefix="/workouts", tags=["health"])
 
 
 _SYNC_ERROR_MESSAGES = {
-    "FITBIT_REAUTH_REQUIRED": "Fitbit authorization must be renewed.",
-    "FITBIT_AUTH_UNAVAILABLE": "Fitbit authorization is temporarily unavailable.",
-    "FITBIT_AUTH_TIMEOUT": "Fitbit authorization timed out.",
-    "FITBIT_API_RATE_LIMITED": "Fitbit rate limit alcanzado. Esperá ~1 hora y probá de nuevo.",
-    "FITBIT_API_UNAVAILABLE": "Fitbit is temporarily unavailable.",
-    "FITBIT_API_TIMEOUT": "Fitbit request timed out.",
-    "FITBIT_API_REJECTED": "Fitbit rejected the request.",
-    "FITBIT_RESPONSE_INVALID": "Fitbit returned an invalid response.",
-    "FITBIT_MATCHING_FAILED": "Fitbit activity matching failed.",
-    "FITBIT_PROCESSING_FAILED": "Fitbit activity processing failed.",
-    "FITBIT_PERSISTENCE_FAILED": "Fitbit data could not be saved.",
+    "HEALTH_MATCHING_FAILED": "Health activity matching failed.",
+    "HEALTH_PROCESSING_FAILED": "Health activity processing failed.",
+    "HEALTH_PERSISTENCE_FAILED": "Health data could not be saved.",
     "GOOGLE_HEALTH_REAUTH_REQUIRED": "Google Health authorization must be renewed.",
     "GOOGLE_HEALTH_ACCOUNT_NOT_LINKED": "This Google account has no Google Health profile.",
     "GOOGLE_HEALTH_SCOPE_MISSING": "Google Health access is missing a required permission.",
@@ -46,6 +38,7 @@ _SYNC_ERROR_MESSAGES = {
     "GOOGLE_HEALTH_UNAVAILABLE": "Google Health is temporarily unavailable.",
     "GOOGLE_HEALTH_REJECTED": "Google Health rejected the request.",
     "GOOGLE_HEALTH_RESPONSE_INVALID": "Google Health returned an invalid response.",
+    "GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED": "Google Health activity processing failed.",
 }
 _DEFAULT_SYNC_ERROR_MESSAGE = "The health provider request failed."
 
@@ -102,7 +95,7 @@ def _raise_sync_failure(
         fields["rate_limit_reset_seconds"] = failure.rate_limit_reset_seconds
     if exception_type is not None:
         fields["exception_type"] = exception_type
-    _sync_log("fitbit_sync.failed", correlation_id, route, **fields)
+    _sync_log("health_sync.failed", correlation_id, route, **fields)
     detail = schemas.SyncErrorDetail(
         stage=failure.stage,
         code=failure.code,
@@ -113,12 +106,12 @@ def _raise_sync_failure(
     raise HTTPException(status_code=failure.status_code, detail=detail.model_dump())
 
 
-def _processing_failure(code: str = "FITBIT_PROCESSING_FAILED") -> HealthProviderError:
+def _processing_failure(code: str = "HEALTH_PROCESSING_FAILED") -> HealthProviderError:
     return HealthProcessingError("processing", code, 500, False)
 
 
 def _persistence_failure() -> HealthProviderError:
-    return HealthProviderError("database_persistence", "FITBIT_PERSISTENCE_FAILED", 500, True)
+    return HealthProviderError("database_persistence", "HEALTH_PERSISTENCE_FAILED", 500, True)
 
 
 def _is_gym_activity(activity: HealthActivity) -> bool:
@@ -131,13 +124,13 @@ _RUN_NAMES = {"run", "running", "outdoor run", "treadmill", "jogging"}
 
 
 def _resolve_activity_name(activity: HealthActivity) -> str:
-    """Return a display name, resolving generic Fitbit types via heuristics.
+    """Return a display name, resolving generic health provider types via heuristics.
 
     Pixel Watch records outdoor runs as 'Workout' (activityTypeId 90013) with
     hasGps=false when using Connected GPS (phone GPS). We detect it by activityTypeId
     or by hasGps being True, so the name stored in DB is 'Run' not 'Workout'.
     """
-    name = activity.name or "Actividad Fitbit"
+    name = activity.name or "Actividad de salud"
     type_id = activity.activity_type_id
 
     if name.lower() in _RUN_NAMES:
@@ -156,7 +149,7 @@ def _should_skip_activity(activity: HealthActivity) -> bool:
 
 
 def _activity_matches_any_workout(activity: HealthActivity, workouts: list) -> bool:
-    """Returns True if a Fitbit activity overlaps an existing DB workout by time.
+    """Returns True if a health provider activity overlaps an existing DB workout by time.
 
     Gym (weights): ±3 h window. Cardio: ±2 h window matched by activity name.
     """
@@ -186,12 +179,12 @@ def _activity_matches_any_workout(activity: HealthActivity, workouts: list) -> b
 
 
 def _store_activity(
-    fitbit_data: models.FitbitData,
+    health_data: models.FitbitData,
     activity: HealthActivity,
     provider: HealthProvider,
     log_id: Optional[str],
 ) -> None:
-    store_activity(fitbit_data, activity, provider.name, log_id)
+    store_activity(health_data, activity, provider.name, log_id)
 
 
 def _resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool:
@@ -201,7 +194,7 @@ def _resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool
     return provider.has_gps(activity.external_id)
 
 
-def _collect_pending_fitbit_activities(
+def _collect_pending_health_activities(
     db: Session,
     provider: HealthProvider,
     user_id: str,
@@ -212,9 +205,9 @@ def _collect_pending_fitbit_activities(
     processing_failures: Optional[list] = None,
     cutoff: Optional[datetime] = None,
 ) -> list:
-    """Return Fitbit activities from the last `days` with no matching GymHub workout.
+    """Return health provider activities from the last `days` with no matching GymHub workout.
 
-    Mirrors the detection used by sync-fitbit-create-missing but performs no
+    Mirrors the detection used by sync-health-create-missing but performs no
     writes, so it backs both the create endpoint and a read-only preview.
     """
     activities = provider.list_activities(
@@ -261,7 +254,7 @@ def _collect_pending_fitbit_activities(
     return pending
 
 
-def _fitbit_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datetime:
+def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datetime:
     if days is not None:
         return datetime.utcnow() - timedelta(days=days)
     latest = (
@@ -279,14 +272,14 @@ def _fitbit_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
 
 
 @router.get("/health-pending", response_model=list)
-async def list_fitbit_pending(
+async def list_health_pending(
     days: int = 30,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Preview Fitbit activities (last N days) not yet imported as GymHub workouts.
+    """Preview health provider activities (last N days) not yet imported as GymHub workouts.
 
-    Read-only counterpart to sync-fitbit-create-missing: lets the UI/assistant
+    Read-only counterpart to sync-health-create-missing: lets the UI/assistant
     show which cardio activities are pending upload before creating anything.
     """
     user_tokens = (
@@ -300,7 +293,7 @@ async def list_fitbit_pending(
     if not provider.is_connected():
         return []
 
-    pending = _collect_pending_fitbit_activities(db, provider, current_user.id, days)
+    pending = _collect_pending_health_activities(db, provider, current_user.id, days)
     result = []
     for activity in pending:
         act_start = activity.start_time
@@ -330,38 +323,38 @@ _SYNC_ERROR_RESPONSES = {
 
 @router.post(
     "/sync-health-bulk",
-    response_model=schemas.FitbitBulkSyncResponse,
+    response_model=schemas.HealthBulkSyncResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
-async def sync_fitbit_bulk(
+async def sync_health_bulk(
     days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Sync Fitbit data for past workouts with safe stage-aware diagnostics."""
+    """Sync health provider data for past workouts with safe stage-aware diagnostics."""
     correlation_id = _canonical_correlation_id(x_correlation_id)
-    route = "sync_fitbit_bulk"
+    route = "sync_health_bulk"
     started_at = time.monotonic()
-    _sync_log("fitbit_sync.started", correlation_id, route)
+    _sync_log("health_sync.started", correlation_id, route)
     user_tokens = (
         db.query(models.UserTokens)
         .filter(models.UserTokens.user_id == current_user.id)
         .first()
     )
-    # Fitbit is optional: this endpoint is one of several best-effort steps in
+    # health provider is optional: this endpoint is one of several best-effort steps in
     # the calendar sync flow, so a missing connection is a normal state, not a
-    # client error. Return gracefully (mirroring sync-fitbit-create-missing)
+    # client error. Return gracefully (mirroring sync-health-create-missing)
     # instead of raising 400, which would surface a spurious "partial sync".
     provider = get_health_provider(db, user_tokens) if user_tokens else None
     if provider is None or not provider.is_connected():
-        result = schemas.FitbitBulkSyncResponse(
-            skipped="fitbit_not_connected",
+        result = schemas.HealthBulkSyncResponse(
+            skipped="health_not_connected",
             outcome=schemas.SyncOutcome.SKIPPED,
             correlation_id=correlation_id,
         )
         _sync_log(
-            "fitbit_sync.completed",
+            "health_sync.completed",
             correlation_id,
             route,
             outcome=result.outcome.value,
@@ -374,7 +367,7 @@ async def sync_fitbit_bulk(
         return result
 
     now = datetime.utcnow()
-    cutoff = _fitbit_sync_cutoff(db, current_user.id, days)
+    cutoff = _health_sync_cutoff(db, current_user.id, days)
     synced_with_logid = db.query(models.FitbitData.workout_id).filter(
         models.FitbitData.fitbit_log_id.isnot(None),
         models.FitbitData.fitbit_log_id != "",
@@ -402,7 +395,7 @@ async def sync_fitbit_bulk(
     prepared = []
     _interrupted_by_rate_limit = False
     _fatal_failure: Optional[HealthProviderError] = None
-    _rate_limit_code = "FITBIT_API_RATE_LIMITED"
+    _rate_limit_code = "GOOGLE_HEALTH_RATE_LIMITED"
     activity_catalog: Optional[list] = None
 
     def load_activity_catalog() -> list:
@@ -472,13 +465,13 @@ async def sync_fitbit_bulk(
                 _rate_limit_code = failure.code
             else:
                 _fatal_failure = failure
-            logger.warning("Fitbit error after %d prepared — stopping: stage=%s code=%s", len(prepared), failure.stage, failure.code)
+            logger.warning("health provider error after %d prepared — stopping: stage=%s code=%s", len(prepared), failure.stage, failure.code)
             break
         except Exception as error:
             db.rollback()
-            failure = _processing_failure("FITBIT_MATCHING_FAILED")
+            failure = _processing_failure("HEALTH_MATCHING_FAILED")
             _sync_log(
-                "fitbit_sync.failed",
+                "health_sync.failed",
                 correlation_id,
                 route,
                 stage=failure.stage,
@@ -499,19 +492,19 @@ async def sync_fitbit_bulk(
 
     try:
         for workout, activity, azm, log_id, has_gps in prepared:
-            fitbit_data = workout.fitbit_data
-            if fitbit_data is None:
-                fitbit_data = models.FitbitData(workout_id=workout.id)
-                db.add(fitbit_data)
-                workout.fitbit_data = fitbit_data
-            _store_activity(fitbit_data, activity, provider, log_id)
-            fitbit_data.activity_name = activity.name or "Unknown"
-            fitbit_data.has_gps = has_gps
+            health_data = workout.fitbit_data
+            if health_data is None:
+                health_data = models.FitbitData(workout_id=workout.id)
+                db.add(health_data)
+                workout.fitbit_data = health_data
+            _store_activity(health_data, activity, provider, log_id)
+            health_data.activity_name = activity.name or "Unknown"
+            health_data.has_gps = has_gps
             logger.info(
                 "Bulk sync: matched workout %s (%s) → activity=%s log_id=%s",
                 workout.id,
                 workout.title,
-                fitbit_data.activity_name,
+                health_data.activity_name,
                 log_id,
             )
         db.flush()
@@ -590,7 +583,7 @@ async def sync_fitbit_bulk(
 
     # Re-match pass: workouts that already have fitbit_log_id but were
     # incorrectly matched to "Walk" (stale calories/duration/HR). Re-fetch
-    # the correct "Weights" activity from Fitbit and update the record.
+    # the correct "Weights" activity from health provider and update the record.
     repaired = 0
     repaired_workouts: list[models.Workout] = []
     _rematch_interrupted = False
@@ -632,7 +625,7 @@ async def sync_fitbit_bulk(
                 continue
 
             # Different log_id — this workout was matched to the wrong
-            # activity (e.g. Walk). Update with correct Fitbit data.
+            # activity (e.g. Walk). Update with correct health provider data.
             _store_activity(sc.fitbit_data, correct_activity, provider, correct_log_id)
             sc.fitbit_data.activity_name = "Weights"
             logger.info(
@@ -678,7 +671,7 @@ async def sync_fitbit_bulk(
                 )
         db.commit()
         logger.info(
-            "Bulk sync: re-matched %d workout(s) to correct Fitbit activity",
+            "Bulk sync: re-matched %d workout(s) to correct health provider activity",
             repaired,
         )
 
@@ -696,7 +689,7 @@ async def sync_fitbit_bulk(
         if _interrupted_by_rate_limit:
             issues.append(
                 schemas.SyncIssue(
-                    stage=schemas.ServerSyncStage.FITBIT_API,
+                    stage=schemas.ServerSyncStage.HEALTH_API,
                     code=_rate_limit_code,
                     retryable=True,
                 )
@@ -704,7 +697,7 @@ async def sync_fitbit_bulk(
         elif _fatal_failure:
             issues.append(
                 schemas.SyncIssue(
-                    stage=schemas.ServerSyncStage.FITBIT_API,
+                    stage=schemas.ServerSyncStage.HEALTH_API,
                     code=_fatal_failure.code,
                     retryable=_fatal_failure.retryable,
                 )
@@ -714,7 +707,7 @@ async def sync_fitbit_bulk(
         issues.append(
             schemas.SyncIssue(
                 stage=schemas.ServerSyncStage.PROCESSING,
-                code="FITBIT_ACTIVITY_PROCESSING_FAILED",
+                code="GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED",
                 retryable=False,
                 count=failed,
             )
@@ -738,9 +731,9 @@ async def sync_fitbit_bulk(
         msg_parts.append(f"{failed} con error")
     if remaining > 0:
         msg_parts.append(f"{remaining} pendientes (rate limit)")
-    message = f"Sincronización Fitbit: {', '.join(msg_parts)}." if msg_parts else "Sincronización Fitbit completada."
+    message = f"Sincronización de salud: {', '.join(msg_parts)}." if msg_parts else "Sincronización de salud completada."
 
-    result = schemas.FitbitBulkSyncResponse(
+    result = schemas.HealthBulkSyncResponse(
         synced=len(prepared),
         not_found=not_found,
         total=len(workouts),
@@ -751,7 +744,7 @@ async def sync_fitbit_bulk(
         message=message,
     )
     _sync_log(
-        "fitbit_sync.completed",
+        "health_sync.completed",
         correlation_id,
         route,
         outcome=outcome.value,
@@ -766,20 +759,20 @@ async def sync_fitbit_bulk(
 
 @router.post(
     "/sync-health-create-missing",
-    response_model=schemas.FitbitCreateMissingResponse,
+    response_model=schemas.HealthCreateMissingResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
-async def sync_fitbit_create_missing(
+async def sync_health_create_missing(
     days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Fetch recent Fitbit activities and create workouts for any without a DB match."""
+    """Fetch recent health provider activities and create workouts for any without a DB match."""
     correlation_id = _canonical_correlation_id(x_correlation_id)
-    route = "sync_fitbit_create_missing"
+    route = "sync_health_create_missing"
     started_at = time.monotonic()
-    _sync_log("fitbit_sync.started", correlation_id, route)
+    _sync_log("health_sync.started", correlation_id, route)
     user_tokens = (
         db.query(models.UserTokens)
         .filter(models.UserTokens.user_id == current_user.id)
@@ -787,12 +780,12 @@ async def sync_fitbit_create_missing(
     )
     provider = get_health_provider(db, user_tokens) if user_tokens else None
     if provider is None or not provider.is_connected():
-        result = schemas.FitbitCreateMissingResponse(
+        result = schemas.HealthCreateMissingResponse(
             outcome=schemas.SyncOutcome.SKIPPED,
             correlation_id=correlation_id,
         )
         _sync_log(
-            "fitbit_sync.completed",
+            "health_sync.completed",
             correlation_id,
             route,
             outcome=result.outcome.value,
@@ -803,10 +796,10 @@ async def sync_fitbit_create_missing(
         return result
 
     processing_failures = []
-    cutoff = _fitbit_sync_cutoff(db, current_user.id, days)
+    cutoff = _health_sync_cutoff(db, current_user.id, days)
     effective_days = days if days is not None else 30
     try:
-        pending = _collect_pending_fitbit_activities(
+        pending = _collect_pending_health_activities(
             db,
             provider,
             current_user.id,
@@ -821,9 +814,9 @@ async def sync_fitbit_create_missing(
         _raise_sync_failure(failure, correlation_id, route, started_at)
     except Exception as error:
         db.rollback()
-        failure = _processing_failure("FITBIT_MATCHING_FAILED")
+        failure = _processing_failure("HEALTH_MATCHING_FAILED")
         _sync_log(
-            "fitbit_sync.failed",
+            "health_sync.failed",
             correlation_id,
             route,
             stage=failure.stage,
@@ -867,12 +860,12 @@ async def sync_fitbit_create_missing(
             )
             db.add(workout)
             db.flush()
-            fitbit_data = models.FitbitData(workout_id=workout.id)
-            _store_activity(fitbit_data, activity, provider, new_log_id)
-            fitbit_data.activity_name = activity_name
-            fitbit_data.has_gps = has_gps
-            db.add(fitbit_data)
-            workout.fitbit_data = fitbit_data
+            health_data = models.FitbitData(workout_id=workout.id)
+            _store_activity(health_data, activity, provider, new_log_id)
+            health_data.activity_name = activity_name
+            health_data.has_gps = has_gps
+            db.add(health_data)
+            workout.fitbit_data = health_data
             act_name_lower = activity_name.lower()
             if cardio_ex and "weights" not in act_name_lower and "walk" not in act_name_lower:
                 db.add(
@@ -911,7 +904,7 @@ async def sync_fitbit_create_missing(
         [
             schemas.SyncIssue(
                 stage=schemas.ServerSyncStage.PROCESSING,
-                code="FITBIT_ACTIVITY_PROCESSING_FAILED",
+                code="GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED",
                 retryable=False,
                 count=failed,
             )
@@ -924,8 +917,8 @@ async def sync_fitbit_create_missing(
         msg_parts.append(f"{len(prepared)} actividad(es) añadida(s) al calendario")
     if failed > 0:
         msg_parts.append(f"{failed} con error")
-    message = f"Sincronización actividades Fitbit: {', '.join(msg_parts)}." if msg_parts else "No se encontraron actividades Fitbit nuevas."
-    result = schemas.FitbitCreateMissingResponse(
+    message = f"Sincronización de actividades de salud: {', '.join(msg_parts)}." if msg_parts else "No se encontraron actividades de salud nuevas."
+    result = schemas.HealthCreateMissingResponse(
         created=len(prepared),
         created_activities=created_activities,
         failed=failed,
@@ -935,7 +928,7 @@ async def sync_fitbit_create_missing(
         message=message,
     )
     _sync_log(
-        "fitbit_sync.completed",
+        "health_sync.completed",
         correlation_id,
         route,
         outcome=outcome.value,
@@ -946,13 +939,13 @@ async def sync_fitbit_create_missing(
     return result
 
 
-@router.post("/{workout_id}/sync-health", response_model=schemas.FitbitData)
-async def sync_fitbit_to_workout(
+@router.post("/{workout_id}/sync-health", response_model=schemas.HealthData)
+async def sync_health_to_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Manually sync Fitbit activity data to a specific workout."""
+    """Manually sync health provider activity data to a specific workout."""
     db_workout = (
         db.query(models.Workout)
         .filter(
@@ -971,7 +964,7 @@ async def sync_fitbit_to_workout(
     )
     provider = get_health_provider(db, user_tokens) if user_tokens else None
     if provider is None or not provider.is_connected():
-        raise HTTPException(status_code=400, detail="Fitbit not connected or token invalid")
+        raise HTTPException(status_code=400, detail="Health provider not connected or token invalid")
 
     activity = provider.find_activity(
         db_workout.start_time,
@@ -983,30 +976,30 @@ async def sync_fitbit_to_workout(
     if not activity:
         raise HTTPException(
             status_code=404,
-            detail="No matching Fitbit activity found for this workout time",
+            detail="No matching health activity found for this workout time",
         )
 
-    fitbit_data = (
+    health_data = (
         db.query(models.FitbitData)
         .filter(models.FitbitData.workout_id == workout_id)
         .first()
     )
-    if not fitbit_data:
-        fitbit_data = models.FitbitData(workout_id=workout_id)
-        db.add(fitbit_data)
+    if not health_data:
+        health_data = models.FitbitData(workout_id=workout_id)
+        db.add(health_data)
 
     log_id_for_gps = activity.external_id or None
-    _store_activity(fitbit_data, activity, provider, log_id_for_gps)
-    fitbit_data.activity_name = _resolve_activity_name(activity)
+    _store_activity(health_data, activity, provider, log_id_for_gps)
+    health_data.activity_name = _resolve_activity_name(activity)
     # The activities-list `hasGps` flag is False for Connected GPS (phone GPS
     # paired to the watch), yet the TCX still contains trackpoints. Probe the
     # TCX directly so manually-synced runs match the bulk/create-missing paths.
-    fitbit_data.has_gps = provider.has_gps(log_id_for_gps) if log_id_for_gps else False
+    health_data.has_gps = provider.has_gps(log_id_for_gps) if log_id_for_gps else False
 
     db.commit()
-    db.refresh(fitbit_data)
+    db.refresh(health_data)
 
-    act_name_lower = fitbit_data.activity_name.lower()
+    act_name_lower = health_data.activity_name.lower()
     if "weights" not in act_name_lower and "walk" not in act_name_lower:
         cardio_ex = (
             db.query(models.Exercise).filter(models.Exercise.name == "cardio").first()
@@ -1036,7 +1029,7 @@ async def sync_fitbit_to_workout(
                     models.ExerciseSet(
                         workout_id=workout_id,
                         exercise_id=cardio_ex.id,
-                        value=str(fitbit_data.duration_ms // 60000),
+                        value=str(health_data.duration_ms // 60000),
                         measurement="min",
                         is_completed=True,
                     )
@@ -1053,7 +1046,7 @@ async def sync_fitbit_to_workout(
         update_google_calendar_event(db, user_tokens, db_workout, db_workout.fitbit_data)
         db.commit()
 
-    return fitbit_data
+    return health_data
 
 
 @router.post("/sync-gps-flags", response_model=dict)
@@ -1061,14 +1054,14 @@ async def sync_gps_flags(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Retroactively probe GPS for FitbitData records that have a log_id but has_gps=False."""
+    """Retroactively probe GPS for health data records that have a log_id but has_gps=False."""
     user_tokens = (
         db.query(models.UserTokens)
         .filter(models.UserTokens.user_id == current_user.id)
         .first()
     )
     if not user_tokens or not get_health_provider(db, user_tokens).is_connected():
-        raise HTTPException(status_code=400, detail="Fitbit not connected.")
+        raise HTTPException(status_code=400, detail="Health provider not connected.")
 
     skip_names = ("weights", "walk")
     candidates = (
@@ -1095,7 +1088,7 @@ async def sync_gps_flags(
                 updated += 1
         except Exception as error:
             logger.warning(
-                "Fitbit GPS probe failed",
+                "health provider GPS probe failed",
                 extra={"exception_type": type(error).__name__},
             )
 
@@ -1109,7 +1102,7 @@ async def get_workout_route(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Return GPS trackpoints {lat, lon, ele} for a workout. Requires Fitbit location scope."""
+    """Return GPS trackpoints {lat, lon, ele} for a workout. Requires health provider location scope."""
     workout = (
         db.query(models.Workout)
         .options(joinedload(models.Workout.fitbit_data))
@@ -1128,7 +1121,7 @@ async def get_workout_route(
         .first()
     )
     if not user_tokens or not get_health_provider(db, user_tokens).is_connected():
-        raise HTTPException(status_code=400, detail="Fitbit not connected")
+        raise HTTPException(status_code=400, detail="Health provider not connected")
 
     log_id = workout.fitbit_data.fitbit_log_id
     logger.debug("Fetching GPS route for workout %s, log_id=%s", workout_id, log_id)
@@ -1139,13 +1132,13 @@ async def get_workout_route(
     if not points:
         logger.warning(
             "No GPS trackpoints for workout %s (log_id=%s) — "
-            "check Fitbit location scope or device GPS",
+            "check the health provider location scope or device GPS",
             workout_id,
             log_id,
         )
         raise HTTPException(
             status_code=404,
-            detail="No GPS trackpoints found — reconnect Fitbit with location scope",
+            detail="No GPS trackpoints found — reconnect the health provider with location scope",
         )
     logger.debug("Returning %d GPS points for workout %s", len(points), workout_id)
     return points

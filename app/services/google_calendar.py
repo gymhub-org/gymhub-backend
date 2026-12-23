@@ -46,7 +46,7 @@ def update_google_calendar_event(
     db: Session,
     user_tokens: models.UserTokens,
     workout: models.Workout,
-    fitbit_data: Optional[models.FitbitData] = None,
+    health_data: Optional[models.FitbitData] = None,
 ) -> Optional[str]:
     """Create or update a Google Calendar event for a workout. Returns event ID or None."""
     creds = get_google_credentials(user_tokens, db)
@@ -103,7 +103,7 @@ def update_google_calendar_event(
         exercise_ids=all_exercise_ids,
     )
     description = calendar_utils.generate_calendar_description(
-        workout, fitbit_data, exercises_by_muscle, prs
+        workout, health_data, exercises_by_muscle, prs
     )
 
     event_body = {

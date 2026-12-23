@@ -244,9 +244,9 @@ def _compute_avg_duration(
         .all()
     )
     durations = []
-    for start_time, end_time, fitbit_ms in rows:
-        if fitbit_ms and fitbit_ms > 0:
-            durations.append(fitbit_ms / 60000)
+    for start_time, end_time, health_ms in rows:
+        if health_ms and health_ms > 0:
+            durations.append(health_ms / 60000)
         elif end_time and end_time > start_time:
             durations.append((end_time - start_time).total_seconds() / 60)
     return round(sum(durations) / len(durations), 1) if durations else None
@@ -463,9 +463,9 @@ async def get_session_durations(
         .all()
     )
     result = []
-    for start_time, end_time, fitbit_ms in rows:
-        if fitbit_ms and fitbit_ms > 0:
-            dur = fitbit_ms / 60000
+    for start_time, end_time, health_ms in rows:
+        if health_ms and health_ms > 0:
+            dur = health_ms / 60000
         elif end_time and end_time > start_time:
             dur = (end_time - start_time).total_seconds() / 60
         else:

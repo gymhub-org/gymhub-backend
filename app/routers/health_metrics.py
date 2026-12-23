@@ -32,7 +32,7 @@ def _last_synced_date(db: Session, user_id: str, model) -> Optional[str]:
 
 
 _FULL_SYNC_DAYS = 365
-# Re-fetch the last ~5 weeks on every incremental sync. Fitbit revises a day's
+# Re-fetch the last ~5 weeks on every incremental sync. health provider revises a day's
 # totals after the fact (the device syncs late, sleep stages finalize hours
 # later), so a 1-day overlap permanently strands any day that was first stored
 # incomplete. Time-series endpoints return the whole range in a single call, so
@@ -173,7 +173,7 @@ async def sync_health_data(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    """Smart incremental sync of Fitbit sleep and daily activity.
+    """Smart incremental sync of health provider sleep and daily activity.
 
     First call (or ``full=True``): fetches up to 365 days of history using batch
     APIs (~10 API calls). Subsequent calls: re-fetch a rolling overlap window so
@@ -186,10 +186,10 @@ async def sync_health_data(
     )
     provider = get_health_provider(db, user_tokens) if user_tokens else None
     if provider is None or not provider.is_connected():
-        return {"sleep_synced": 0, "days_synced": 0, "error": "Fitbit not connected"}
+        return {"sleep_synced": 0, "days_synced": 0, "error": "Health provider not connected"}
 
     from_date, to_date = _determine_sync_range(db, current_user.id, full=full)
-    logger.info("Fitbit health sync for user %s: %s → %s", current_user.id, from_date, to_date)
+    logger.info("Health sync for user %s: %s → %s", current_user.id, from_date, to_date)
 
     sleep_synced = 0
     days_synced = 0

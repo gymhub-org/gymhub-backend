@@ -31,7 +31,6 @@ def _build_user_schema(
         picture_url=user.picture_url,
         is_root=user.is_root,
         has_calendar=bool(user_tokens and user_tokens.selected_calendar_id),
-        fitbit_connected=bool(user_tokens and (user_tokens.fitbit_id or user_tokens.health_user_id)),
         health_connected=bool(user_tokens and user_tokens.health_user_id),
         health_reconnect_required=bool(
             user_tokens and user_tokens.fitbit_id and not user_tokens.health_user_id

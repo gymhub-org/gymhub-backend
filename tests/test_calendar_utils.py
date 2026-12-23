@@ -46,7 +46,7 @@ def test_normalise_muscle_unknown():
 def test_parse_description_basic():
     desc = "[GymHub]\nPecho - Press banca 50kg"
     result = parse_calendar_description(desc, {})
-    assert result["fitbit"] is None
+    assert result["health"] is None
     sets = result["sets"]
     assert len(sets) == 1
     s = sets[0]
@@ -79,7 +79,7 @@ def test_parse_description_fitbit_block():
         "AZM Peak: 10\n"
     )
     result = parse_calendar_description(desc, {})
-    fitbit = result["fitbit"]
+    fitbit = result["health"]
     assert fitbit is not None
     assert fitbit["calories"] == 350
     assert fitbit["heart_rate_avg"] == 140
@@ -106,21 +106,21 @@ def test_parse_description_pierna_expansion():
 def test_parse_description_empty():
     result = parse_calendar_description("", {})
     assert result["sets"] == []
-    assert result["fitbit"] is None
+    assert result["health"] is None
 
 
 def test_parse_description_fitbit_auto_sync():
     desc = "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n[Fitbit]\nCalorias: 400 kcal\n"
     result = parse_calendar_description(desc, {})
     assert result["sets"] == []
-    assert result["fitbit"] is not None
-    assert result["fitbit"]["calories"] == 400
+    assert result["health"] is not None
+    assert result["health"]["calories"] == 400
 
 
 def test_parse_description_fitbit_legacy_block():
     desc = "[GymHub]\nPecho - Press banca 50kg\n[Fitbit Metrics]\nCalorias: 300 kcal\n"
     result = parse_calendar_description(desc, {})
-    assert result["fitbit"]["calories"] == 300
+    assert result["health"]["calories"] == 300
     assert len(result["sets"]) == 1
 
 
@@ -334,7 +334,7 @@ def test_generate_calendar_description_with_fitbit():
     db.commit()
     db.refresh(workout)
 
-    desc = generate_calendar_description(workout, fitbit_data=fitbit)
+    desc = generate_calendar_description(workout, health_data=fitbit)
     assert "[Fitbit]" in desc
     assert "400" in desc
     assert "145" in desc

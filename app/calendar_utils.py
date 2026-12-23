@@ -151,13 +151,13 @@ def parse_calendar_description(
 ) -> Dict:
     """Parse a Google Calendar event description into exercise sets + Fitbit data."""
     if not description:
-        return {"sets": [], "fitbit": None}
+        return {"sets": [], "health": None}
 
     # Auto-synced Fitbit activity: save Fitbit metrics only, no exercise sets
     if "Actividad sincronizada automáticamente desde Fitbit" in description:
-        return {"sets": [], "fitbit": _parse_fitbit_section(description)}
+        return {"sets": [], "health": _parse_fitbit_section(description)}
 
-    fitbit_data = _parse_fitbit_section(description)
+    health_data = _parse_fitbit_section(description)
 
     if "[Fitbit]" in description:
         exercise_block = description.split("[Fitbit]")[0]
@@ -206,7 +206,7 @@ def parse_calendar_description(
                     "is_completed":  is_completed,
                 })
 
-    return {"sets": exercise_sets, "fitbit": fitbit_data}
+    return {"sets": exercise_sets, "health": health_data}
 
 
 def get_exercise_prs_as_of(
@@ -269,7 +269,7 @@ def get_exercise_prs_as_of(
 
 def generate_calendar_description(
     workout: "models.Workout",
-    fitbit_data: Optional["models.FitbitData"] = None,
+    health_data: Optional["models.FitbitData"] = None,
     all_exercises_by_muscle: Optional[Dict[str, List["models.Exercise"]]] = None,
     prs: Optional[Dict[str, Tuple[str, str]]] = None,
 ) -> str:
@@ -337,22 +337,22 @@ def generate_calendar_description(
 
             description += f"{line_text}\n"
 
-    if fitbit_data:
+    if health_data:
         description += "\n[Fitbit]\n"
-        description += f"Calorias: {fitbit_data.calories} kcal\n"
-        description += f"FC Media: {fitbit_data.heart_rate_avg} bpm\n"
-        description += f"Duracion: {fitbit_data.duration_ms // 60_000} min\n"
+        description += f"Calorias: {health_data.calories} kcal\n"
+        description += f"FC Media: {health_data.heart_rate_avg} bpm\n"
+        description += f"Duracion: {health_data.duration_ms // 60_000} min\n"
         # Only persist the activity_name when we have a real logId; placeholders
         # restored from a stale description would reintroduce "Walk" on every sync.
         stored_activity = (
-            fitbit_data.activity_name
-            if fitbit_data.fitbit_log_id
+            health_data.activity_name
+            if health_data.fitbit_log_id
             else "Weights"
         )
         description += f"Actividad: {stored_activity or 'Weights'}\n"
-        if fitbit_data.azm_fat_burn or fitbit_data.azm_cardio or fitbit_data.azm_peak:
-            description += f"AZM Fat Burn: {fitbit_data.azm_fat_burn}\n"
-            description += f"AZM Cardio: {fitbit_data.azm_cardio}\n"
-            description += f"AZM Peak: {fitbit_data.azm_peak}\n"
+        if health_data.azm_fat_burn or health_data.azm_cardio or health_data.azm_peak:
+            description += f"AZM Fat Burn: {health_data.azm_fat_burn}\n"
+            description += f"AZM Cardio: {health_data.azm_cardio}\n"
+            description += f"AZM Peak: {health_data.azm_peak}\n"
 
     return description.strip()
