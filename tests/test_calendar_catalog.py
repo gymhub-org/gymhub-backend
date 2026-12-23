@@ -265,3 +265,48 @@ async def test_an_exercise_name_shared_by_both_gluteo_muscles_is_reported_not_gu
     body = await _sync(client, auth_headers, [_event("shared", "[GymHub]\nPecho - Press banca 90kg\nGluteo - Puente de gluteo 20kg", "Pecho")])
     assert _stored(db, "shared") == before
     assert "kept unchanged" in body["message"]
+
+
+# The owner's oldest events were written by hand: muscle words in the title, prose lines.
+OWNER_PROSE = "Espalda y biceps\n\nRemo agarre corto 50-55kg\nCurl polea 20kg"
+OLD_FILTER_ONLY = "Espalda y biceps - martes\nRemo agarre corto 50-55kg\nCurl polea 20kg"
+
+
+def _workout_with_sets(db, user, event_id):
+    workout = models.Workout(
+        user_id=user.id, google_event_id=event_id, title="Espalda y biceps",
+        start_time=datetime(2026, 6, 2, 10), end_time=datetime(2026, 6, 2, 11),
+    )
+    db.add(workout)
+    db.flush()
+    exercise = models.Exercise(name="remo agarre corto", muscle_id=db.query(models.Muscle).filter_by(name="espalda").one().id)
+    db.add(exercise)
+    db.flush()
+    for value in ("50", "55"):
+        db.add(models.ExerciseSet(workout_id=workout.id, exercise_id=exercise.id, value=value, measurement="kg", is_completed=True))
+    db.commit()
+    return _stored(db, event_id)
+
+
+@pytest.mark.parametrize("description", [OWNER_PROSE, OLD_FILTER_ONLY])
+async def test_a_hand_written_event_keeps_its_workout_and_sets_through_a_full_sync(
+    client, auth_headers, db, user, seeded, description
+):
+    before = _workout_with_sets(db, user, "hand")
+    await _sync(client, auth_headers, [_event("hand", description, "Espalda y biceps")])
+    assert _stored(db, "hand") == before  # the event is listed, so it is never pruned nor emptied
+    assert len(before) == 2
+
+
+@pytest.mark.parametrize("description", [OWNER_PROSE, OLD_FILTER_ONLY])
+async def test_the_import_filter_never_rejects_what_it_accepted_before(client, auth_headers, db, user, seeded, description):
+    """Old filter: a " - " anywhere and a muscle name anywhere. OWNER_PROSE has no " - ": rejected both ways."""
+    await _sync(client, auth_headers, [_event("new-hand", description, "Espalda y biceps")])
+    created = db.query(models.Workout).filter(models.Workout.google_event_id == "new-hand").count()
+    assert created == (1 if description == OLD_FILTER_ONLY else 0)
+
+
+def test_has_workout_format_accepts_whatever_the_old_filter_accepted(db, seeded):
+    for description in (OLD_FILTER_ONLY, "pecho - hoy\nPress", "Entreno - Hombro 30kg", "Gluteos - algo"):
+        old = " - " in description and any(m in description.lower() for m in {m.name for m in db.query(models.Muscle)})
+        assert not old or calendar_utils.has_workout_format(db, description), description

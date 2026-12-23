@@ -67,13 +67,20 @@ def is_leg_day(title: str) -> bool:
 
 
 def has_workout_format(db: Session, description: str) -> bool:
-    """Whether some ``<muscle> - <exercise>`` line of ``description`` starts with a known muscle."""
-    for line in description.split("\n"):
-        line = re.sub(r"^[■✓✅•\-\*\s]+", "", re.sub(r"^\[GymHub\]", "", line.strip())).strip()
-        token = line.partition(" - ")[0]
-        if " - " in line and (resolve_muscles(db, token) or ambiguous_muscles(db, token)):
-            return True
-    return False
+    """Whether an untagged event description looks like a workout: it has a `` - `` and names a muscle.
+
+    Muscle words are read in any language (names and aliases of every locale, plus the legs
+    group) anywhere in the text, and the stored muscle names still match as plain substrings, so
+    nothing the previous Spanish-only filter accepted is rejected: hand-written events with the
+    muscles in a title line and prose below keep being imported.
+    """
+    if " - " not in description:
+        return False
+    lowered = description.lower()
+    if any(name.lower() in lowered for (name,) in db.query(models.Muscle.name)):
+        return True
+    known = catalog.muscle_vocabulary(db) | _LEG_GROUP_WORDS
+    return any(word in known for word in catalog.normalize(description).split())
 
 
 def _parse_line_weight(rest: str) -> Optional[Tuple[str, List[str], str]]:
