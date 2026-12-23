@@ -127,6 +127,26 @@ def _expand_set_values(value: str) -> List[str]:
     return parts if len(parts) > 1 else [value]
 
 
+def _require_existing_exercises(db: Session, sets) -> None:
+    """404 when any set references an exercise that is not in the catalog.
+
+    Without this check SQLite stores dangling references and PostgreSQL answers with an
+    IntegrityError (500) after the workout row was already flushed.
+    """
+    wanted = {es.exercise_id for es in sets}
+    if not wanted:
+        return
+    found = {
+        row[0]
+        for row in db.query(models.Exercise.id).filter(models.Exercise.id.in_(wanted)).all()
+    }
+    missing = sorted(wanted - found)
+    if missing:
+        raise HTTPException(
+            status_code=404, detail=f"Exercise not found: {', '.join(missing)}"
+        )
+
+
 @router.post("/create-calendar", response_model=dict)
 async def create_calendar(
     name: str = Query(..., description="Name for the new Google Calendar"),
@@ -254,6 +274,7 @@ async def create_workout(
     db: Session = Depends(database.get_db),
 ):
     """Create a new workout and sync it to Google Calendar if connected."""
+    _require_existing_exercises(db, workout.exercise_sets)
     db_workout = models.Workout(
         user_id=current_user.id,
         start_time=workout.start_time,
@@ -401,6 +422,7 @@ async def update_workout(
     )
     if not db_workout:
         raise HTTPException(status_code=404, detail="Workout not found")
+    _require_existing_exercises(db, workout_update.exercise_sets)
 
     db_workout.start_time = workout_update.start_time
     db_workout.end_time = workout_update.end_time

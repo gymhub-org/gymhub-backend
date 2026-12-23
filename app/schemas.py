@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 # Muscle Schemas
 class MuscleBase(BaseModel):
@@ -205,13 +205,30 @@ class WorkoutBase(BaseModel):
     end_time: datetime = Field(..., description="End time of the workout in ISO 8601 format")
     title: str = Field(..., description="Title or name of the workout")
 
+def _require_end_not_before_start(start_time: datetime, end_time: datetime) -> None:
+    if (start_time.tzinfo is None) != (end_time.tzinfo is None):
+        raise ValueError("start_time and end_time must both include a UTC offset or both omit it")
+    if end_time < start_time:
+        raise ValueError("end_time must not be earlier than start_time")
+
+
 class WorkoutCreate(WorkoutBase):
     """Schema for creating a new workout."""
     exercise_sets: List[ExerciseSetCreate] = Field([], description="List of exercise sets included in the workout")
 
+    @model_validator(mode="after")
+    def _check_time_range(self):
+        _require_end_not_before_start(self.start_time, self.end_time)
+        return self
+
 class WorkoutUpdate(WorkoutBase):
     """Schema for updating an existing workout."""
     exercise_sets: List[ExerciseSetCreate] = Field([], description="Updated list of exercise sets for the workout")
+
+    @model_validator(mode="after")
+    def _check_time_range(self):
+        _require_end_not_before_start(self.start_time, self.end_time)
+        return self
 
 class Workout(WorkoutBase):
     """Schema for returning workout details."""
@@ -417,9 +434,16 @@ class ChatMessageItem(BaseModel):
     content: str = Field(..., description="Message text content")
 
 
+class ChatMessageCreate(BaseModel):
+    """Payload to record a chat message. Only user/assistant turns may be stored: a stored
+    ``system`` message would be replayed to the model as trusted instructions."""
+    role: Literal["user", "assistant"] = Field(..., description="Message role: 'user' or 'assistant'")
+    content: str = Field(..., min_length=1, description="Message text content")
+
+
 class ChatMemoryCreate(BaseModel):
     """Payload to upsert a memory fact (by key) for the current user."""
-    key: str = Field(..., description="Short label, e.g. 'objetivo'")
+    key: str = Field(..., min_length=1, description="Short label, e.g. 'objetivo'")
     value: str = Field(..., description="Fact to remember")
 
 
