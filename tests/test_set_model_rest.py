@@ -266,3 +266,16 @@ async def test_legacy_rows_read_back_with_the_new_fields_empty(client, auth_head
 
     assert (row["value"], row["measurement"]) == ("3", "series")
     assert [row[k] for k in ("set_number", "reps", "weight_kg", "duration_s", "distance_m")] == [None] * 5
+
+
+@pytest.mark.anyio
+async def test_tracking_type_is_exposed_in_exercise_and_workout_reads(client, auth_headers, catalog):
+    listed = (await client.get("/exercises", headers=auth_headers)).json()
+    by_id = {e["id"]: e.get("tracking_type") for e in listed}
+    assert {kind: by_id[ex.id] for kind, ex in catalog.items()} == {kind: kind for kind in catalog}
+
+    sets = [{"exercise_id": catalog["duration"].id, "duration_s": 20}]
+    created = await client.post("/workouts", json=_body(sets), headers=auth_headers)
+    stored = await _stored(client, auth_headers, created.json()["id"])
+
+    assert stored[0]["exercise"]["tracking_type"] == "duration"

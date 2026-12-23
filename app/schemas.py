@@ -50,6 +50,11 @@ class Exercise(ExerciseBase):
     """Schema for returning exercise details."""
     id: str = Field(..., description="Unique identifier of the exercise")
     muscle: Optional[Muscle] = Field(None, description="Details of the associated muscle group")
+    tracking_type: Optional[str] = Field(
+        None,
+        description="What a set of this exercise records: 'weight_reps', 'reps', 'duration', "
+        "'weight_duration' or 'cardio'. Clients pick the set inputs from it.",
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
