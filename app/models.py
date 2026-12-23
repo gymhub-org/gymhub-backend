@@ -80,6 +80,7 @@ class Muscle(Base):
     id = Column(String, primary_key=True, default=generate_uuid)
     name = Column(String, unique=True, nullable=False) # e.g., "pecho", "hombro"
     slug = Column(String, nullable=True)  # English kebab-case identity; unique index made by catalog migrations
+    kind = Column(String, nullable=True, default="strength")  # 'strength' | 'cardio'
 
     exercises = relationship("Exercise", back_populates="muscle", cascade="all, delete-orphan")
 
@@ -108,6 +109,8 @@ class Exercise(Base):
     mechanic = Column(String, nullable=True)
     force = Column(String, nullable=True)
     category = Column(String, nullable=True)
+    # How its sets are logged: weight_reps | reps | duration | weight_duration | cardio (see app/set_model.py).
+    tracking_type = Column(String, nullable=True, default="weight_reps")
 
     muscle = relationship("Muscle", back_populates="exercises")
     sets = relationship("ExerciseSet", back_populates="exercise", cascade="all, delete-orphan")
@@ -123,6 +126,12 @@ class ExerciseSet(Base):
     value = Column(String, nullable=False)  # single weight per set, e.g. "45" or "42.5"
     measurement = Column(String, nullable=False) # e.g., "kg", "rep", "s"
     is_completed = Column(Boolean, default=False, nullable=False)
+    # Set model (spec 2.5): one row = one set. ``value`` / ``measurement`` above are the legacy pair.
+    set_number = Column(Integer, nullable=True)  # 1, 2, 3... inside that exercise in that workout
+    reps = Column(Integer, nullable=True)
+    weight_kg = Column(Float, nullable=True)
+    duration_s = Column(Float, nullable=True)
+    distance_m = Column(Float, nullable=True)
 
     workout = relationship("Workout", back_populates="exercise_sets")
     exercise = relationship("Exercise", back_populates="sets")
