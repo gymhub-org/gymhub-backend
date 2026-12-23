@@ -4,7 +4,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple, Union
 
 from sqlalchemy.orm import Session
 
-from . import catalog, models
+from . import catalog, models, set_notation
 from .set_values import normalize_set_value_piece
 
 # "Legs" is a group, not a catalog muscle: it expands to these four (by slug, in this order).
@@ -219,11 +219,18 @@ def parse_calendar_description(
         if not muscles and not candidates:
             continue  # Unrecognised token (e.g. "Sentadilla", "Swim") → skip
 
-        result = _parse_line_weight(rest)
-        if result is None:
-            continue
-
-        exercise_name, values, unit = result
+        # New notation (``40x10, 45x10``) is only tokenized here; the caller interprets the tokens
+        # once the exercise and its tracking type are known. Everything else is a legacy line.
+        notation = set_notation.tokenize(rest)
+        if notation is not None:
+            exercise_name, tokens = notation
+            values, unit = [None], None
+        else:
+            result = _parse_line_weight(rest)
+            if result is None:
+                continue
+            exercise_name, values, unit = result
+            tokens = None
 
         # An ambiguous muscle yields one entry per value with no muscle: the exercise decides.
         for muscle in muscles or [None]:
@@ -232,6 +239,7 @@ def parse_calendar_description(
                     "muscle_name":   muscle.name if muscle else None,
                     "muscle_candidates": [c.name for c in candidates],
                     "exercise_name": exercise_name,
+                    "tokens":        tokens,
                     "value":         val,
                     "measurement":   unit,
                     "is_completed":  is_completed,
@@ -380,7 +388,13 @@ def generate_calendar_description(
                     if any(v not in ("0", "0.0") for v in vals)
                 ]
                 line_text = f"✅ {_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
-                if parts:
+                # Sets that legacy text cannot hold (reps with a weight) print in the new notation;
+                # legacy rows, which have no reps, keep their legacy text.
+                exercise = exercise_objects.get(e_name)
+                notation = set_notation.format_sets(sets, exercise.tracking_type if exercise else None)
+                if notation:
+                    line_text += f" {notation}"
+                elif parts:
                     line_text += f" {' '.join(parts)}"
             else:
                 # Not completed (or no sets): show historical PR as the reference weight
