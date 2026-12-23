@@ -783,6 +783,7 @@ async def sync_all_from_calendar(
             )
 
     processed_count = 0
+    kept_unchanged_count = 0
     calendar_event_ids = set()
 
     muscle_map = {m.name.lower(): m for m in db.query(models.Muscle).all()}
@@ -836,6 +837,7 @@ async def sync_all_from_calendar(
             )
             .first()
         )
+        is_existing_workout = False
         if not workout:
             workout = models.Workout(
                 user_id=current_user.id,
@@ -850,10 +852,7 @@ async def sync_all_from_calendar(
             workout.start_time = start_dt
             workout.end_time = end_dt
             workout.title = event.get("summary", "Workout")
-            db.query(models.ExerciseSet).filter(
-                models.ExerciseSet.workout_id == workout.id
-            ).delete(synchronize_session=False)
-            db.flush()
+            is_existing_workout = True
 
         summary_title = event.get("summary", "Workout")
         sync_result = calendar_utils.parse_calendar_description(
@@ -864,7 +863,8 @@ async def sync_all_from_calendar(
         parsed_sets = sync_result["sets"]
         parsed_health_data = sync_result["health"]
 
-        sets_added_to_workout = 0
+        new_set_rows: list[dict] = []
+        skipped_set_lines = 0
         for ps in parsed_sets:
             muscle_obj = muscle_map.get(ps["muscle_name"].lower() if ps.get("muscle_name") else "")
             if not muscle_obj:
@@ -875,6 +875,7 @@ async def sync_all_from_calendar(
                     muscle_map[new_muscle.name.lower()] = new_muscle
                     muscle_obj = new_muscle
                 else:
+                    skipped_set_lines += 1
                     continue
 
             exercise_obj = exercise_map.get(ps["exercise_name"].lower())
@@ -897,26 +898,58 @@ async def sync_all_from_calendar(
                         "Sync: exercise '%s' not found, skipping (not root)",
                         ps["exercise_name"],
                     )
+                    skipped_set_lines += 1
                     continue
 
             for single_value in _expand_set_values(ps["value"]):
-                db.add(
-                    models.ExerciseSet(
-                        workout_id=workout.id,
-                        exercise_id=exercise_obj.id,
-                        value=single_value,
-                        measurement=ps["measurement"],
-                        is_completed=ps.get("is_completed", False),
-                    )
+                new_set_rows.append(
+                    {
+                        "exercise_id": exercise_obj.id,
+                        "value": single_value,
+                        "measurement": ps["measurement"],
+                        "is_completed": ps.get("is_completed", False),
+                    }
                 )
-                sets_added_to_workout += 1
+
+        # The event description is the source of truth only when it is fully understood.
+        # An empty/garbled description or lines we could not resolve would otherwise
+        # make the rewrite below silently drop sets that are stored in the database.
+        keep_existing_sets = is_existing_workout and (
+            skipped_set_lines > 0 or not new_set_rows
+        )
+        if is_existing_workout and not keep_existing_sets:
+            db.query(models.ExerciseSet).filter(
+                models.ExerciseSet.workout_id == workout.id
+            ).delete(synchronize_session=False)
+            db.flush()
+        if keep_existing_sets:
+            kept_set_count = (
+                db.query(models.ExerciseSet)
+                .filter(models.ExerciseSet.workout_id == workout.id)
+                .count()
+            )
+            if skipped_set_lines > 0 and kept_set_count > 0:
+                kept_unchanged_count += 1
+                logger.warning(
+                    "Calendar sync: workout %s kept unchanged, %s unrecognised set line(s)",
+                    workout.id,
+                    skipped_set_lines,
+                )
+            new_set_rows = []
+        else:
+            kept_set_count = 0
+        sets_added_to_workout = 0
+        for row in new_set_rows:
+            db.add(models.ExerciseSet(workout_id=workout.id, **row))
+            sets_added_to_workout += 1
+        has_weight_sets = sets_added_to_workout > 0 or kept_set_count > 0
 
         stale_walk_detected = False
         if parsed_health_data:
             # If the calendar description was populated by a previous sync with a
             # stale activity_name (e.g. "Walk" from the original bug), don't blindly
             # restore it for weights workouts — the bulk sync will determine it.
-            if sets_added_to_workout > 0:
+            if has_weight_sets:
                 parsed_activity = (parsed_health_data.get("activity_name") or "").lower()
                 if parsed_activity == "walk":
                     stale_walk_detected = True
@@ -938,7 +971,7 @@ async def sync_all_from_calendar(
                     "elevation_gain_m", existing_fd.elevation_gain_m
                 )
                 # For weights workouts, reset a stale "Walk" so it's not preserved
-                if sets_added_to_workout > 0 and existing_fd.activity_name and existing_fd.activity_name.lower() == "walk":
+                if has_weight_sets and existing_fd.activity_name and existing_fd.activity_name.lower() == "walk":
                     existing_fd.activity_name = "Unknown"
                 else:
                     existing_fd.activity_name = parsed_health_data.get(
@@ -955,7 +988,7 @@ async def sync_all_from_calendar(
                 )
             else:
                 new_activity_name = parsed_health_data.get("activity_name", "Unknown")
-                if sets_added_to_workout > 0 and new_activity_name.lower() == "walk":
+                if has_weight_sets and new_activity_name.lower() == "walk":
                     new_activity_name = "Unknown"
                 db.add(
                     models.FitbitData(
@@ -1027,6 +1060,11 @@ async def sync_all_from_calendar(
     msg = f"Successfully synced {processed_count} workouts from Google Calendar ({sync_type})"
     if deleted_count > 0:
         msg += f" (deleted {deleted_count} orphaned workouts)"
+    if kept_unchanged_count > 0:
+        msg += (
+            f" ({kept_unchanged_count} kept unchanged: "
+            "unrecognised exercise lines in the event)"
+        )
     _calendar_sync_log(
         "calendar_sync.completed",
         correlation_id,

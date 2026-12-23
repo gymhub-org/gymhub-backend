@@ -230,3 +230,156 @@ async def test_full_sync_does_not_delete_other_users_workouts(client, auth_heade
 
     assert resp.status_code == 200
     assert _event_ids(db, other.id) == ["other-evt"]
+
+
+# ---------------------------------------------------------------------------
+# C3: re-sync of an existing workout must not silently drop sets
+# ---------------------------------------------------------------------------
+
+
+def _catalog(db):
+    chest = models.Muscle(name="pecho")
+    db.add(chest)
+    db.flush()
+    bench = models.Exercise(name="press banca", muscle_id=chest.id)
+    fly = models.Exercise(name="aperturas", muscle_id=chest.id)
+    db.add_all([bench, fly])
+    db.commit()
+    return bench, fly
+
+
+def _workout_with_sets(db, user_id, event_id, exercises):
+    workout = _synced_workout(db, user_id, event_id)
+    for exercise, value in exercises:
+        db.add(
+            models.ExerciseSet(
+                workout_id=workout.id,
+                exercise_id=exercise.id,
+                value=value,
+                measurement="kg",
+            )
+        )
+    db.commit()
+    return workout
+
+
+def _event(event_id, description):
+    return {
+        "id": event_id,
+        "summary": "Chest day",
+        "description": description,
+        "status": "confirmed",
+        "start": {"dateTime": "2026-06-01T10:00:00Z"},
+        "end": {"dateTime": "2026-06-01T11:00:00Z"},
+    }
+
+
+def _sets_of(db, workout_id):
+    db.expire_all()
+    rows = (
+        db.query(models.Exercise.name, models.ExerciseSet.value)
+        .join(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
+        .filter(models.ExerciseSet.workout_id == workout_id)
+        .all()
+    )
+    return sorted((name, value) for name, value in rows)
+
+
+async def _resync(client, headers, event):
+    svc = _service(list_results=[{"items": [event], "nextSyncToken": "tok"}])
+    return await _sync(client, headers, svc)
+
+
+@pytest.mark.anyio
+async def test_resync_with_unknown_exercise_line_keeps_existing_sets(
+    client, auth_headers, db
+):
+    """Non-root: an unrecognised line must not make the sync drop stored sets."""
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+    description = "[GymHub]\nPecho - Press banca 80kg\nPecho - Aperturass 20kg\nPecho - Cruces 15kg"
+
+    resp = await _resync(client, auth_headers, _event("evt-1", description))
+
+    assert resp.status_code == 200
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "description",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("[GymHub]\n", id="tag-only"),
+        pytest.param("[GymHub]\nrandom notes without structure", id="garbled"),
+        pytest.param("[GymHub]\nSwim - Crawl 30min", id="unrecognised-muscle"),
+    ],
+)
+async def test_resync_with_empty_or_garbled_description_keeps_existing_sets(
+    client, auth_headers, db, description
+):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+
+    resp = await _resync(client, auth_headers, _event("evt-1", description))
+
+    assert resp.status_code == 200
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+
+
+@pytest.mark.anyio
+async def test_resync_with_fully_recognised_description_replaces_sets(
+    client, auth_headers, db
+):
+    """The edit path still works: a clean description is the new source of truth."""
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+    description = "[GymHub]\nPecho - Press banca 90kg"
+
+    resp = await _resync(client, auth_headers, _event("evt-1", description))
+
+    assert resp.status_code == 200
+    assert _sets_of(db, workout.id) == [("press banca", "90")]
+
+
+@pytest.mark.anyio
+async def test_resync_reports_workouts_kept_unchanged_because_of_unrecognised_lines(
+    client, auth_headers, db
+):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, _ = _catalog(db)
+    _workout_with_sets(db, user.id, "evt-1", [(bench, "80")])
+    description = "[GymHub]\nPecho - Press banca 80kg\nPecho - Cruces 15kg"
+
+    resp = await _resync(client, auth_headers, _event("evt-1", description))
+
+    assert "1 kept unchanged" in resp.json()["message"]
+
+
+@pytest.mark.anyio
+async def test_sync_is_idempotent_for_the_same_event(client, auth_headers, db):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    _catalog(db)
+    description = "[GymHub]\nPecho - Press banca 80kg\nPecho - Aperturas 20kg\n[Fitbit]\nCalorías: 300"
+    event = _event("evt-1", description)
+
+    for _ in range(2):
+        resp = await _resync(client, auth_headers, event)
+        assert resp.status_code == 200
+
+    workout = (
+        db.query(models.Workout).filter(models.Workout.google_event_id == "evt-1").one()
+    )
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+    assert (
+        db.query(models.FitbitData).filter(models.FitbitData.workout_id == workout.id).count()
+        <= 1
+    )
