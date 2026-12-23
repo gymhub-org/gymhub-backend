@@ -62,6 +62,17 @@ Still open:
 - [ ] i18n (Spanish / English) for API messages and errors.
 - [ ] Decouple the exercise catalog from the owner's Google Calendar without
       losing past workout history: catalog + aliases, then import/mapping, then
-      remove the calendar dependency.
+      remove the calendar dependency. Spec: `docs/new-implementations/exercise-catalog.md`
+      in gymhub-org/.github. Phase 1: [x] 1a `app/catalog/` package and backfill (rollback:
+      revert the code, the new tables and nullable columns are inert); [ ] 1b catalog API;
+      1c-1h (AI resolver, set model, validation, analytics, cardio, clients) are open.
+- [ ] Catalog: exercises inserted after startup get their slug and `es` name row from the insert hooks,
+      but a row inserted by raw SQL only gets them at the next start (backfill is idempotent).
+      Spec 2.1 says legacy exercises get one `primary` `exercise_muscles` row; PR 1a does not
+      create them (spec 4a does, together with the rest of the table's data).
+- [ ] **Pre-flight for the catalog and set-model PRs (production, read-only, owner)**: distribution of
+      `measurement`, rows whose `value` is not a number, exercise and set counts, the `cardio`
+      exercise and its sets, `\d exercises` and `\d exercise_sets` (constraint names for Phase 3c).
+      Numbers are pending.
 - [ ] Map an open exercise library (e.g. wger or free-exercise-db) onto the
       current exercises.
