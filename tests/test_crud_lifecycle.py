@@ -582,7 +582,6 @@ async def test_unauthenticated_calls_get_401(entity, operation, token, world):
 
 
 @pytest.mark.anyio
-@pytest.mark.xfail(strict=True, reason="POST /weight/ stores any string as the date (e.g. 'not-a-date')")
 async def test_weight_rejects_a_malformed_date(client, auth_headers):
     response = await client.post("/weight/", headers=auth_headers, json={"date": "not-a-date", "weight_kg": 70})
     assert response.status_code == 422

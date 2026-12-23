@@ -1,4 +1,5 @@
-from datetime import datetime
+import re
+from datetime import date as _date, datetime
 from enum import Enum
 from typing import List, Literal, Optional
 
@@ -309,8 +310,21 @@ class MaxLift(BaseModel):
     date: datetime
 
 # Weight Log Schemas
+_ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
 class WeightLogCreate(BaseModel):
     date: str = Field(..., description="Date of the entry (YYYY-MM-DD)")
+
+    @field_validator("date")
+    @classmethod
+    def _check_date(cls, value: str) -> str:
+        """Only real calendar days in YYYY-MM-DD, the format every client sends."""
+        if not _ISO_DAY.match(value):
+            raise ValueError("date must be YYYY-MM-DD")
+        _date.fromisoformat(value)  # rejects 2026-02-30
+        return value
+
     weight_kg: float = Field(..., description="Body weight in kilograms", gt=0, le=500)
     body_fat_pct: Optional[float] = Field(None, description="Body fat percentage", ge=1, le=70)
 
