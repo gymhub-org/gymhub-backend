@@ -9,7 +9,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, calendar_utils, database, models, schemas
+from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
@@ -576,21 +576,19 @@ async def test_parse_calendar_events(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendar events: {str(e)}")
 
-    muscle_map = {m.name.lower(): m.id for m in db.query(models.Muscle).all()}
-
     results = []
     for event in events:
         desc = event.get("description", "")
         summary = event.get("summary", "Workout")
 
         is_gymhub_tagged = "[GymHub]" in desc or "[gymhub]" in desc.lower()
-        has_workout_format = " - " in desc and any(m in desc.lower() for m in muscle_map)
-        is_leg_day = "pierna" in summary.lower()
+        has_workout_format = calendar_utils.has_workout_format(db, desc)
+        is_leg_day = calendar_utils.is_leg_day(summary)
 
         if not (is_gymhub_tagged or has_workout_format or is_leg_day):
             continue
 
-        sync_result = calendar_utils.parse_calendar_description(desc, muscle_map, title=summary)
+        sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary)
         results.append(
             {
                 "id": event.get("id"),
@@ -760,7 +758,7 @@ async def sync_all_from_calendar(
     calendar_event_ids = set()
 
     muscle_map = {m.name.lower(): m for m in db.query(models.Muscle).all()}
-    exercise_map = {e.name.lower(): e for e in db.query(models.Exercise).all()}
+    locale = catalog.resolve_locale(user_locale=current_user.locale)
 
     for event in all_events:
         desc = event.get("description", "")
@@ -781,7 +779,7 @@ async def sync_all_from_calendar(
             continue
 
         is_gymhub_tagged = "[GymHub]" in desc or "[gymhub]" in desc.lower()
-        has_workout_format = " - " in desc and any(m in desc.lower() for m in muscle_map)
+        has_workout_format = calendar_utils.has_workout_format(db, desc)
 
         if not is_gymhub_tagged and not has_workout_format:
             continue
@@ -828,11 +826,7 @@ async def sync_all_from_calendar(
             is_existing_workout = True
 
         summary_title = event.get("summary", "Workout")
-        sync_result = calendar_utils.parse_calendar_description(
-            desc,
-            {name.lower(): m.id for name, m in muscle_map.items()},
-            title=summary_title,
-        )
+        sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary_title)
         parsed_sets = sync_result["sets"]
         parsed_health_data = sync_result["health"]
 
@@ -851,7 +845,18 @@ async def sync_all_from_calendar(
                     skipped_set_lines += 1
                     continue
 
-            exercise_obj = exercise_map.get(ps["exercise_name"].lower())
+            resolution = catalog.resolve_exercise(
+                db, ps["exercise_name"], locale=locale, muscle_id=muscle_obj.id
+            )
+            if resolution.status == catalog.AMBIGUOUS:
+                logger.warning(
+                    "Sync: exercise '%s' matches %s exercises, skipping the line",
+                    ps["exercise_name"],
+                    len(resolution.candidates),
+                )
+                skipped_set_lines += 1
+                continue
+            exercise_obj = resolution.match
             if not exercise_obj:
                 if current_user.is_root == 1:
                     new_ex = models.Exercise(
@@ -860,7 +865,6 @@ async def sync_all_from_calendar(
                     db.add(new_ex)
                     db.flush()
                     exercise_obj = new_ex
-                    exercise_map[new_ex.name.lower()] = new_ex
                     logger.info(
                         "Sync (Root): created exercise '%s' for muscle '%s'",
                         new_ex.name,
