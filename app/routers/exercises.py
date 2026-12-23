@@ -179,16 +179,50 @@ async def update_muscle(
     return db_muscle
 
 
+def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], label: str) -> None:
+    """409 when any set (of any user) references one of ``exercise_ids``.
+
+    Deleting a catalog item cascades to every user's sets, which is silent data loss for
+    users the root cannot see. ``reset-all`` is the only explicit wipe.
+    """
+    if not exercise_ids:
+        return
+    sets_count, users_count = (
+        db.query(
+            func.count(models.ExerciseSet.id),
+            func.count(func.distinct(models.Workout.user_id)),
+        )
+        .join(models.Workout, models.Workout.id == models.ExerciseSet.workout_id)
+        .filter(models.ExerciseSet.exercise_id.in_(exercise_ids))
+        .one()
+    )
+    if sets_count:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{label} is in use by {sets_count} set(s) from {users_count} user(s); "
+                "nothing was deleted"
+            ),
+        )
+
+
 @router.delete("/muscles/{muscle_id}")
 async def delete_muscle(
     muscle_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
-    """Root-only: deletes a muscle group and all its exercises (cascade)."""
+    """Root-only: deletes a muscle group and its exercises; 409 if any of them has sets."""
     db_muscle = db.query(models.Muscle).filter(models.Muscle.id == muscle_id).first()
     if not db_muscle:
         raise HTTPException(status_code=404, detail="Muscle not found")
+    exercise_ids = [
+        row[0]
+        for row in db.query(models.Exercise.id)
+        .filter(models.Exercise.muscle_id == muscle_id)
+        .all()
+    ]
+    _raise_if_sets_use_exercises(db, exercise_ids, f"Muscle group '{db_muscle.name}'")
     db.delete(db_muscle)
     db.commit()
     return {"message": f"Muscle group '{db_muscle.name}' deleted"}
@@ -229,10 +263,11 @@ async def delete_exercise(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
-    """Root-only: deletes an exercise and all its associated sets (cascade)."""
+    """Root-only: deletes an exercise; 409 if any user has sets for it."""
     db_exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
     if not db_exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
+    _raise_if_sets_use_exercises(db, [db_exercise.id], f"Exercise '{db_exercise.name}'")
     db.delete(db_exercise)
     db.commit()
     return {"message": f"Exercise '{db_exercise.name}' deleted"}

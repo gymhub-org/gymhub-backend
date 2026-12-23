@@ -1,8 +1,8 @@
 """Root catalog deletes and their effect on other users' data (audit C2).
 
-`DELETE /exercises/{id}` and `DELETE /muscles/{id}` are documented to cascade to every
-user's sets; those tests pin that behavior. `POST /exercises/reset-all` must leave the
-database consistent for the users it does not own (no orphan sets, workouts still load).
+`DELETE /exercises/{id}` and `DELETE /muscles/{id}` answer 409 while any set (of any
+user) references the item. `POST /exercises/reset-all` is the explicit wipe and must leave
+the database consistent for the users it does not own (no orphan sets, workouts still load).
 """
 from datetime import datetime
 
@@ -75,25 +75,62 @@ async def _workouts_of(client, user):
 
 
 # ---------------------------------------------------------------------------
-# DELETE /exercises/{id}: documented cascade to every user's sets (pinned)
+# DELETE /exercises/{id} and /muscles/{id}: refused (409) while any set uses them
 # ---------------------------------------------------------------------------
 
 
+def _exists(db, model, item_id):
+    db.expire_all()
+    return db.query(model).filter(model.id == item_id).first() is not None
+
+
 @pytest.mark.anyio
-async def test_delete_exercise_removes_other_users_sets_of_that_exercise_only(
+async def test_delete_exercise_used_by_another_user_is_409_and_deletes_nothing(
     client, root_headers, db
 ):
     _, _, bench, row = _catalog(db)
     other = _make_user(db, "other@test.com")
-    workout = _workout_with_sets(db, other, [bench, row])
+    second = _make_user(db, "second@test.com")
+    workout = _workout_with_sets(db, other, [bench, bench, row])
+    _workout_with_sets(db, second, [bench])
+
+    resp = await client.delete(f"/exercises/{bench.id}", headers=root_headers)
+
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert "3 set(s)" in detail and "2 user(s)" in detail
+    assert _exists(db, models.Exercise, bench.id)
+    assert _set_exercise_names(db, workout.id) == ["press banca", "press banca", "remo"]
+    workouts = await _workouts_of(client, other)
+    assert len(workouts[0]["exercise_sets"]) == 3
+
+
+@pytest.mark.anyio
+async def test_delete_exercise_used_only_by_root_is_409(client, root_headers, db):
+    _, _, bench, _ = _catalog(db)
+    root = db.query(models.User).filter(models.User.email == "root@test.com").one()
+    _workout_with_sets(db, root, [bench])
+
+    resp = await client.delete(f"/exercises/{bench.id}", headers=root_headers)
+
+    assert resp.status_code == 409
+    assert "1 set(s)" in resp.json()["detail"] and "1 user(s)" in resp.json()["detail"]
+    assert _exists(db, models.Exercise, bench.id)
+
+
+@pytest.mark.anyio
+async def test_delete_unused_exercise_succeeds_and_reads_back_as_gone(
+    client, root_headers, db
+):
+    _, _, bench, row = _catalog(db)
+    other = _make_user(db, "other@test.com")
+    _workout_with_sets(db, other, [row])  # another exercise is used, this one is not
 
     resp = await client.delete(f"/exercises/{bench.id}", headers=root_headers)
 
     assert resp.status_code == 200
-    assert _set_exercise_names(db, workout.id) == ["remo"]
-    workouts = await _workouts_of(client, other)
-    assert [w["id"] for w in workouts] == [workout.id]
-    assert [s["exercise"]["name"] for s in workouts[0]["exercise_sets"]] == ["remo"]
+    assert not _exists(db, models.Exercise, bench.id)
+    assert _exists(db, models.Exercise, row.id)
 
 
 @pytest.mark.anyio
@@ -106,13 +143,8 @@ async def test_delete_exercise_twice_is_404_the_second_time(client, root_headers
     assert (first.status_code, second.status_code) == (200, 404)
 
 
-# ---------------------------------------------------------------------------
-# DELETE /muscles/{id}: documented cascade through its exercises (pinned)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.anyio
-async def test_delete_muscle_removes_other_users_sets_of_its_exercises_only(
+async def test_delete_muscle_with_used_exercise_is_409_and_deletes_nothing(
     client, root_headers, db
 ):
     chest, _, bench, row = _catalog(db)
@@ -121,11 +153,51 @@ async def test_delete_muscle_removes_other_users_sets_of_its_exercises_only(
 
     resp = await client.delete(f"/muscles/{chest.id}", headers=root_headers)
 
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert "1 set(s)" in detail and "1 user(s)" in detail
+    assert _exists(db, models.Muscle, chest.id)
+    assert _exists(db, models.Exercise, bench.id)
+    assert _set_exercise_names(db, workout.id) == ["press banca", "remo"]
+
+
+@pytest.mark.anyio
+async def test_delete_muscle_used_by_root_is_409(client, root_headers, db):
+    chest, _, bench, _ = _catalog(db)
+    root = db.query(models.User).filter(models.User.email == "root@test.com").one()
+    _workout_with_sets(db, root, [bench])
+
+    resp = await client.delete(f"/muscles/{chest.id}", headers=root_headers)
+
+    assert resp.status_code == 409
+    assert _exists(db, models.Muscle, chest.id)
+
+
+@pytest.mark.anyio
+async def test_delete_unused_muscle_removes_it_and_its_exercises(client, root_headers, db):
+    chest, back, bench, row = _catalog(db)
+    other = _make_user(db, "other@test.com")
+    _workout_with_sets(db, other, [row])  # only the other muscle is in use
+
+    resp = await client.delete(f"/muscles/{chest.id}", headers=root_headers)
+
     assert resp.status_code == 200
-    assert db.query(models.Exercise).filter(models.Exercise.id == bench.id).first() is None
-    assert _set_exercise_names(db, workout.id) == ["remo"]
-    workouts = await _workouts_of(client, other)
-    assert [s["exercise"]["name"] for s in workouts[0]["exercise_sets"]] == ["remo"]
+    assert not _exists(db, models.Muscle, chest.id)
+    assert not _exists(db, models.Exercise, bench.id)
+    assert _exists(db, models.Muscle, back.id)
+
+
+@pytest.mark.anyio
+async def test_cleanup_unused_still_deletes_only_unused_exercises(client, root_headers, db):
+    _, _, bench, row = _catalog(db)
+    other = _make_user(db, "other@test.com")
+    _workout_with_sets(db, other, [row])
+
+    resp = await client.post("/exercises/cleanup-unused", headers=root_headers)
+
+    assert resp.status_code == 200
+    assert not _exists(db, models.Exercise, bench.id)
+    assert _exists(db, models.Exercise, row.id)
 
 
 # ---------------------------------------------------------------------------
