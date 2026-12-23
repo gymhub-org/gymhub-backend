@@ -6,7 +6,13 @@
 > - [x] **C2** Root catalog deletes: `reset-all` fixed; `DELETE /exercises/{id}` and `DELETE /muscles/{id}` answer 409 while sets reference the item
 > - [x] **H3** Input validation: `days` overflow, inverted workout dates, unknown exercise ids, assistant roles, empty payloads and maximum lengths, set value validation; profile height bounds pinned (already enforced)
 >
-> Everything else (H1, H2, H4-H7, M1-M6, Low, and the CRUD lifecycle matrix of Appendix B) is still open.
+> **Closed by the phase 2 PR (`test/crud-lifecycle-matrix`):**
+> - [x] **Appendix B** CRUD lifecycle matrix (`tests/test_crud_lifecycle.py`) for all 9 entities, with a second regular user fixture (`user_b_headers`)
+> - [x] **M1** cross-user reads, updates and deletes pinned per entity (404 for workouts, weight and memory; 403 for exercise requests and root-only writes)
+> - [x] **Appendix A** 401 (no token, invalid token) on all 70 protected routes and 403 on all 15 root routes (`tests/test_route_auth_matrix.py`); every one of the 76 endpoints is in the covered list guarded by `tests/test_endpoint_coverage.py`
+> - [ ] 5 bugs found by the new tests are pinned as `xfail(strict=True)`, not fixed (see "Bugs found in phase 2" at the end)
+>
+> Everything else (H1, H2, H4-H7, M2-M6, Low) is still open.
 
 ---
 
@@ -166,7 +172,9 @@ Columns: **Auth** = dependency (`user` = `get_current_user`, `root` = `get_curre
 Caveats: (1) the 404 column shows that a 404 was returned, **not** that it was for another user's resource (cross-user cases are listed in M1). (2) 401 `n/n` on a `user` route means no test sends a missing or invalid token there; they rely on the shared `get_current_user` dependency, which is tested via `/auth/me` and `/workouts`. (3) The 403 column only checks the status, not that data was unchanged.
 
 **Totals: 76 endpoints, 0 with no test at all, 7 fully covered, 69 partially covered.** Missing happy path: `GET /workouts/{workout_id}` (only the 404 is tested, via `google_health_routers`).
-Pattern of the gaps: 401 without/with bad token is tested on few of the 70 authenticated routes (19 have a no-token test, 5 a bad-token test, 22 have either), 422 on read endpoints with `days` is never tested (see H3), and `403` is missing for `reject`, `admin-edit` and `reformat-all`.
+**Update after phase 2:** the 401 (no/invalid token) and 403 (non-root) columns are now `y` for every applicable row, because `test_route_auth_matrix.py` derives them from the dependency tree of each route (70 protected, 15 of them root-only, 6 public listed explicitly). `GET /workouts/{workout_id}` has a happy path. `endpoint_coverage.py` lists all 76 endpoints and `test_endpoint_coverage.py` fails when a routed METHOD + path is not in it. The 404 and 422 columns, and the "other user" cases, are covered for the CRUD entities only (see Appendix B); the rest of the table above is the phase 0 measurement and was not re-measured.
+
+Pattern of the gaps (before phase 2): 401 without/with bad token is tested on few of the 70 authenticated routes (19 have a no-token test, 5 a bad-token test, 22 have either), 422 on read endpoints with `days` is never tested (see H3), and `403` is missing for `reject`, `admin-edit` and `reformat-all`.
 
 | Method | Path | Auth | Happy | 401 no/bad | 403 | 404 | 422 | Test files | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -265,7 +273,9 @@ Measured with the same recorder (501 tests), now logging the test id and order. 
 | user profile (`/auth/me`) | n/a | **0** | n/a | n/a | n/a | n/a | **0** | 6 | 0 |
 | feedback | 1 | n/a | n/a | n/a | n/a | n/a | **0** | 1 | 1 |
 
-Findings from the table:
+**After phase 2** every cell above is covered by `tests/test_crud_lifecycle.py` except those that do not apply: weight and assistant memory are upserts (update = second POST, no "update missing"), assistant history has only "clear all" (idempotent, 204 twice), the profile has no create/delete, feedback has no update/delete, and muscles/exercises are root-only catalogs (a regular user gets 403 and may read). Each omission is explained in the file. The "before" numbers are kept below for the record.
+
+Findings from the table (before phase 2):
 - **No entity has "update → read back" nor "delete → read gives 404" nor "delete twice".** Updates and deletes are verified only through the response body, which can be right while the DB is not (this matters most for C3/C2: destructive rewrites go unnoticed).
 - **Catalog (muscles, exercises)** has no create→read check at all: tests assert the POST response only.
 - `weight`, `memory`, `history`, `profile`, `feedback` accept incomplete/invalid input untested (and probes showed invalid roles, negative heights, reversed workout dates are accepted).
@@ -285,3 +295,15 @@ Findings from the table:
 | CRUD (4.4.4) | See Appendix B | App. B, M1 |
 | Known errors / domain (4.4.5) | Domain risks not targeted: time zones and all-day events, DST, ISO week 53, wearable late-arriving data, provider id uniqueness, quota exhaustion. Each bug found here should become a regression test first | H4, H5, H7, M5 |
 | Coverage false security (4.4.6) | 93 % lines yet the probes found a 500 (`days` overflow), accepted invalid data and a destructive sync with no test; branch coverage not measured; line-covered routes still lack 401/403/404/422 cases (7 of 76 endpoints fully covered) | Coverage table, endpoint matrix, Low |
+
+## Bugs found in phase 2 (pinned as `xfail(strict=True)` in `tests/test_crud_lifecycle.py`)
+
+| Test | Behavior today | Expected |
+|---|---|---|
+| `test_weight_rejects_a_malformed_date` | `POST /weight/` stores `"not-a-date"` as the date (201) | 422 |
+| `test_exercise_request_update_rejects_unknown_muscle` | `PUT /exercise-requests/{id}` accepts a `muscle_id` that does not exist (200) | 404 or 422 |
+| `test_exercise_request_update_rejects_empty_name` | `PUT /exercise-requests/{id}` accepts `exercise_name: ""` (200) | 400 or 422 |
+| `test_exercise_request_create_rejects_blank_name` | `POST /exercise-requests` accepts `"   "` and stores `""` (201) | 400 or 422 |
+| `test_feedback_message_has_a_length_limit` | `POST /feedback/` accepts 100 000 characters (201) | 422 above a maximum |
+
+Noted, not pinned (product call): `POST /workouts` accepts an empty title and an empty set list.
