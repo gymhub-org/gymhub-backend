@@ -20,6 +20,15 @@ _LINE = re.compile(rf"^(?P<name>.+?)\s+(?P<tail>{_TOKEN}(?:\s*[;,]\s*{_TOKEN})*)
 _PIECE = re.compile(
     rf"^(?P<a>{_NUM})(?:\s?(?P<au>kg|s))?(?:x(?P<b>{_NUM})(?:\s?(?P<bu>kg|s))?)?$", re.I
 )
+# Cardio: minutes with an optional distance (``30min 5.2km``) or a lone distance (``5.2km``). A lone
+# ``13min`` is the legacy form and is not tokenized.
+_CARDIO_TOKEN = rf"(?:{_NUM}\s?min(?:\s+{_NUM}\s?km)?|{_NUM}\s?km)"
+_CARDIO_LINE = re.compile(
+    rf"^(?P<name>.+?)\s+(?P<tail>{_CARDIO_TOKEN}(?:\s*[;,]\s*{_CARDIO_TOKEN})*)$", re.I
+)
+_CARDIO_PIECE = re.compile(
+    rf"^(?:(?P<min>{_NUM})\s?min(?:\s+(?P<km>{_NUM})\s?km)?|(?P<only>{_NUM})\s?km)$", re.I
+)
 _PR = re.compile(r"\s+pr\s+[\d\.\,\']+\s*[a-zA-Z]*\s*$", re.I)
 
 
@@ -41,6 +50,33 @@ def _split(tail: str) -> List[str]:
     return pieces
 
 
+def _tokenize_cardio(rest: str) -> Optional[Tuple[str, List[Dict[str, Optional[str]]]]]:
+    found = _CARDIO_LINE.match(rest)
+    if not found:
+        return None
+    tokens = []
+    for piece in _split(found.group("tail")):
+        parts = _CARDIO_PIECE.match(piece)
+        if not parts:
+            return None
+        if parts.group("only"):
+            tokens.append({"a": _plain(parts.group("only")), "a_unit": "km", "b": None, "b_unit": None})
+        else:
+            km = parts.group("km")
+            tokens.append(
+                {
+                    "a": _plain(parts.group("min")),
+                    "a_unit": "min",
+                    "b": _plain(km) if km else None,
+                    "b_unit": "km" if km else None,
+                }
+            )
+    if len(tokens) < 2 and tokens[0]["a_unit"] == "min" and tokens[0]["b"] is None:
+        return None  # a lone "13min" is the legacy form
+    name = found.group("name").strip().lower().rstrip("- ").strip()
+    return (name, tokens) if name else None
+
+
 def tokenize(rest: str) -> Optional[Tuple[str, List[Dict[str, Optional[str]]]]]:
     """Split the text after ``Muscle - `` into ``(exercise name, raw tokens)``, or ``None``.
 
@@ -49,6 +85,9 @@ def tokenize(rest: str) -> Optional[Tuple[str, List[Dict[str, Optional[str]]]]]:
     ``50kg`` or ``40s`` stays a legacy line.
     """
     rest = _PR.sub("", rest.replace("~", "")).strip()
+    cardio = _tokenize_cardio(rest)
+    if cardio is not None:
+        return cardio
     found = _LINE.match(rest)
     if not found:
         return None
@@ -116,6 +155,12 @@ def _expand(token: Dict[str, Optional[str]], kind: str) -> List[Dict[str, Option
         if b is None or au not in (None, "kg") or bu not in (None, "s"):
             raise ValueError("weight_duration reads weight x seconds")
         return [{**none, "weight_kg": a, "duration_s": b}]
+    if kind == "cardio":
+        if au == "km" and b is None:
+            return [{**none, "distance_m": a * 1000}]
+        if au == "min" and bu in (None, "km") and (b is None) == (bu is None):
+            return [{**none, "duration_s": a * 60, "distance_m": b * 1000 if b is not None else None}]
+        raise ValueError("cardio reads minutes, kilometres or minutes and kilometres")
     raise ValueError(f"{kind} has no Calendar set notation")
 
 
@@ -150,6 +195,8 @@ def format_sets(sets: Sequence, tracking_type: Optional[str]) -> Optional[str]:
     other types print the explicit units (``10kgx8``, ``20kgx30s``) that every type can read.
     """
     ordered = sorted(sets, key=lambda s: s.set_number or 0)
+    if tracking_type == "cardio":
+        return _format_cardio(ordered)
     if not ordered or not all(_new_shape(s) for s in ordered):
         return None
     pieces = []
@@ -161,4 +208,21 @@ def format_sets(sets: Sequence, tracking_type: Optional[str]) -> Optional[str]:
             pieces.append(f"{weight}x{s.reps}")
         else:
             pieces.append(f"{weight}kgx{s.reps}")
+    return ", ".join(pieces)
+
+
+def _format_cardio(ordered: Sequence) -> Optional[str]:
+    """``30min 5.2km`` per set; ``None`` (legacy ``13min``) when no set has a distance."""
+    if not any(s.distance_m is not None for s in ordered):
+        return None
+    pieces = []
+    for s in ordered:
+        parts = []
+        if s.duration_s is not None:
+            parts.append(f"{format_number(s.duration_s / 60)}min")
+        if s.distance_m is not None:
+            parts.append(f"{format_number(s.distance_m / 1000)}km")
+        if not parts:
+            return None
+        pieces.append(" ".join(parts))
     return ", ".join(pieces)

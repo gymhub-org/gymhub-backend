@@ -27,6 +27,11 @@ TOKENIZE = [
     ("farmer walk 20kgx30s", "farmer walk", [tok("20", "30", au="kg", bu="s")]),
     ("Press Banca 40X10", "press banca", [tok("40", "10")]),
     ("press banca 80x10 pr 90kg", "press banca", [tok("80", "10")]),
+    ("cardio 30min 5.2km", "cardio", [tok("30", "5.2", au="min", bu="km")]),
+    ("cardio 30 min 5,2 km", "cardio", [tok("30", "5.2", au="min", bu="km")]),
+    ("cardio 12.5min 3'4km", "cardio", [tok("12.5", "3.4", au="min", bu="km")]),
+    ("cardio 5.2km", "cardio", [tok("5.2", au="km")]),
+    ("cardio 13min; 30min 5.2km", "cardio", [tok("13", au="min"), tok("30", "5.2", au="min", bu="km")]),
 ]
 
 
@@ -39,6 +44,7 @@ LEGACY_TEXT = [
     "press banca 50kg", "press banca 50-55kg", "press banca 42.5kg", "remo agarre corto 50-55kg", "curl polea 20kg",
     "abdominales 12-25reps", "plancha 40s", "cardio 13min", "press banca x4", "sentadilla 80kg x4",
     "femoral30-25kg", "press banca", "sentadilla 80", "press banca 15kg-13kg",
+    "cardio 13min", "cardio 13 min", "cardio 13-20min",
 ]
 
 
@@ -65,6 +71,9 @@ INTERPRET = [
     ("weight_duration", [tok("20", "30", au="kg", bu="s")], [row(weight_kg=20.0, duration_s=30.0)]),
     ("weight_duration", [tok("20", "30")], [row(weight_kg=20.0, duration_s=30.0)]),
     (None, [tok("40", "10")], [row(reps=10, weight_kg=40.0)]),  # no tracking type counts as weight_reps
+    ("cardio", [tok("30", "5.2", au="min", bu="km")], [row(duration_s=1800.0, distance_m=5200.0)]),
+    ("cardio", [tok("5.2", au="km")], [row(distance_m=5200.0)]),
+    ("cardio", [tok("13", au="min"), tok("20", "3", au="min", bu="km")], [row(duration_s=780.0), row(duration_s=1200.0, distance_m=3000.0)]),
 ]
 
 
@@ -83,6 +92,10 @@ INVALID = [
     ("duration", [tok("3", "20", bu="kg")]),
     ("weight_duration", [tok("20")]),
     ("cardio", [tok("3", "10")]),
+    ("weight_reps", [tok("30", "5.2", au="min", bu="km")]),  # minutes and kilometres belong to cardio only
+    ("duration", [tok("30", "5.2", au="min", bu="km")]),
+    ("reps", [tok("5.2", au="km")]),
+    ("cardio", [tok("30", "5.2", au="min", bu="kg")]),
     ("reps", [tok("0", "10")]),
     ("reps", [tok("101", "10")]),
     ("weight_reps", [tok("40", "1001")]),  # over the reps limit
@@ -94,6 +107,13 @@ INVALID = [
 def test_tokens_that_do_not_fit_the_tracking_type_are_rejected(tracking, tokens):
     with pytest.raises(ValueError):
         n.interpret(tokens, tracking)
+
+
+def test_cardio_rows_dual_write_minutes_or_metres():
+    (r,) = n.interpret([tok("30", "5.2", au="min", bu="km")], "cardio")
+    assert (r["value"], r["measurement"]) == ("30", "min")
+    (r,) = n.interpret([tok("5.2", au="km")], "cardio")
+    assert (r["value"], r["measurement"]) == ("5200", "m")
 
 
 def test_interpreted_rows_carry_the_legacy_pair_for_the_dual_write():
@@ -113,6 +133,7 @@ class S:
         self.reps = kw.get("reps")
         self.weight_kg = kw.get("weight_kg")
         self.duration_s = kw.get("duration_s")
+        self.distance_m = kw.get("distance_m")
 
 
 def test_format_prints_the_new_notation_only_for_sets_legacy_text_cannot_hold():
@@ -125,6 +146,15 @@ def test_format_prints_the_new_notation_only_for_sets_legacy_text_cannot_hold():
     assert n.format_sets([S(reps=12)], "reps") is None
     assert n.format_sets([S(duration_s=40.0)], "duration") is None
     assert n.format_sets([S(reps=10, weight_kg=40.0), S(weight_kg=80.0)], "weight_reps") is None  # mixed: all legacy
+
+
+def test_format_cardio_prints_minutes_and_kilometres_only_when_there_is_a_distance():
+    assert n.format_sets([S(duration_s=1800.0, distance_m=5200.0)], "cardio") == "30min 5.2km"
+    assert n.format_sets([S(duration_s=1860.0, distance_m=10250.0)], "cardio") == "31min 10.25km"
+    assert n.format_sets([S(duration_s=780.0)], "cardio") is None  # stays the legacy "13min"
+    assert n.format_sets([S(distance_m=5200.0)], "cardio") == "5.2km"
+    both = [S(set_number=1, duration_s=780.0), S(set_number=2, duration_s=1200.0, distance_m=3000.0)]
+    assert n.format_sets(both, "cardio") == "13min, 20min 3km"
 
 
 # ---- the parser keeps the old behaviour for old lines -------------------------------------------
