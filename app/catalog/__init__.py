@@ -23,6 +23,7 @@ from .search import SearchHit, SearchPage, search_exercises
 from . import translations  # noqa: F401
 from .translations import TranslationReport, load_translation_file, translation_file
 from .translations import load as load_translations
+from .translations import load_all as load_all_translations
 from .pending import get_or_create_pending, not_pending
 from .owner_mapping import load_owner_mapping, map_owner_history
 from .names import (
@@ -47,6 +48,7 @@ from .names import (
 
 __all__ = [
     "VALID_MUSCLES",
+    "load_all_translations",
     "migrate_abdomen",
     "seed_muscles",
     "annotate_display_names",

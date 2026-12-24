@@ -200,13 +200,7 @@ with engine.connect() as _catalog_conn:
     catalog.apply_catalog_migrations(_catalog_conn)
 
 # Spanish names and steps of the library exercises (idempotent; does nothing until the library is imported)
-for _locale in catalog.SUPPORTED_LOCALES:
-    if _locale != catalog.DEFAULT_LOCALE and catalog.translation_file(_locale).exists():
-        try:
-            with SessionLocal() as _translation_db:
-                catalog.load_translations(_translation_db, _locale)
-        except Exception:  # a translation problem must never keep the API from starting
-            logging.getLogger(__name__).exception("could not load the %s catalog translations", _locale)
+catalog.load_all_translations(SessionLocal)
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
