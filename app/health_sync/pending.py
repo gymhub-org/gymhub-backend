@@ -4,6 +4,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import models
 from ..health import HealthActivity, HealthProvider
 
@@ -98,13 +99,13 @@ def collect_pending_health_activities(
     if not activities:
         return []
 
-    now = datetime.utcnow()
+    now = clock.utcnow()
     cutoff = cutoff or now - timedelta(days=days)
 
     existing_log_ids = {
         fd[0]
-        for fd in db.query(models.FitbitData.fitbit_log_id)
-        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
+        for fd in db.query(models.HealthData.fitbit_log_id)
+        .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
         .filter(models.Workout.user_id == user_id)
         .all()
         if fd[0]

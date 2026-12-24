@@ -21,7 +21,7 @@ async def test_providers_return_nothing_without_an_api_key(monkeypatch):
 
 async def test_a_found_value_is_stored_and_the_fetch_is_stamped(db, sample_exercise):
     with (
-        patch("app.exercise_media.service._utcnow", return_value=NOW),
+        patch("app.exercise_media.service.utcnow", return_value=NOW),
         patch("app.exercise_media.service.fetch_youtube_videos", new=AsyncMock(return_value=("v1", None))),
         patch("app.exercise_media.service.fetch_pexels_image", new=AsyncMock(return_value="img")),
     ):
@@ -34,7 +34,7 @@ async def test_a_found_value_is_stored_and_the_fetch_is_stamped(db, sample_exerc
 async def test_a_recent_fetch_is_not_repeated_but_an_old_one_is(db, sample_exercise):
     youtube = AsyncMock(return_value=(None, None))
     with (
-        patch("app.exercise_media.service._utcnow", return_value=NOW),
+        patch("app.exercise_media.service.utcnow", return_value=NOW),
         patch("app.exercise_media.service.fetch_youtube_videos", new=youtube),
         patch("app.exercise_media.service.fetch_pexels_image", new=AsyncMock(return_value=None)),
     ):

@@ -115,7 +115,7 @@ async def test_create_missing_imports_google_activities(client, db, auth_headers
 
     assert resp.status_code == 200
     assert resp.json()["created"] == 1
-    data = db.query(models.FitbitData).one()
+    data = db.query(models.HealthData).one()
     assert (data.provider, data.external_id, data.fitbit_log_id) == ("google", "555", "555")
     assert data.calories == 400 and data.distance_km == 8.0
     assert data.has_gps is True
@@ -171,7 +171,7 @@ async def test_bulk_sync_matches_workout_to_google_activity(client, db, auth_hea
     resp = await client.post("/workouts/sync-health-bulk", headers=auth_headers)
 
     assert resp.status_code == 200 and resp.json()["synced"] == 1
-    data = db.query(models.FitbitData).one()
+    data = db.query(models.HealthData).one()
     assert (data.provider, data.external_id, data.workout_id) == ("google", "777", workout.id)
     assert data.has_gps is True
 

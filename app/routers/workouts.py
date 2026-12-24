@@ -1,6 +1,5 @@
 import logging
 import time
-import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -9,6 +8,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
 from ..health import get_health_provider
@@ -17,6 +17,7 @@ from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..set_model import set_rows
 from ..services.cardio import record_cardio_set
+from ..sync_diagnostics import canonical_correlation_id
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -31,17 +32,6 @@ _CALENDAR_SYNC_ERROR_MESSAGES = {
     "GOOGLE_CALENDAR_API_TIMEOUT": "Google Calendar request timed out.",
     "GOOGLE_CALENDAR_API_REJECTED": "Google Calendar rejected the request.",
 }
-
-
-def _canonical_correlation_id(value: Optional[str]) -> str:
-    if value:
-        try:
-            parsed = uuid.UUID(value)
-            if parsed.version == 4 and str(parsed) == value:
-                return value
-        except (ValueError, AttributeError):
-            pass
-    return str(uuid.uuid4())
 
 
 def _calendar_sync_log(event: str, correlation_id: str, **fields) -> None:
@@ -436,12 +426,12 @@ async def update_workout(
             )
             if activity:
                 health_data = (
-                    db.query(models.FitbitData)
-                    .filter(models.FitbitData.workout_id == workout_id)
+                    db.query(models.HealthData)
+                    .filter(models.HealthData.workout_id == workout_id)
                     .first()
                 )
                 if not health_data:
-                    health_data = models.FitbitData(workout_id=db_workout.id)
+                    health_data = models.HealthData(workout_id=db_workout.id)
                     db.add(health_data)
 
                 log_id = activity.external_id or None
@@ -535,7 +525,7 @@ async def test_parse_calendar_events(
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     calendar_id = user_tokens.selected_calendar_id or "primary"
-    time_min = (datetime.utcnow() - timedelta(days=90)).isoformat() + "Z"
+    time_min = (clock.utcnow() - timedelta(days=90)).isoformat() + "Z"
 
     try:
         events = (
@@ -589,7 +579,7 @@ async def sync_all_from_calendar(
     db: Session = Depends(database.get_db),
 ):
     """Synchronize all relevant workouts from Google Calendar for the current user."""
-    correlation_id = _canonical_correlation_id(x_correlation_id)
+    correlation_id = canonical_correlation_id(x_correlation_id)
     started_at = time.monotonic()
     _calendar_sync_log("calendar_sync.started", correlation_id)
     user_tokens = (
@@ -730,12 +720,12 @@ async def list_cardio_pending(
     """List health-provider cardio workouts not yet pushed to Google Calendar."""
     workouts_q = (
         db.query(models.Workout)
-        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == current_user.id,
             models.Workout.google_event_id.is_(None),
-            models.FitbitData.activity_name.isnot(None),
-            models.FitbitData.activity_name != "Weights",
+            models.HealthData.activity_name.isnot(None),
+            models.HealthData.activity_name != "Weights",
         )
         .options(joinedload(models.Workout.fitbit_data))
         .order_by(models.Workout.start_time.desc())

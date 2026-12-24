@@ -52,7 +52,7 @@ def _make_workout(db, user_id, *, title="Test", start=None, end=None, fitbit_log
     db.add(w)
     db.flush()
     if fitbit_log_id is not None:
-        fd = models.FitbitData(
+        fd = models.HealthData(
             workout_id=w.id, fitbit_log_id=fitbit_log_id, activity_name="Run"
         )
         db.add(fd)
@@ -207,8 +207,8 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
     assert resp.json()["synced"] == 1
     db.expire_all()
     stored = (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == workout.id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == workout.id)
         .one()
     )
     assert stored.fitbit_log_id == "111222"
@@ -217,12 +217,12 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
 
 @pytest.mark.anyio
 async def test_sync_fitbit_bulk_updates_existing_fitbit_data(client, auth_headers, db):
-    """Workout already has FitbitData without log_id → it gets updated."""
+    """Workout already has HealthData without log_id → it gets updated."""
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id)
-    # Add FitbitData without log_id
-    fd = models.FitbitData(workout_id=w.id, calories=200, activity_name="Weights")
+    # Add HealthData without log_id
+    fd = models.HealthData(workout_id=w.id, calories=200, activity_name="Weights")
     db.add(fd)
     db.commit()
 
@@ -350,8 +350,8 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
     assert resp.json()["issues"][0]["count"] == 1
     db.expire_all()
     assert (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == valid_workout.id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == valid_workout.id)
         .one()
         .fitbit_log_id
         == "123"
@@ -414,8 +414,8 @@ async def test_sync_fitbit_bulk_rolls_back_persistence_failure(
     assert "private provider body" not in caplog.text
     db.expire_all()
     assert (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == workout.id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == workout.id)
         .count()
         == 0
     )
@@ -431,7 +431,7 @@ async def test_sync_fitbit_bulk_completes_provider_work_before_staging(
     activity = {"startTime": "2026-01-01T10:00:00.000Z", "logId": 789, "duration": 1000, "activityName": "Weights"}
 
     def assert_no_staged_fitbit_data(*args, **kwargs):
-        assert db.query(models.FitbitData).count() == 0
+        assert db.query(models.HealthData).count() == 0
         return False
 
     with (
@@ -626,7 +626,7 @@ async def test_sync_fitbit_create_missing_partial_persists_valid_activity(
     assert resp.json()["failed"] == 1
     assert resp.json()["outcome"] == "partial"
     db.expire_all()
-    assert db.query(models.FitbitData).filter(models.FitbitData.fitbit_log_id == "2").count() == 1
+    assert db.query(models.HealthData).filter(models.HealthData.fitbit_log_id == "2").count() == 1
 
 
 @pytest.mark.anyio
@@ -679,7 +679,7 @@ async def test_sync_fitbit_create_missing_rolls_back_all_rows(client, auth_heade
     assert resp.json()["detail"]["code"] == "HEALTH_PERSISTENCE_FAILED"
     assert "private SQL" not in resp.text
     db.expire_all()
-    assert db.query(models.FitbitData).filter(models.FitbitData.fitbit_log_id == "3").count() == 0
+    assert db.query(models.HealthData).filter(models.HealthData.fitbit_log_id == "3").count() == 0
 
 
 # ---------------------------------------------------------------------------
@@ -847,7 +847,7 @@ async def test_sync_fitbit_to_workout_run_creates_cardio_set(client, auth_header
 
 @pytest.mark.anyio
 async def test_sync_fitbit_to_workout_run_no_cardio_exercise(client, auth_headers, db):
-    """Run activity with no 'cardio' exercise and non-root user → just saves FitbitData."""
+    """Run activity with no 'cardio' exercise and non-root user → just saves HealthData."""
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id)
@@ -969,7 +969,7 @@ async def test_sync_gps_flags_updates_record(client, auth_headers, db):
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id)
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=w.id,
         fitbit_log_id="log-gps-1",
         has_gps=False,
@@ -989,11 +989,11 @@ async def test_sync_gps_flags_updates_record(client, auth_headers, db):
 
 @pytest.mark.anyio
 async def test_sync_gps_flags_skips_weights(client, auth_headers, db):
-    """FitbitData with activity_name='Weights' is skipped."""
+    """HealthData with activity_name='Weights' is skipped."""
     user = _get_user(db)
     _fitbit_tokens(db, user.id)
     w = _make_workout(db, user.id)
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=w.id,
         fitbit_log_id="log-weights-1",
         has_gps=False,

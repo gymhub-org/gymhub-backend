@@ -1,8 +1,8 @@
-from datetime import datetime
 
 from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, text
 from sqlalchemy.orm import column_property, relationship
 import uuid
+from . import clock
 from .crypto import EncryptedString
 from .database import Base
 
@@ -70,7 +70,7 @@ class Workout(Base):
 
     user = relationship("User", back_populates="workouts")
     exercise_sets = relationship("ExerciseSet", back_populates="workout", cascade="all, delete-orphan")
-    fitbit_data = relationship("FitbitData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
+    fitbit_data = relationship("HealthData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
 
 class Muscle(Base):
     """
@@ -188,9 +188,9 @@ class DailyHealth(Base):
     user = relationship("User")
 
 
-class FitbitData(Base):
+class HealthData(Base):
     """
-    SQLAlchemy model for storing Fitbit activity data associated with a workout.
+    SQLAlchemy model for the health provider activity data of a workout (the table keeps its legacy name, `fitbit_data`).
     """
     __tablename__ = "fitbit_data"
     id = Column(String, primary_key=True, default=generate_uuid)
@@ -227,7 +227,7 @@ class ExerciseRequest(Base):
     exercise_id = Column(String, ForeignKey("exercises.id", ondelete="SET NULL"), nullable=True)
     requested_by_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     reviewed_by_id = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=clock.utcnow)
     reviewed_at = Column(DateTime, nullable=True)
 
     requested_by = relationship("User", foreign_keys=[requested_by_id])
@@ -243,7 +243,7 @@ class WeightLog(Base):
     date = Column(String, nullable=False)      # YYYY-MM-DD
     weight_kg = Column(Float, nullable=False)
     body_fat_pct = Column(Float, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=clock.utcnow)
 
     user = relationship("User")
     __table_args__ = (UniqueConstraint("user_id", "date", name="uq_weight_log_user_date"),)
@@ -256,7 +256,7 @@ class UserFeedback(Base):
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     message = Column(Text, nullable=False)
     rating = Column(Integer, nullable=True)    # 1–5, optional
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=clock.utcnow)
 
     user = relationship("User")
 
@@ -273,7 +273,7 @@ class ChatMessage(Base):
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     role = Column(String, nullable=False)
     content = Column(String, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=clock.utcnow)
     __table_args__ = (Index("ix_chat_messages_user_created", "user_id", "created_at"),)
 
 
@@ -286,7 +286,7 @@ class ChatUsage(Base):
     __tablename__ = "chat_usage"
     id = Column(String, primary_key=True, default=generate_uuid)
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=clock.utcnow)
     # First message of the rate-limit window this row belongs to. The window is
     # anchored at its first message and resets exactly RATE_LIMIT_HOURS later,
     # so every message in the same burst shares one window_start. Nullable for
@@ -302,5 +302,5 @@ class ChatMemory(Base):
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     key = Column(String, nullable=False)
     value = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=clock.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=clock.utcnow)

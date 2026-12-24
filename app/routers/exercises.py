@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
@@ -10,6 +9,7 @@ from sqlalchemy.orm import Session
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
 from ..locale import request_locale
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +337,7 @@ async def get_unique_exercises(
         .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
         .group_by(models.Exercise.id)
     )
-    if not (current_user.is_root == 1 or current_user.email in os.getenv("ROOT_EMAILS", "").split(",")):
+    if not (current_user.is_root == 1 or current_user.email in settings.root_emails()):
         rows = rows.filter(catalog.not_pending())  # other users' raw Calendar text is root's to see
     rows = rows.all()
     names = catalog.display_names_by_id(
@@ -438,8 +438,8 @@ async def reset_all_data(
     # cascade, so remove ALL sets (any user's) explicitly. Otherwise other users keep
     # orphan sets pointing at deleted exercises on databases that do not enforce FKs.
     db.query(models.ExerciseSet).delete(synchronize_session=False)
-    db.query(models.FitbitData).filter(
-        models.FitbitData.workout_id.in_(user_workout_ids)
+    db.query(models.HealthData).filter(
+        models.HealthData.workout_id.in_(user_workout_ids)
     ).delete(synchronize_session=False)
     db.query(models.Workout).filter(
         models.Workout.user_id == current_user.id

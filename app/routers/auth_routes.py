@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import Optional
 
 import requests
@@ -9,12 +8,13 @@ from google.oauth2 import id_token
 from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, models, schemas
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET = settings.GOOGLE_CLIENT_SECRET
+FRONTEND_URL = settings.FRONTEND_URL
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -84,7 +84,7 @@ async def google_auth(
 
     user = db.query(models.User).filter(models.User.email == email).first()
     if not user:
-        root_emails = os.getenv("ROOT_EMAILS", "").split(",")
+        root_emails = settings.root_emails()
         is_root = 1 if email in root_emails else 0
         user = models.User(
             email=email,

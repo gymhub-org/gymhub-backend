@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy.orm import Session
 
-from .. import models
+from .. import clock, models
 from ..config import settings
 from . import google_http as http
 from .dto import (
@@ -73,11 +73,6 @@ def parse_duration_seconds(value: Optional[str]) -> float:
 def parse_offset_seconds(value: Optional[str]) -> int:
     """Parse a UTC offset duration such as ``"3600s"`` (0 when absent)."""
     return int(parse_duration_seconds(value))
-
-
-def _now() -> datetime:
-    """Current time as a naive UTC datetime (the convention of the DTOs and models)."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _to_int(value) -> int:
@@ -285,14 +280,14 @@ class GoogleHealthProvider(HealthProvider):
         if payload.get("scope"):
             self._tokens.health_scopes = payload["scope"]
         expires_in = _to_int(payload.get("expires_in")) or 3600
-        self._tokens.health_token_expires_at = _now() + timedelta(seconds=expires_in)
+        self._tokens.health_token_expires_at = clock.utcnow() + timedelta(seconds=expires_in)
         self._db.commit()
         return access
 
     def _access_token(self) -> str:
         expires_at = self._tokens.health_token_expires_at
         token = self._tokens.health_access_token
-        if token and (expires_at is None or expires_at - TOKEN_SKEW > _now()):
+        if token and (expires_at is None or expires_at - TOKEN_SKEW > clock.utcnow()):
             return token
         return self._refresh()
 
@@ -352,7 +347,7 @@ class GoogleHealthProvider(HealthProvider):
         correlation_id: Optional[str] = None,
         processing_failures: Optional[list] = None,
     ) -> list[HealthActivity]:
-        since = after or (_now() - timedelta(days=days))
+        since = after or (clock.utcnow() - timedelta(days=days))
 
         def fetch() -> list[HealthActivity]:
             params = {
