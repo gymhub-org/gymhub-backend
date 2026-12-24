@@ -61,14 +61,28 @@ def list_pending(db: Session) -> list[schemas.PendingExercise]:
     ]
 
 
-def delete_unused_exercises(db: Session) -> int:
-    """Delete every exercise without sets and commit; returns how many."""
+def delete_unused_exercises(db: Session, dry_run: bool = True) -> dict:
+    """Delete the ``pending`` exercises that no set uses; returns what it would delete (or deleted).
+
+    Only exercises that Calendar syncs created from unknown text and nobody approved (``status =
+    'pending'``) with no sets are ever deleted. An exercise with no sets that is anything else (a
+    library entry, a legacy or custom exercise, an approved one) is part of the catalog: it has names,
+    instructions and muscle rows that took an import to build, and "no sets yet" says nothing about it.
+    A dry run (the default) writes nothing.
+    """
     used_ids = db.query(models.ExerciseSet.exercise_id).distinct()
-    unused = db.query(models.Exercise).filter(~models.Exercise.id.in_(used_ids)).all()
-    for ex in unused:
-        db.delete(ex)
-    db.commit()
-    return len(unused)
+    unused = (
+        db.query(models.Exercise)
+        .filter(models.Exercise.status == "pending", ~models.Exercise.id.in_(used_ids))
+        .order_by(models.Exercise.name, models.Exercise.id)
+        .all()
+    )
+    found = [{"id": ex.id, "name": ex.name} for ex in unused]
+    if not dry_run:
+        for ex in unused:
+            db.delete(ex)
+        db.commit()
+    return {"dry_run": dry_run, "deleted": 0 if dry_run else len(found), "count": len(found), "exercises": found}
 
 
 def reset_all(db: Session, user: models.User) -> None:

@@ -434,3 +434,45 @@ def test_the_approved_library_names_are_written_as_en_aliases_once(owner_db):
     assert aliases() == before
     approved = [e for e in MAPPING["exercises"] if e["aliases_en"]]
     assert len(approved) == 28
+
+
+# ---- restoring exercises that were deleted by mistake ---------------------------------------------------------
+
+STEP_UPS = ("Step Up mancuernas", "Step Up polea")
+
+
+def delete_legacy_exercises(db, names):
+    for name in names:
+        exercise = db.query(models.Exercise).filter_by(name=name).one()
+        db.query(models.ExerciseSet).filter_by(exercise_id=exercise.id).delete()
+        db.delete(exercise)
+    db.commit()
+
+
+def test_a_deleted_exercise_is_only_reported_unless_it_is_named_to_be_created(owner_db):
+    delete_legacy_exercises(owner_db, STEP_UPS)
+    report = catalog.map_owner_history(owner_db, apply=True)
+    assert set(STEP_UPS) <= set(report["not_found"]) and report["created"] == []
+    assert owner_db.query(models.Exercise).filter_by(name="Cable Step-Up").count() == 0
+
+
+def test_create_missing_restores_the_named_exercises_with_their_names_and_muscle_and_is_idempotent(owner_db):
+    delete_legacy_exercises(owner_db, STEP_UPS)
+    first = catalog.map_owner_history(owner_db, apply=True, create_missing=STEP_UPS)
+    assert sorted(c["legacy"] for c in first["created"]) == sorted(STEP_UPS) and first["conflicts"] == []
+    assert not set(STEP_UPS) & set(first["not_found"])
+    cable = owner_db.query(models.Exercise).filter_by(name="Cable Step-Up").one()
+    assert (cable.slug, cable.source, cable.status, cable.tracking_type) == ("cable-step-up", "legacy", "active", "weight_reps")
+    assert owner_db.get(models.Muscle, cable.muscle_id).name == "gluteos"
+    names = {(n.locale, n.name) for n in owner_db.query(ExerciseName).filter_by(exercise_id=cable.id)}
+    assert {("es", "Step Up polea"), ("en", "Cable Step-Up")} <= names
+    count = owner_db.query(models.Exercise).count()
+    second = catalog.map_owner_history(owner_db, apply=True, create_missing=STEP_UPS)
+    assert second["created"] == [] and owner_db.query(models.Exercise).count() == count
+
+
+def test_a_dry_run_with_create_missing_writes_nothing(owner_db):
+    delete_legacy_exercises(owner_db, STEP_UPS)
+    count = owner_db.query(models.Exercise).count()
+    report = catalog.map_owner_history(owner_db, apply=False, create_missing=STEP_UPS)
+    assert len(report["created"]) == 2 and owner_db.query(models.Exercise).count() == count

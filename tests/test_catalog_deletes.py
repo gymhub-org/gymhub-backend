@@ -188,12 +188,14 @@ async def test_delete_unused_muscle_removes_it_and_its_exercises(client, root_he
 
 
 @pytest.mark.anyio
-async def test_cleanup_unused_still_deletes_only_unused_exercises(client, root_headers, db):
+async def test_cleanup_unused_deletes_only_unused_pending_exercises(client, root_headers, db):
     _, _, bench, row = _catalog(db)
+    bench.status = "pending"
+    db.commit()
     other = _make_user(db, "other@test.com")
     _workout_with_sets(db, other, [row])
 
-    resp = await client.post("/exercises/cleanup-unused", headers=root_headers)
+    resp = await client.post("/exercises/cleanup-unused?dry_run=false", headers=root_headers)
 
     assert resp.status_code == 200
     assert not _exists(db, models.Exercise, bench.id)

@@ -21,11 +21,17 @@ def test_pending_list_counts_sets_and_users(db, sample_muscle):
     assert [(r.name, r.sets, r.users) for r in rows] == [("pend", 0, 0)]
 
 
-def test_delete_unused_keeps_the_ones_with_sets(db, sample_exercise, sample_muscle):
-    db.add(models.Exercise(name="unused", muscle_id=sample_muscle.id))
+def test_delete_unused_removes_only_pending_exercises_without_sets(db, sample_exercise, sample_muscle):
+    pending = models.Exercise(name="raw calendar text", muscle_id=sample_muscle.id, status="pending")
+    db.add(pending)
     db.commit()
-    assert exercise_admin.delete_unused_exercises(db) >= 1
-    assert db.query(models.Exercise).filter_by(name="unused").count() == 0
+    plan = exercise_admin.delete_unused_exercises(db)  # dry run by default
+    assert plan == {"dry_run": True, "deleted": 0, "count": 1, "exercises": [{"id": pending.id, "name": "raw calendar text"}]}
+    assert db.query(models.Exercise).filter_by(name="raw calendar text").count() == 1
+    done = exercise_admin.delete_unused_exercises(db, dry_run=False)
+    assert done["deleted"] == 1 and done["exercises"] == plan["exercises"]
+    assert db.query(models.Exercise).filter_by(name="raw calendar text").count() == 0
+    assert db.query(models.Exercise).filter_by(name=sample_exercise.name).count() == 1  # active, no sets: kept
 
 
 def test_reset_all_wipes_the_catalog_and_the_sync_token(db, sample_exercise):

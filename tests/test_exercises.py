@@ -217,7 +217,7 @@ async def test_get_unique_exercises(client, auth_headers, sample_exercise):
 @pytest.mark.anyio
 async def test_cleanup_unused_exercises(client, root_headers, db, sample_muscle):
     used_ex = models.Exercise(name="dominadas", muscle_id=sample_muscle.id)
-    unused_ex = models.Exercise(name="curl concentrado", muscle_id=sample_muscle.id)
+    unused_ex = models.Exercise(name="curl concentrado", muscle_id=sample_muscle.id, status="pending")
     db.add_all([used_ex, unused_ex])
     db.flush()
 
@@ -241,7 +241,13 @@ async def test_cleanup_unused_exercises(client, root_headers, db, sample_muscle)
     )
     db.commit()
 
-    resp = await client.post("/exercises/cleanup-unused", headers=root_headers)
+    dry = await client.post("/exercises/cleanup-unused", headers=root_headers)  # dry run by default
+    assert dry.status_code == 200 and dry.json()["dry_run"] is True and dry.json()["deleted"] == 0
+    assert [e["name"] for e in dry.json()["exercises"]] == ["curl concentrado"]
+    db.expire_all()
+    assert db.query(models.Exercise).count() == 2
+
+    resp = await client.post("/exercises/cleanup-unused?dry_run=false", headers=root_headers)
     assert resp.status_code == 200
     assert resp.json()["deleted"] == 1
 
