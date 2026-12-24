@@ -1,18 +1,14 @@
 """Fetch and cache the media of an exercise, protecting the API quota."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from .. import models
+from ..clock import utcnow
 from .providers import fetch_pexels_image, fetch_youtube_videos
 
 # Do not look up missing media again before this much time has passed.
 MEDIA_RETRY_WINDOW = timedelta(days=14)
-
-
-def _utcnow() -> datetime:
-    """Naive UTC now; a seam so tests can inject the clock."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def _fetch_and_store_media(exercise: models.Exercise, db: Session, now: datetime) -> None:
@@ -36,6 +32,6 @@ async def ensure_media(exercise: models.Exercise, db: Session) -> None:
     fetch is at least ``MEDIA_RETRY_WINDOW`` old; otherwise the stored values stay as they are,
     even if some are empty (quota protection).
     """
-    now = _utcnow()
+    now = utcnow()
     if exercise.media_fetched_at is None or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW:
         await _fetch_and_store_media(exercise, db, now)

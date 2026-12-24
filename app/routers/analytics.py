@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import auth, database, models, schemas, set_metrics
 from ..analytics import build_summary, iso_weeks_in_range
 
@@ -21,8 +22,8 @@ async def get_weight_progress(
     db: Session = Depends(database.get_db),
 ):
     """Time series of the best value per day for an exercise, in its tracking type's unit."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
-    now = datetime.utcnow()
+    cutoff = clock.utcnow() - timedelta(days=days)
+    now = clock.utcnow()
 
     exercise = db.get(models.Exercise, exercise_id)
     column, unit = set_metrics.metric_for(exercise.tracking_type if exercise else None)
@@ -62,7 +63,7 @@ async def get_exercise_frequency(
     db: Session = Depends(database.get_db),
 ):
     """Frequency of exercises performed within a date range, optionally by muscle."""
-    start_date = datetime.utcnow() - timedelta(days=days)
+    start_date = clock.utcnow() - timedelta(days=days)
 
     query = (
         db.query(
@@ -98,7 +99,7 @@ async def get_max_lifts(
     Returns the max from the last 60 days; if no records exist in that window,
     falls back to the all-time max.
     """
-    now = datetime.utcnow()
+    now = clock.utcnow()
     sixty_days_ago = now - timedelta(days=60)
 
     results = (
@@ -178,7 +179,7 @@ async def get_workout_frequency(
     db: Session = Depends(database.get_db),
 ):
     """Workout count per ISO week, with zero-filled gaps."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(models.Workout.start_time)
         .filter(
@@ -193,7 +194,7 @@ async def get_workout_frequency(
         week_key = start_time.strftime("%G-W%V")
         counts[week_key] = counts.get(week_key, 0) + 1
 
-    all_weeks = iso_weeks_in_range(cutoff, datetime.utcnow())
+    all_weeks = iso_weeks_in_range(cutoff, clock.utcnow())
     return [{"week": w, "count": counts.get(w, 0)} for w in all_weeks]
 
 
@@ -208,7 +209,7 @@ async def get_volume_trend(
     Weighted sets with repetitions contribute reps x weight (``volume_kind`` "load");
     a date with only legacy rows keeps the historical estimate ("legacy").
     """
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,
@@ -257,7 +258,7 @@ async def get_muscle_balance(
 
     Cardio muscles are left out: their work is time and distance, not strength load.
     """
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,
@@ -304,7 +305,7 @@ async def get_session_durations(
     db: Session = Depends(database.get_db),
 ):
     """Duration (minutes) per workout session — for histogram."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,

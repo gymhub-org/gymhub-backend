@@ -2,6 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import auth, database, models, schemas
 
 router = APIRouter(prefix="/weight", tags=["weight"])
@@ -50,8 +51,8 @@ async def get_weight_logs(
     if date:
         query = query.filter(models.WeightLog.date == date)
     else:
-        from datetime import datetime, timedelta
-        cutoff = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+        from datetime import timedelta
+        cutoff = (clock.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
         query = query.filter(models.WeightLog.date >= cutoff)
     return query.order_by(models.WeightLog.date.asc()).all()
 

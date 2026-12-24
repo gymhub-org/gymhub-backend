@@ -11,6 +11,7 @@ from typing import Callable, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import models, schemas
 from ..health import (
     HealthActivity,
@@ -69,7 +70,7 @@ def _unsynced_workouts(db: Session, user_id: str, cutoff: datetime) -> list[mode
         )
         .filter(
             models.Workout.user_id == user_id,
-            models.Workout.start_time < datetime.utcnow(),
+            models.Workout.start_time < clock.utcnow(),
             models.Workout.start_time >= cutoff,
             ~models.Workout.id.in_(synced_with_logid),
         )

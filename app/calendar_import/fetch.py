@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from googleapiclient.errors import HttpError
+from .. import clock
 
 FULL_SYNC_DAYS = 730
 
@@ -80,7 +81,7 @@ def fetch_events(service, calendar_id: str, sync_token: Optional[str]) -> Fetche
             result.events = []
 
     if not result.is_incremental:
-        result.window_start = datetime.utcnow() - timedelta(days=FULL_SYNC_DAYS)
+        result.window_start = clock.utcnow() - timedelta(days=FULL_SYNC_DAYS)
         time_min = result.window_start.isoformat() + "Z"
         try:
             page_token = None

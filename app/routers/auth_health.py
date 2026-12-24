@@ -5,7 +5,7 @@ columns of ``UserTokens``.
 """
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 from urllib.parse import quote
 
@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import auth, database, models
 from ..health import HealthProviderError, get_health_provider
 from ..health.google_health import SCOPES
@@ -78,7 +79,7 @@ async def health_callback(
     tokens.health_access_token = result.access_token
     tokens.health_refresh_token = result.refresh_token
     tokens.health_scopes = result.scopes
-    tokens.health_token_expires_at = datetime.utcnow() + timedelta(seconds=result.expires_in or 3600)
+    tokens.health_token_expires_at = clock.utcnow() + timedelta(seconds=result.expires_in or 3600)
     # Legacy Fitbit tokens cannot be migrated and the legacy API is off: drop them.
     tokens.fitbit_id = None
     tokens.fitbit_access_token = None
