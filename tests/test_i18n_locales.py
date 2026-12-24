@@ -58,10 +58,12 @@ async def test_without_the_folder_the_language_is_unknown(client):
 
 
 def test_a_folder_without_valid_metadata_is_ignored(locales_dir):
+    shipped = i18n.supported_locales()
     (locales_dir / "broken").mkdir()
     (locales_dir / "broken" / "locale.json").write_text("{not json", encoding="utf-8")
     (locales_dir / "empty").mkdir()
-    assert i18n.supported_locales() == ("en", "es")
+    assert i18n.supported_locales() == shipped
+    assert "broken" not in shipped and "empty" not in shipped
 
 
 def test_a_missing_message_key_falls_back_to_english(locales_dir):
@@ -85,16 +87,17 @@ def test_an_unknown_locale_renders_english():
 def test_a_locale_without_a_catalog_file_is_skipped_by_the_loader(locales_dir):
     add_locale(locales_dir, "xx")
     assert not catalog.translation_file("xx").exists()
+    with_catalog = [loc.code for loc in i18n.locales() if loc.code != "en" and catalog.translation_file(loc.code).exists()]
     opened = []
 
     def factory():
         opened.append(1)
         raise AssertionError("no session should be opened for a locale without a catalog")
 
-    # es has a catalog, so one session is attempted for it only; xx never opens one
+    # only the locales that ship a catalog open a session; xx never does
     reports = catalog.load_all_translations(factory)
     assert "xx" not in reports
-    assert len(opened) == 1
+    assert len(opened) == len(with_catalog)
 
 
 def test_the_shipped_locales_have_the_same_message_codes():
