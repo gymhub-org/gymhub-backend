@@ -1,5 +1,4 @@
 """Provider factory; Google Health is the only registered provider (``HEALTH_PROVIDER`` is optional)."""
-import os
 from typing import Callable, Optional
 
 from sqlalchemy.orm import Session
@@ -7,6 +6,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from .google_health import GoogleHealthProvider
 from .provider import HealthProvider
+from ..config import settings
 
 DEFAULT_PROVIDER = GoogleHealthProvider.name
 
@@ -37,7 +37,7 @@ def get_health_provider(
     turn defaults to :data:`DEFAULT_PROVIDER`. The variable is read on every
     call so deployments and tests can switch providers without a reload.
     """
-    selected = (name or os.getenv("HEALTH_PROVIDER") or DEFAULT_PROVIDER).strip().lower()
+    selected = (name or settings.HEALTH_PROVIDER or DEFAULT_PROVIDER).strip().lower()
     try:
         builder = _REGISTRY[selected]
     except KeyError:

@@ -13,7 +13,7 @@ NOW = datetime(2026, 12, 23, 12, 0, 0)
 
 def _patches(yt=(None, None), px=None):
     return (
-        patch("app.exercise_media.service._utcnow", return_value=NOW),
+        patch("app.exercise_media.service.utcnow", return_value=NOW),
         patch("app.exercise_media.service.fetch_youtube_videos", new=AsyncMock(return_value=yt)),
         patch("app.exercise_media.service.fetch_pexels_image", new=AsyncMock(return_value=px)),
     )

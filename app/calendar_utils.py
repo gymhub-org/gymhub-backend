@@ -165,7 +165,7 @@ def _parse_fitbit_section(description: str) -> Optional[Dict]:
             data["activity_name"] = act.group(1).strip()
 
         return data or None
-    except Exception:
+    except Exception:  # deliberate: best-effort parse: anything unparsable counts as no data
         return None
 
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import auth, database, models, schemas
 from ..health import HealthProvider, SleepSession, get_health_provider
 
@@ -47,7 +48,7 @@ def _determine_sync_range(db: Session, user_id: str, full: bool = False) -> tupl
     Subsequent: from ``_INCREMENTAL_OVERLAP_DAYS`` before the latest known date
     to today, so late-arriving wearable data corrects previously stored days.
     """
-    today = datetime.utcnow().date()
+    today = clock.utcnow().date()
     to_date = today.strftime("%Y-%m-%d")
 
     last_sleep = _last_synced_date(db, user_id, models.SleepLog)
@@ -196,12 +197,12 @@ async def sync_health_data(
 
     try:
         sleep_synced = _sync_sleep_range(db, provider, current_user.id, from_date, to_date)
-    except Exception as e:
+    except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         logger.error("Sleep sync failed: %s", e)
 
     try:
         days_synced = _sync_daily_range(db, provider, current_user.id, from_date, to_date)
-    except Exception as e:
+    except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         logger.error("Daily sync failed: %s", e)
 
     db.commit()
@@ -235,7 +236,7 @@ async def get_sleep_logs(
     db: Session = Depends(database.get_db),
 ):
     """Return sleep logs for the last N days, most-recent first (main sleep only)."""
-    cutoff = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    cutoff = (clock.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
     return (
         db.query(models.SleepLog)
         .filter(
@@ -255,7 +256,7 @@ async def get_daily_health(
     db: Session = Depends(database.get_db),
 ):
     """Return daily health summaries for the last N days, most-recent first."""
-    cutoff = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    cutoff = (clock.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
     return (
         db.query(models.DailyHealth)
         .filter(
