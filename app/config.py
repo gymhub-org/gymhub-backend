@@ -9,6 +9,7 @@ the routers that import this module, so values are available at import time.
 """
 
 import os
+from typing import Optional
 
 
 def _env_int(name: str, default: int) -> int:
@@ -86,6 +87,55 @@ class Settings:
     def GOOGLE_HEALTH_CLIENT_SECRET(self) -> str:
         """OAuth client secret of the "GymHub Health" client."""
         return os.getenv("GOOGLE_HEALTH_CLIENT_SECRET", "").strip()
+
+    # --- Secrets, credentials and URLs (read lazily; unset values stay ``None`` as ``os.getenv`` returned them) ---
+    @property
+    def SECRET_KEY(self) -> Optional[str]:
+        return os.getenv("SECRET_KEY")
+
+    @property
+    def REFRESH_SECRET_KEY(self) -> Optional[str]:
+        """Signs refresh tokens; falls back to ``SECRET_KEY``."""
+        return os.getenv("REFRESH_SECRET_KEY") or self.SECRET_KEY
+
+    @property
+    def DATABASE_URL(self) -> str:
+        return os.getenv("DATABASE_URL", "postgresql://localhost/gymhub")
+
+    @property
+    def FRONTEND_URL(self) -> str:
+        return os.getenv("FRONTEND_URL", "http://localhost:5173")
+
+    @property
+    def GOOGLE_CLIENT_ID(self) -> Optional[str]:
+        """OAuth client of the login / Calendar flow."""
+        return os.getenv("GOOGLE_CLIENT_ID")
+
+    @property
+    def GOOGLE_CLIENT_SECRET(self) -> Optional[str]:
+        return os.getenv("GOOGLE_CLIENT_SECRET")
+
+    @property
+    def YOUTUBE_API_KEY(self) -> Optional[str]:
+        return os.getenv("YOUTUBE_API_KEY")
+
+    @property
+    def PEXELS_API_KEY(self) -> Optional[str]:
+        return os.getenv("PEXELS_API_KEY")
+
+    @property
+    def HEALTH_PROVIDER(self) -> Optional[str]:
+        """Selected health provider name, as set (``None`` when unset)."""
+        return os.getenv("HEALTH_PROVIDER")
+
+    @property
+    def TESTING(self) -> bool:
+        """True when the test suite runs (it switches the rate limits off)."""
+        return os.getenv("TESTING") == "true"
+
+    def root_emails(self) -> list[str]:
+        """Emails of the ``ROOT_EMAILS`` variable, read on every call (tests change it) and split as written."""
+        return os.getenv("ROOT_EMAILS", "").split(",")
 
     @property
     def APP_VERSION(self) -> str:

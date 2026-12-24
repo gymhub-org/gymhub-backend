@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import Optional
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -8,6 +7,7 @@ from googleapiclient.discovery import build
 from sqlalchemy.orm import Session, joinedload
 
 from .. import calendar_utils, catalog, models
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optio
         token=user_tokens.google_access_token,
         refresh_token=user_tokens.google_refresh_token,
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.getenv("GOOGLE_CLIENT_ID"),
-        client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+        client_id=settings.GOOGLE_CLIENT_ID,
+        client_secret=settings.GOOGLE_CLIENT_SECRET,
     )
 
     # We don't store token expiry, so creds.valid is always True (expired=False when
