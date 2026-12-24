@@ -185,3 +185,25 @@ def test_the_first_error_stops_the_migration(conn):
 
     with pytest.raises(Exception):
         apply_catalog_migrations(conn)
+
+
+def test_migration_gives_every_exercise_one_primary_muscle_row_and_runs_twice_safely(conn):
+    apply_catalog_migrations(conn)
+
+    rows = _rows(conn, "SELECT e.name, m.muscle_id, e.muscle_id, m.role FROM exercise_muscles m JOIN exercises e ON e.id = m.exercise_id")
+    assert len(rows) == len(EXERCISES) + 1  # the cardio exercise too
+    assert all(r[1] == r[2] and r[3] == "primary" for r in rows)
+    first = _dump(conn, "exercise_muscles")
+    apply_catalog_migrations(conn)
+    assert _dump(conn, "exercise_muscles") == first
+
+
+def test_migration_keeps_extra_muscle_rows_and_makes_the_own_muscle_primary(conn):
+    apply_catalog_migrations(conn)
+    plancha = _rows(conn, "SELECT id FROM exercises WHERE name = 'plancha'")[0][0]
+    conn.execute(text("UPDATE exercise_muscles SET role = 'secondary' WHERE exercise_id = :e"), {"e": plancha})
+    conn.execute(text("INSERT INTO exercise_muscles (exercise_id, muscle_id, role) VALUES (:e, 'm2', 'secondary')"), {"e": plancha})
+    conn.commit()
+    apply_catalog_migrations(conn)
+    roles = dict(_rows(conn, f"SELECT muscle_id, role FROM exercise_muscles WHERE exercise_id = '{plancha}'"))
+    assert roles == {"m1": "primary", "m2": "secondary"}
