@@ -42,20 +42,14 @@ def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optio
     return creds
 
 
-def update_google_calendar_event(
-    db: Session,
-    user_tokens: models.UserTokens,
-    workout: models.Workout,
-    health_data: Optional[models.FitbitData] = None,
-) -> Optional[str]:
-    """Create or update a Google Calendar event for a workout. Returns event ID or None."""
-    creds = get_google_credentials(user_tokens, db)
-    if not creds:
-        logger.warning("No valid Google credentials for calendar sync.")
-        return None
+def build_workout_description(
+    db: Session, workout: models.Workout, health_data: Optional[models.FitbitData] = None
+) -> str:
+    """The standard Calendar description of ``workout``, in its owner's language.
 
-    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-
+    Shared by the write-back (``update_google_calendar_event``) and the rewrite tool
+    (``app/services/calendar_rewrite.py``), so both always print the same text.
+    """
     active_exercise_ids = [es.exercise_id for es in workout.exercise_sets if es.exercise_id]
     if active_exercise_ids:
         ex_map = {
@@ -115,6 +109,24 @@ def update_google_calendar_event(
         display=lambda item: names.get(item.id, item.name),
         title_muscles=title_muscles,
     )
+    return description
+
+
+def update_google_calendar_event(
+    db: Session,
+    user_tokens: models.UserTokens,
+    workout: models.Workout,
+    health_data: Optional[models.FitbitData] = None,
+) -> Optional[str]:
+    """Create or update a Google Calendar event for a workout. Returns event ID or None."""
+    creds = get_google_credentials(user_tokens, db)
+    if not creds:
+        logger.warning("No valid Google credentials for calendar sync.")
+        return None
+
+    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
+
+    description = build_workout_description(db, workout, health_data)
 
     event_body = {
         "summary": workout.title,
