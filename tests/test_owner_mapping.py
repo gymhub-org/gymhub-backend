@@ -85,7 +85,10 @@ def test_the_data_file_has_the_60_reviewed_exercises_with_unique_names_and_slugs
     assert ENTRIES["rdl"]["move_to_muscle"] == "femoral" and ENTRIES["rdl"]["muscle"] == "cuadriceps"
     assert ENTRIES["pecho plano"]["name_en"] == "Pec Deck Fly" and ENTRIES["press banca"]["name_en"] == "Bench Press"
     assert ENTRIES["rueda"]["muscle"] == "hombro" and "move_to_muscle" not in ENTRIES["rueda"]
-    assert {e["legacy"] for e in exercises if "merge_into" in e} == set()  # curl polea and polea baja stay apart
+    # the owner folded polea baja into curl polea (Cable Curl), dropping per-workout duplicate logs
+    merged = [e for e in exercises if "merge_into" in e]
+    assert [(e["legacy"], e["merge_into"], e["dedupe_identical_per_workout"]) for e in merged] == [("polea baja", "curl polea", True)]
+    assert ENTRIES["curl polea"]["name_en"] == "Cable Curl" and ENTRIES["curl polea"]["tracking_type"] == "weight_reps"
     assert MAPPING["muscle_merges"] == [{"from": "gluteo", "into": "gluteos"}]
     assert "cardio" not in ENTRIES
 
@@ -96,7 +99,8 @@ def test_dry_run_reports_everything_and_changes_nothing(owner_db):
     before = _tables(owner_db)
     report = catalog.map_owner_history(owner_db, apply=False)
     assert report["applied"] is False
-    assert len(report["renamed"]) == 60 and report["not_found"] == [] and report["conflicts"] == []
+    assert len(report["renamed"]) == 59 and report["not_found"] == [] and report["conflicts"] == []
+    assert [m["from"] for m in report["merged"]] == ["polea baja"]
     assert _tables(owner_db) == before
 
 
@@ -105,6 +109,8 @@ def test_apply_renames_sets_the_en_name_and_keeps_the_spanish_name(owner_db):
     catalog.map_owner_history(owner_db, apply=True)
     owner_db.expire_all()
     for legacy, entry in ENTRIES.items():
+        if "merge_into" in entry:
+            continue
         exercise = owner_db.get(models.Exercise, ids[legacy])
         assert (exercise.name, exercise.slug, exercise.tracking_type) == (entry["name_en"], entry["slug"], entry["tracking_type"])
         assert catalog.display_name(owner_db, exercise, "en") == entry["name_en"]
@@ -132,13 +138,19 @@ def test_apply_moves_rdl_to_femoral_and_merges_the_gluteo_muscle_into_gluteos(ow
     assert len(report["muscle_merges"][0]["exercise_ids"]) == 5
 
 
-def test_rueda_stays_under_hombro_and_curl_polea_stays_apart_from_polea_baja(owner_db):
+def test_rueda_stays_under_hombro_and_polea_baja_becomes_cable_curl_with_both_legacy_names_as_es_aliases(owner_db):
     catalog.map_owner_history(owner_db, apply=True)
     owner_db.expire_all()
     rueda = owner_db.query(models.Exercise).filter_by(name="Ab Wheel Rollout").one()
     assert rueda.muscle.name == "hombro"
     names = {e.name for e in owner_db.query(models.Exercise)}
-    assert {"Cable Curl", "Low Cable Curl"} <= names
+    assert "Cable Curl" in names and "Low Cable Curl" not in names and "polea baja" not in names
+    cable = owner_db.query(models.Exercise).filter_by(name="Cable Curl").one()
+    for legacy in ("curl polea", "polea baja"):
+        found = catalog.resolve_exercise(owner_db, legacy, locale="es")
+        assert (found.status, found.match.id) == (catalog.MATCHED, cable.id)
+        assert any(n.locale == "es" and n.normalized == legacy for n in owner_db.query(ExerciseName).filter_by(exercise_id=cable.id))
+    assert catalog.display_name(owner_db, cable, "es") == "curl polea"
 
 
 def test_apply_twice_is_idempotent(owner_db):
@@ -146,7 +158,7 @@ def test_apply_twice_is_idempotent(owner_db):
     after_first = _tables(owner_db)
     report = catalog.map_owner_history(owner_db, apply=True)
     assert _tables(owner_db) == after_first
-    assert not any(report[k] for k in ("renamed", "muscle_moved", "tracking_type", "merged", "muscle_merges", "not_found", "conflicts"))
+    assert not any(report[k] for k in ("renamed", "muscle_moved", "tracking_type", "merged", "deduped", "muscle_merges", "not_found", "conflicts"))
 
 
 def test_a_legacy_name_missing_from_the_database_is_reported_not_fatal(owner_db):
@@ -154,7 +166,7 @@ def test_a_legacy_name_missing_from_the_database_is_reported_not_fatal(owner_db)
     owner_db.query(models.Exercise).filter_by(name="trofeo").delete()
     owner_db.commit()
     report = catalog.map_owner_history(owner_db, apply=True)
-    assert report["not_found"] == ["trofeo"] and len(report["renamed"]) == 59
+    assert report["not_found"] == ["trofeo"] and len(report["renamed"]) == 58
 
 
 def test_an_english_name_already_taken_by_another_exercise_is_a_conflict_and_changes_nothing_for_it(owner_db):
@@ -193,7 +205,8 @@ def _invariants(rows, muscle_of):
 
 def test_every_set_stays_with_its_owner_and_the_numbers_do_not_move(owner_db):
     rdl = owner_db.query(models.Exercise).filter_by(name="rdl").one().id
-    before = _snapshot(owner_db)
+    low, cable = (owner_db.query(models.Exercise).filter_by(name=n).one().id for n in ("polea baja", "curl polea"))
+    before = _fold(_snapshot(owner_db), {low: cable})  # different values in every fixture workout: nothing dropped
     workouts = owner_db.query(models.Workout).count()
     catalog.map_owner_history(owner_db, apply=True)
     owner_db.expire_all()
@@ -217,6 +230,8 @@ async def test_frequency_and_max_lifts_are_equal_after_folding_the_renames(clien
     changes_metric = {e["name_en"] for e in MAPPING["exercises"] if e["tracking_type"] != "weight_reps"}
     freq_before = {r["exercise_name"]: r["count"] for r in (await client.get("/analytics/frequency?days=3650", headers=headers)).json()}
     lifts_before = {r["exercise_name"]: r["max_value"] for r in (await client.get("/analytics/max-lifts", headers=headers)).json()}
+    freq_before["curl polea"] += freq_before.pop("polea baja")  # folded by the owner's merge
+    lifts_before["curl polea"] = max(lifts_before["curl polea"], lifts_before.pop("polea baja"))
     catalog.map_owner_history(owner_db, apply=True)
     freq_after = {r["exercise_name"]: r["count"] for r in (await client.get("/analytics/frequency?days=3650", headers=headers)).json()}
     lifts_after = {r["exercise_name"]: r["max_value"] for r in (await client.get("/analytics/max-lifts", headers=headers)).json()}
@@ -286,3 +301,105 @@ def test_the_script_defaults_to_a_dry_run_and_writes_the_report(owner_db, tmp_pa
     assert json.loads(out.read_text())["applied"] is False and _tables(owner_db) == before
     assert script.main(["--apply", "--report", str(out)], session_factory=lambda: owner_db) == 0
     assert json.loads(out.read_text())["applied"] is True and _tables(owner_db) != before
+
+
+# ---- curl polea + polea baja: one exercise, duplicated logs dropped ----------------------------------
+
+def _biceps_pair(db):
+    return (db.query(models.Exercise).filter_by(name=n).one() for n in ("curl polea", "polea baja"))
+
+
+def _replace_sets(db, exercise, workout_id, values):
+    db.query(models.ExerciseSet).filter_by(exercise_id=exercise.id, workout_id=workout_id).delete()
+    for value in values:
+        db.add(models.ExerciseSet(workout_id=workout_id, exercise_id=exercise.id, value=value, measurement="kg", is_completed=True))
+    db.commit()
+
+
+@pytest.fixture
+def duplicated_logs(owner_db):
+    """Per user: the April workout logs the same values under both names (a duplicated log, in
+    another order for polea baja), the May one logs different values, June has only curl polea."""
+    cable, low = _biceps_pair(owner_db)
+    workouts = {}
+    for user in owner_db.query(models.User).order_by(models.User.email):
+        april, may, june = (
+            owner_db.query(models.Workout).filter_by(user_id=user.id).filter(models.Workout.start_time >= datetime(2026, m, 1), models.Workout.start_time < datetime(2026, m + 1, 1)).one()
+            for m in (4, 5, 6)
+        )
+        _replace_sets(owner_db, cable, april.id, ["12.5", "15", "20"])
+        _replace_sets(owner_db, low, april.id, ["20", "12.5", "15"])
+        _replace_sets(owner_db, cable, may.id, ["12.5", "15", "20"])
+        _replace_sets(owner_db, low, may.id, ["15"])
+        owner_db.query(models.ExerciseSet).filter_by(exercise_id=low.id, workout_id=june.id).delete()
+        owner_db.commit()
+        workouts[user.email] = (april.id, may.id, june.id)
+    return workouts
+
+
+def test_an_identical_workout_ends_with_one_copy_and_a_different_one_keeps_everything(owner_db, duplicated_logs):
+    cable, low = _biceps_pair(owner_db)
+    cable_id, low_id = cable.id, low.id
+    low_april = {
+        wid: sorted(s.id for s in owner_db.query(models.ExerciseSet).filter_by(exercise_id=low_id, workout_id=wid))
+        for wid, _m, _j in duplicated_logs.values()
+    }
+    keep_before = {s.id for s in owner_db.query(models.ExerciseSet).filter_by(exercise_id=cable_id)}
+    low_may = {s.id for wid in (m for _a, m, _j in duplicated_logs.values()) for s in owner_db.query(models.ExerciseSet).filter_by(exercise_id=low_id, workout_id=wid)}
+    report = catalog.map_owner_history(owner_db, apply=True)
+    owner_db.expire_all()
+    # identical April workouts: only the curl polea rows remain; the polea baja ids are the ones reported
+    assert sorted((d["workout_id"], d["dropped_set_ids"]) for d in report["deduped"]) == sorted(low_april.items())
+    for wid in low_april:
+        assert sorted(s.value for s in owner_db.query(models.ExerciseSet).filter_by(exercise_id=cable_id, workout_id=wid)) == ["12.5", "15", "20"]
+    # different May workouts: every row of both stays, all under Cable Curl
+    for _a, may, _j in duplicated_logs.values():
+        assert sorted(s.value for s in owner_db.query(models.ExerciseSet).filter_by(exercise_id=cable_id, workout_id=may)) == ["12.5", "15", "15", "20"]
+    # no set was lost besides the reported ones, and the kept ones are untouched
+    dropped = {i for d in report["deduped"] for i in d["dropped_set_ids"]}
+    assert dropped.isdisjoint({s.id for s in owner_db.query(models.ExerciseSet)})
+    assert keep_before <= {s.id for s in owner_db.query(models.ExerciseSet)} and low_may <= {s.id for s in owner_db.query(models.ExerciseSet)}
+    assert set(report["merged"][0]["set_ids"]) == low_may  # only the kept polea baja rows moved
+    assert len(dropped) == 3 * len(duplicated_logs)
+
+
+def test_invariants_hold_after_folding_adjusted_only_by_the_reported_duplicates(owner_db, duplicated_logs):
+    cable, low = _biceps_pair(owner_db)
+    cable_id, low_id = cable.id, low.id
+    before = _snapshot(owner_db)
+    report = catalog.map_owner_history(owner_db, apply=True)
+    owner_db.expire_all()
+    dropped = {i for d in report["deduped"] for i in d["dropped_set_ids"]}
+    assert len(dropped) == 6
+    expected = [r for r in _fold(before, {low_id: cable_id}) if r[4] not in dropped]
+    rdl = owner_db.query(models.Exercise).filter_by(name="Romanian Deadlift").one().id
+    expected_muscle = lambda r: "femoral" if r[2] == rdl else MUSCLE_AFTER.get(r[3], r[3])  # noqa: E731
+    assert _invariants(_snapshot(owner_db), lambda r: r[3]) == _invariants(expected, expected_muscle)
+    assert owner_db.query(models.Workout).count() == 6
+
+
+def test_the_dry_run_shows_the_dropped_set_ids_before_anything_is_written(owner_db, duplicated_logs):
+    before = _tables(owner_db)
+    report = catalog.map_owner_history(owner_db, apply=False)
+    assert len(report["deduped"]) == 2 and sum(len(d["dropped_set_ids"]) for d in report["deduped"]) == 6
+    assert _tables(owner_db) == before
+
+
+def test_applying_twice_with_duplicated_logs_is_idempotent(owner_db, duplicated_logs):
+    catalog.map_owner_history(owner_db, apply=True)
+    after_first = _tables(owner_db)
+    report = catalog.map_owner_history(owner_db, apply=True)
+    assert _tables(owner_db) == after_first and report["deduped"] == [] and report["merged"] == []
+
+
+def test_a_failed_merge_does_not_drop_the_duplicates(owner_db, duplicated_logs):
+    mapping = catalog.load_owner_mapping()
+    for entry in mapping["exercises"]:
+        if entry["legacy"] == "polea baja":
+            entry["muscle"] = "biceps"
+            entry["merge_into"] = "remo agarre corto"  # another muscle: refused
+    before = _tables(owner_db)
+    report = catalog.map_owner_history(owner_db, mapping, apply=True)
+    assert [c["legacy"] for c in report["conflicts"]] == ["polea baja"] and report["deduped"] == []
+    assert owner_db.query(models.Exercise).filter_by(name="polea baja").count() == 1
+    assert {s[0] for s in _tables(owner_db)["sets"]} == {s[0] for s in before["sets"]}

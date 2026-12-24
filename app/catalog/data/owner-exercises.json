@@ -1,5 +1,5 @@
 {
-  "_comment": "Owner-reviewed mapping of the legacy exercise names (reviewed 2026-12-24). Applied by scripts/map_owner_history.py. 'legacy' is matched case- and accent-insensitively; 'merge_into' (legacy name of another entry) folds duplicates through catalog.merge; 'move_to_muscle' reassigns the muscle (not a merge). 'cardio' and 'abductores' are intentionally absent.",
+  "_comment": "Owner-reviewed mapping of the legacy exercise names (reviewed 2026-12-24). Applied by scripts/map_owner_history.py. 'legacy' is matched case- and accent-insensitively; 'merge_into' (legacy name of another entry) folds duplicates through catalog.merge; 'move_to_muscle' reassigns the muscle (not a merge). 'cardio' and 'abductores' are intentionally absent. 'dedupe_identical_per_workout' (on a merge_into entry): in a workout where both exercises have identical sorted set values the merged-away copy is dropped (a duplicated log) and listed in the report; workouts with different values keep every row.",
   "muscle_merges": [
     {
       "from": "gluteo",
@@ -113,7 +113,9 @@
       "name_en": "Low Cable Curl",
       "aliases_es": [],
       "aliases_en": [],
-      "tracking_type": "weight_reps"
+      "tracking_type": "weight_reps",
+      "merge_into": "curl polea",
+      "dedupe_identical_per_workout": true
     },
     {
       "legacy": "extension de cuadriceps",

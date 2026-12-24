@@ -11,6 +11,7 @@ Idempotent: an exercise already carrying its English name is found by it and lef
 run does all the work inside the transaction and rolls it back.
 """
 import json
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
@@ -126,11 +127,48 @@ def _apply_entry(db: Session, entry: dict, exercise: models.Exercise, taken_slug
             exercise.muscle_id = muscle.id
 
 
+def _values_key(rows) -> list:
+    """Sorted ``(unit, number)`` of a workout's sets; non-numeric values sort after the numbers as text."""
+    def one(row):
+        try:
+            return (row.measurement or "", 0, float(row.value), "")
+        except (TypeError, ValueError):
+            return (row.measurement or "", 1, 0.0, str(row.value))
+
+    return sorted(one(r) for r in rows)
+
+
+def _dedupe_identical(db: Session, entry: dict, exercise: models.Exercise, target: models.Exercise, report: dict) -> None:
+    """Drop the sets of ``exercise`` in every workout where it and ``target`` hold identical sorted
+    values (a log written twice). Different values keep every row. Done before the merge so volume
+    and counts are not doubled; every dropped set id goes in the report."""
+    mine = defaultdict(list)
+    for row in db.query(models.ExerciseSet).filter(models.ExerciseSet.exercise_id == exercise.id):
+        mine[row.workout_id].append(row)
+    for workout_id, rows in sorted(mine.items()):
+        theirs = db.query(models.ExerciseSet).filter(
+            models.ExerciseSet.exercise_id == target.id, models.ExerciseSet.workout_id == workout_id
+        ).all()
+        if theirs and _values_key(theirs) == _values_key(rows):
+            dropped = sorted(r.id for r in rows)
+            for row in rows:
+                db.delete(row)
+            report["deduped"].append(
+                {"from": entry["legacy"], "into": entry["merge_into"], "workout_id": workout_id, "dropped_set_ids": dropped}
+            )
+    db.flush()
+
+
 def _apply_merge(db: Session, entry: dict, exercise: models.Exercise, target: models.Exercise, report: dict) -> None:
+    deduped_before = len(report["deduped"])
     try:
         with db.begin_nested():
+            if entry.get("dedupe_identical_per_workout"):
+                _dedupe_identical(db, entry, exercise, target, report)
+            db.expire(exercise)
             result = merge(db, [exercise.id], target.id)
     except ValueError as err:
+        del report["deduped"][deduped_before:]  # the savepoint rolled the drops back too
         report["conflicts"].append({"legacy": entry["legacy"], "reason": str(err)})
         return
     _ensure_exercise_name(db, target.id, "en", entry["name_en"], KIND_ALIAS)
@@ -173,7 +211,7 @@ def map_owner_history(db: Session, mapping: Optional[dict] = None, *, apply: boo
     mapping = mapping if mapping is not None else load_owner_mapping()
     report: dict[str, Any] = {
         "applied": apply, "renamed": [], "tracking_type": [], "muscle_moved": [], "muscle_merges": [],
-        "merged": [], "not_found": [], "conflicts": [], "warnings": [],
+        "merged": [], "deduped": [], "not_found": [], "conflicts": [], "warnings": [],
     }
     try:
         _run(db, mapping, report)
