@@ -30,7 +30,7 @@ def _is_root(user: models.User) -> bool:
 # ---------------------------------------------------------------------------
 
 @router.get("/history", response_model=List[schemas.ChatMessageItem])
-async def get_history(
+def get_history(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -47,7 +47,7 @@ async def get_history(
 
 
 @router.post("/history", response_model=dict)
-async def save_message(
+def save_message(
     message: schemas.ChatMessageCreate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -92,7 +92,7 @@ async def save_message(
 
 
 @router.delete("/history", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_history(
+def clear_history(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -108,7 +108,7 @@ async def clear_history(
 # ---------------------------------------------------------------------------
 
 @router.get("/usage", response_model=schemas.ChatUsageInfo)
-async def get_usage(
+def get_usage(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -152,7 +152,7 @@ async def get_usage(
 # ---------------------------------------------------------------------------
 
 @router.get("/memory", response_model=List[schemas.ChatMemoryItem])
-async def get_memories(
+def get_memories(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -170,7 +170,7 @@ async def get_memories(
 
 
 @router.post("/memory", response_model=schemas.ChatMemoryItem)
-async def save_memory(
+def save_memory(
     memory: schemas.ChatMemoryCreate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -206,7 +206,7 @@ async def save_memory(
 
 
 @router.delete("/memory/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_memory(
+def delete_memory(
     memory_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

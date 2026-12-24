@@ -14,7 +14,8 @@ from test_owner_mapping import owner_db  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.anyio
 
-GROUPS = ["pecho", "hombro", "triceps", "biceps", "espalda", "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos"]
+GROUPS = ["pecho", "hombro", "triceps", "biceps", "espalda", "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos",
+          "antebrazo", "aductores", "abductores"]
 SOURCE = "free-exercise-db"
 
 # Reviewed by hand: library id -> the owner's exercise (its legacy name) it must link to. The first 18 match by
@@ -71,7 +72,7 @@ GOLDEN_LINKS = {
 
 @pytest.fixture
 def groups(db):
-    """The 10 muscle groups and the cardio muscle, as production has them."""
+    """The 13 muscle groups and the cardio muscle, as a started application has them."""
     rows = [models.Muscle(name=n) for n in GROUPS] + [models.Muscle(name="cardio", kind="cardio")]
     db.add_all(rows)
     db.commit()
@@ -103,10 +104,10 @@ def library_exercises(db):
 def test_every_entry_is_created_or_skipped_with_a_reason_and_nothing_else(db, groups):
     report = run(db)
     assert report.entries == 713 and len(report.created) + len(report.skipped) == 713
-    assert len(report.skipped) == 33 and {s["reason"] for s in report.skipped} == {"no primary muscle in our groups"}
+    assert len(report.skipped) == 5 and {s["reason"] for s in report.skipped} == {"no primary muscle in our groups"}
     assert not (report.linked or report.conflicts or report.missing_muscles or report.unknown_values)
-    assert set(report.unmapped_muscles) == {"forearms", "adductors", "abductors", "neck"}
-    assert len(library_exercises(db)) == len(report.created) == 680
+    assert set(report.unmapped_muscles) == {"neck"}
+    assert len(library_exercises(db)) == len(report.created) == 708
 
 
 def test_created_exercises_carry_their_identity_info_names_and_instructions(db, groups):
@@ -122,7 +123,7 @@ def test_created_exercises_carry_their_identity_info_names_and_instructions(db, 
     assert len(steps) > 1 and all(steps)
     without_steps = {e["id"] for e in catalog.load_free_exercise_db_snapshot()["exercises"] if not e["instructions"]}
     assert db.query(ExerciseInstruction).count() == len(library_exercises(db)) - len(
-        [e for e in library_exercises(db) if e.source_id in without_steps]) == 678
+        [e for e in library_exercises(db) if e.source_id in without_steps]) == 706
     assert db.query(models.Exercise).filter(models.Exercise.slug.is_(None)).count() == 0
 
 
@@ -145,7 +146,7 @@ def test_a_barbell_deadlift_style_entry_gets_three_primary_rows_and_the_back_as_
     roles = {next(s for s, m in groups.items() if m.id == r.muscle_id): r.role
              for r in db.query(ExerciseMuscle).filter_by(exercise_id=exercise.id)}
     assert roles == {"glutes": "primary", "hamstrings": "primary", "quadriceps": "primary",
-                     "calves": "secondary", "back": "secondary"}
+                     "calves": "secondary", "back": "secondary", "forearms": "secondary"}
     assert exercise.muscle_id == groups["glutes"].id  # the first primary of the library entry
 
 
@@ -159,7 +160,9 @@ def test_cardio_entries_live_under_the_cardio_muscle(db, groups):
 
 def test_entries_skipped_for_unmapped_muscles_are_not_stored(db, groups):
     run(db)
-    assert db.query(models.Exercise).filter_by(source_id="Cable_Hip_Adduction").first() is None
+    assert db.query(models.Exercise).filter_by(source_id="Isometric_Neck_Exercise_-_Sides").first() is None
+    adduction = db.query(models.Exercise).filter_by(source_id="Cable_Hip_Adduction").one()
+    assert adduction.muscle_id == groups["adductors"].id  # adductors are a group now
 
 
 def test_a_dry_run_changes_nothing_and_reports_what_an_apply_does(db, groups):
@@ -176,7 +179,7 @@ def test_a_second_run_changes_nothing(db, groups):
     second = run(db)
     assert snapshot_counts(db) == after_first
     assert not (second.created or second.linked or second.updated or second.muscle_rows_added or second.primary_rows_added)
-    assert second.unchanged == len(first.created) and len(second.skipped) == 33
+    assert second.unchanged == len(first.created) and len(second.skipped) == 5
 
 
 def test_a_changed_library_entry_updates_its_exercise_without_duplicating_rows(db, groups, tmp_path):
@@ -416,4 +419,4 @@ def test_the_script_is_a_dry_run_by_default_and_applies_only_on_request(db, grou
     assert snapshot_counts(db) == before and json.loads(report_path.read_text())["dry_run"] is True
     assert script.main(["--apply", "--report", str(report_path)], session_factory=factory) == 0
     assert snapshot_counts(db) != before and json.loads(report_path.read_text())["dry_run"] is False
-    assert Counter(e.source for e in db.query(models.Exercise))[SOURCE] == 680
+    assert Counter(e.source for e in db.query(models.Exercise))[SOURCE] == 708

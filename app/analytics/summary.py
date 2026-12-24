@@ -91,6 +91,8 @@ def _compute_avg_duration(
 def _compute_prs(
     db: Session, user_id: str, period_start: datetime, period_end: datetime
 ) -> int:
+    # DISTINCT (exercise, value) pairs: the maximum only needs each value once, and a lifter repeats the
+    # same few weights, so the database returns far fewer rows than the whole set history.
     period_sets = (
         db.query(models.ExerciseSet.exercise_id, models.ExerciseSet.value)
         .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
@@ -100,6 +102,7 @@ def _compute_prs(
             models.Workout.start_time < period_end,
             models.ExerciseSet.value != "",
         )
+        .group_by(models.ExerciseSet.exercise_id, models.ExerciseSet.value)
         .all()
     )
     pre_sets = (
@@ -110,6 +113,7 @@ def _compute_prs(
             models.Workout.start_time < period_start,
             models.ExerciseSet.value != "",
         )
+        .group_by(models.ExerciseSet.exercise_id, models.ExerciseSet.value)
         .all()
     )
     pre_max: dict = {}
