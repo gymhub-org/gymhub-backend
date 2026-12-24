@@ -485,7 +485,7 @@ async def sync_health_to_workout(
     return health_data
 
 
-@router.post("/sync-gps-flags", response_model=dict)
+@router.post("/sync-gps-flags", response_model=schemas.GpsFlagsResult)
 async def sync_gps_flags(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
