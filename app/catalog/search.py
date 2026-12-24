@@ -5,15 +5,22 @@ of the exercise. Names of the request locale rank before names of other locales;
 exact match ranks before a prefix, a word-start match and any other substring; a ``name`` row ranks
 before an ``alias``. An empty text browses: every exercise matching the filters, by display name.
 Pure read: nothing is created or changed.
+
+The matching, the ranking, the ordering and the paging all happen in SQL: the rank of every matching
+name row is a number (``locale * 100 + quality * 10 + kind``), each exercise keeps its best row (a
+window function) and the result is ordered by that rank and by the display name's ``normalized`` column,
+which is the precomputed sort key (``ExerciseName.normalized`` is ``normalize(name)``). Only the page of
+exercises that is returned is loaded.
 """
 from dataclasses import dataclass
 from typing import Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, literal
+from sqlalchemy.orm import Session, aliased
 
 from .. import models
 from .models import KIND_NAME, ExerciseName
-from .names import display_names, normalize
+from .names import DEFAULT_LOCALE, display_names, normalize
 from .pending import not_pending
 
 
@@ -30,17 +37,26 @@ class SearchPage:
     total: int
 
 
-def _rank(row: ExerciseName, text: str, words: list[str], locale: str) -> tuple[int, int, int]:
-    haystack = f" {row.normalized}"
-    if row.normalized == text:
-        quality = 0
-    elif row.normalized.startswith(text):
-        quality = 1
-    elif all(f" {word}" in haystack for word in words):
-        quality = 2
-    else:
-        quality = 3
-    return (0 if row.locale == locale else 1, quality, 0 if row.kind == KIND_NAME else 1)
+def _codepoint_order(db: Session, column):
+    """Order by code point, as Python sorts: PostgreSQL's default collation would ignore spaces and case."""
+    return column.collate("C") if db.get_bind().dialect.name == "postgresql" else column
+
+
+def _name_rank(text: str, words: list[str], locale: str):
+    """SQL expression of the rank of one name row: request locale first, then match quality, then name before alias."""
+    normalized = ExerciseName.normalized
+    word_start = [(literal(" ") + normalized).contains(f" {word}", autoescape=True) for word in words]
+    quality = case(
+        (normalized == text, 0),
+        (normalized.startswith(text, autoescape=True), 1),
+        (and_(*word_start), 2),
+        else_=3,
+    )
+    return (
+        case((ExerciseName.locale == locale, 0), else_=1) * 100
+        + quality * 10
+        + case((ExerciseName.kind == KIND_NAME, 0), else_=1)
+    )
 
 
 def search_exercises(
@@ -55,35 +71,60 @@ def search_exercises(
     offset: int = 0,
 ) -> SearchPage:
     """One page of the exercises matching ``text`` (see the module docstring) and the filters."""
-    query = db.query(models.Exercise)
-    if not include_pending:
-        query = query.filter(not_pending())
-    if muscle_id:
-        query = query.filter(models.Exercise.muscle_id == muscle_id)
-    if equipment:
-        query = query.filter(models.Exercise.equipment == equipment.strip().lower())
     normalized = normalize(text or "")
     if text and text.strip() and not normalized:
         return SearchPage([], 0)  # only punctuation: it can never match a name
-    exercises = {e.id: e for e in query.all()}
-    best: dict[str, tuple[tuple[int, int, int], ExerciseName]] = {}
+
+    filters = []
+    if not include_pending:
+        filters.append(not_pending())
+    if muscle_id:
+        filters.append(models.Exercise.muscle_id == muscle_id)
+    if equipment:
+        filters.append(models.Exercise.equipment == equipment.strip().lower())
+
+    shown_here = aliased(ExerciseName)
+    shown_en = aliased(ExerciseName)
+    sort_key = func.coalesce(shown_here.normalized, shown_en.normalized, func.lower(models.Exercise.name))
+    query = (
+        db.query(models.Exercise.id)
+        .outerjoin(shown_here, (shown_here.exercise_id == models.Exercise.id)
+                   & (shown_here.locale == locale) & (shown_here.kind == KIND_NAME))
+        .outerjoin(shown_en, (shown_en.exercise_id == models.Exercise.id)
+                   & (shown_en.locale == DEFAULT_LOCALE) & (shown_en.kind == KIND_NAME))
+        .filter(*filters)
+    )
     if normalized:
         words = normalized.split()
-        rows = db.query(ExerciseName).filter(ExerciseName.exercise_id.in_(list(exercises)))
-        for word in words:
-            rows = rows.filter(ExerciseName.normalized.contains(word, autoescape=True))
-        for row in rows:
-            rank = _rank(row, normalized, words, locale)
-            if row.exercise_id not in best or rank < best[row.exercise_id][0]:
-                best[row.exercise_id] = (rank, row)
-        exercises = {i: e for i, e in exercises.items() if i in best}
+        rank = _name_rank(normalized, words, locale)
+        rows = (
+            db.query(
+                ExerciseName.exercise_id.label("exercise_id"),
+                ExerciseName.name.label("name"),
+                rank.label("rank"),
+                func.row_number().over(
+                    partition_by=ExerciseName.exercise_id, order_by=(rank, ExerciseName.name)
+                ).label("rn"),
+            )
+            .join(models.Exercise, models.Exercise.id == ExerciseName.exercise_id)
+            .filter(*filters, *[ExerciseName.normalized.contains(word, autoescape=True) for word in words])
+            .subquery()
+        )
+        best = db.query(rows).filter(rows.c.rn == 1).subquery()
+        query = query.join(best, best.c.exercise_id == models.Exercise.id)
+        query = query.add_columns(best.c.rank, best.c.name)
+        order = (best.c.rank, _codepoint_order(db, sort_key), models.Exercise.id)
+    else:
+        query = query.add_columns(literal(0), literal(None))
+        order = (_codepoint_order(db, sort_key), models.Exercise.id)
+
+    total = query.order_by(None).count()
+    page = query.order_by(*order).limit(limit).offset(offset).all()
+    if not page:
+        return SearchPage([], total)
+    exercises = {e.id: e for e in db.query(models.Exercise).filter(models.Exercise.id.in_([row[0] for row in page]))}
     shown = display_names(db, list(exercises.values()), locale)
-    order = sorted(
-        exercises,
-        key=lambda i: (best[i][0] if i in best else (0, 0, 0), normalize(shown[i]), i),
-    )
     hits = []
-    for exercise_id in order[offset:offset + limit]:
-        matched = best[exercise_id][1].name if exercise_id in best else None
-        hits.append(SearchHit(exercises[exercise_id], shown[exercise_id], None if matched == shown[exercise_id] else matched))
-    return SearchPage(hits, len(order))
+    for exercise_id, _rank_value, matched in page:
+        hits.append(SearchHit(exercises[exercise_id], shown[exercise_id], None if matched in (None, shown[exercise_id]) else matched))
+    return SearchPage(hits, total)
