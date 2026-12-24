@@ -330,6 +330,45 @@ async def get_exercises(
     return _exercise_entries(db, query.all(), locale)
 
 
+@router.get("/exercises/search", response_model=schemas.ExerciseSearchPage)
+async def search_exercises(
+    q: str = Query("", max_length=200, description="Words of a name or alias, any language; empty browses"),
+    muscle: Optional[str] = Query(None, description="Muscle id or name"),
+    equipment: Optional[str] = Query(None, max_length=50, description="Library equipment code, e.g. barbell"),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    lang: Optional[str] = None,
+    accept_language: Optional[str] = Header(None),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    """Search the catalog by name or alias (any language; the request locale ranks first).
+
+    Accent- and case-insensitive; every word must match. Filter by primary ``muscle`` and ``equipment``.
+    ``pending`` exercises are returned to root only. Pure read.
+    """
+    locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
+    muscle_id = None
+    if muscle:
+        found = db.get(models.Muscle, muscle)
+        if found is None:
+            resolved = catalog.resolve_muscle(db, muscle)
+            found = resolved.match if resolved.status == catalog.MATCHED else None
+        if found is None:
+            raise HTTPException(status_code=404, detail="Muscle not found")
+        muscle_id = found.id
+    page = catalog.search_exercises(
+        db, q, locale, muscle_id=muscle_id, equipment=equipment,
+        include_pending=bool(current_user.is_root), limit=limit, offset=offset,
+    )
+    items = [
+        schemas.ExerciseSearchHit.model_validate(hit.exercise).model_copy(
+            update={"display_name": hit.display_name, "matched_name": hit.matched_name})
+        for hit in page.items
+    ]
+    return {"items": items, "total": page.total, "limit": limit, "offset": offset}
+
+
 @router.get("/exercises/resolve", response_model=schemas.ExerciseResolution, response_model_exclude_none=True)
 async def resolve_exercise(
     text: str = Query(..., min_length=1, max_length=200),

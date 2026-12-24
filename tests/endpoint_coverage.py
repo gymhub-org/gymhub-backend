@@ -50,6 +50,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/exercises/{exercise_id}/approve"): ("test_pending_exercises",),
     ("POST", "/exercises/standardize"): ("test_catalog_permissions", "test_exercises",),
     ("GET", "/exercises/resolve"): ("test_catalog_api",),
+    ("GET", "/exercises/search"): ("test_catalog_search",),
     ("GET", "/exercises/unique"): ("test_catalog_permissions", "test_exercises",),
     ("DELETE", "/exercises/{exercise_id}"): ("test_catalog_permissions", "test_exercises", "test_crud_lifecycle"),
     ("PUT", "/exercises/{exercise_id}"): ("test_catalog_permissions", "test_exercises", "test_crud_lifecycle"),
