@@ -1,6 +1,5 @@
 import logging
 import time
-import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -16,6 +15,7 @@ from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..set_model import set_rows
 from ..services.cardio import record_cardio_set
+from ..sync_diagnostics import canonical_correlation_id
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
@@ -30,17 +30,6 @@ _CALENDAR_SYNC_ERROR_MESSAGES = {
     "GOOGLE_CALENDAR_API_TIMEOUT": "Google Calendar request timed out.",
     "GOOGLE_CALENDAR_API_REJECTED": "Google Calendar rejected the request.",
 }
-
-
-def _canonical_correlation_id(value: Optional[str]) -> str:
-    if value:
-        try:
-            parsed = uuid.UUID(value)
-            if parsed.version == 4 and str(parsed) == value:
-                return value
-        except (ValueError, AttributeError):
-            pass
-    return str(uuid.uuid4())
 
 
 def _calendar_sync_log(event: str, correlation_id: str, **fields) -> None:
@@ -581,7 +570,7 @@ async def sync_all_from_calendar(
     db: Session = Depends(database.get_db),
 ):
     """Synchronize all relevant workouts from Google Calendar for the current user."""
-    correlation_id = _canonical_correlation_id(x_correlation_id)
+    correlation_id = canonical_correlation_id(x_correlation_id)
     started_at = time.monotonic()
     _calendar_sync_log("calendar_sync.started", correlation_id)
     user_tokens = (
