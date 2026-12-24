@@ -13,7 +13,7 @@ from ..calendar_import import CalendarFetchError, fetch_events, import_event, pr
 from ..health import get_health_provider
 from ..locale import request_locale
 from ..health.workouts import is_weights_workout
-from ..health.storage import store_activity
+from ..health.storage import get_or_create_health_data, store_activity
 from ..set_model import set_rows
 from ..services.cardio import record_cardio_set
 from ..sync_diagnostics import canonical_correlation_id
@@ -424,14 +424,7 @@ async def update_workout(
                 else None,
             )
             if activity:
-                health_data = (
-                    db.query(models.HealthData)
-                    .filter(models.HealthData.workout_id == workout_id)
-                    .first()
-                )
-                if not health_data:
-                    health_data = models.HealthData(workout_id=db_workout.id)
-                    db.add(health_data)
+                health_data = get_or_create_health_data(db, workout_id)
 
                 log_id = activity.external_id or None
                 store_activity(health_data, activity, provider.name, log_id)
