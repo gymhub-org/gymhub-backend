@@ -525,6 +525,27 @@ async def _fetch_and_store_media(exercise: models.Exercise, db: Session, now: da
     db.commit()
 
 
+@router.get("/exercises/{exercise_id}", response_model=schemas.ExerciseDetail)
+async def get_exercise_detail(
+    exercise_id: str,
+    lang: Optional[str] = None,
+    accept_language: Optional[str] = Header(None),
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """One exercise for its detail screen (pure read).
+
+    Muscles come with their role (a legacy exercise has its one primary muscle), info as codes
+    and the instruction steps in the request locale, else in English. The locale is ``?lang=``,
+    else the user's, else ``Accept-Language``. A ``pending`` exercise is visible to root only.
+    """
+    locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
+    detail = catalog.get_exercise_detail(db, exercise_id, locale)
+    if detail is None or (detail.status == "pending" and not current_user.is_root):
+        raise HTTPException(status_code=404, detail="Exercise not found")
+    return detail
+
+
 @router.get("/exercises/{exercise_id}/media", response_model=schemas.ExerciseMedia)
 async def get_exercise_media(
     exercise_id: str,

@@ -5,6 +5,7 @@ Public interface of the package; nothing outside it imports its submodules (the 
 show names through ``display_name``.
 """
 from . import identity as _identity  # noqa: F401  registers the slug and name hooks on insert
+from .detail import ExerciseDetail, MuscleRole, get_exercise_detail
 from .merge import MergeReport, merge
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
 from .pending import approve as approve_pending
@@ -33,11 +34,14 @@ __all__ = [
     "MATCHED",
     "SUPPORTED_LOCALES",
     "UNKNOWN",
+    "ExerciseDetail",
     "MergeReport",
+    "MuscleRole",
     "Resolution",
     "apply_catalog_migrations",
     "approve_pending",
     "display_name",
+    "get_exercise_detail",
     "display_names",
     "load_owner_mapping",
     "get_or_create_pending",

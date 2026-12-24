@@ -78,6 +78,31 @@ class ExerciseResolution(BaseModel):
     exercise: Optional[ExerciseEntry] = Field(None, description="Set when the status is 'matched'")
     candidates: Optional[List[ExerciseEntry]] = Field(None, description="Set when the status is 'ambiguous'")
 
+class ExerciseMuscleRole(BaseModel):
+    slug: Optional[str] = Field(None, description="Stable English identifier (e.g. 'chest')")
+    display_name: str = Field(..., description="Name in the request locale")
+    role: Literal["primary", "secondary"]
+
+class ExerciseInfo(BaseModel):
+    """Library info as short codes; the frontend translates them. All null for legacy and custom exercises."""
+    level: Optional[str] = None
+    equipment: Optional[str] = None
+    mechanic: Optional[str] = None
+    force: Optional[str] = None
+    category: Optional[str] = None
+
+class ExerciseDetail(BaseModel):
+    """Answer of ``GET /exercises/{id}``: muscles with roles, info codes and the instruction steps."""
+    id: str
+    slug: Optional[str] = None
+    name: str
+    display_name: str
+    tracking_type: str
+    muscles: List[ExerciseMuscleRole]
+    info: ExerciseInfo
+    instructions: List[str] = Field(..., description="One step per item; empty when there are none")
+    instructions_locale: Optional[str] = Field(None, description="Locale of the steps (request locale, else 'en'); null when empty")
+
 class ExerciseMedia(BaseModel):
     """Cached media URLs for an exercise (YouTube videos + Google image)."""
     video_url_1: Optional[str] = None
