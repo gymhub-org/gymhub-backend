@@ -168,7 +168,7 @@ def _sync_daily_range(
     return len(metrics)
 
 
-@router.post("/sync", response_model=dict)
+@router.post("/sync", response_model=schemas.HealthMetricsSyncResult, response_model_exclude_none=True)
 async def sync_health_data(
     full: bool = Query(False, description="Force a full 365-day re-sync instead of incremental"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -214,7 +214,7 @@ async def sync_health_data(
     }
 
 
-@router.get("/sync-status", response_model=dict)
+@router.get("/sync-status", response_model=schemas.HealthSyncStatus)
 async def get_sync_status(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

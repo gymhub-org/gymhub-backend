@@ -635,3 +635,84 @@ class ChatUsageInfo(BaseModel):
     limit: Optional[int] = Field(None, description="Allowed messages per window (None = unlimited)")
     reset_at: Optional[str] = Field(None, description="ISO timestamp when the window resets")
     is_root: bool = Field(False, description="Root users are exempt from the limit")
+
+
+# --- Response bodies of routes that used to return bare dicts (refactor pass 2) ---
+
+
+class MessageOut(BaseModel):
+    message: str
+
+
+class CalendarCreated(BaseModel):
+    id: str
+    summary: str
+
+
+class CalendarOption(BaseModel):
+    """A Google Calendar the user can choose to sync to."""
+    id: str
+    summary: str
+    primary: bool = False
+    selected: bool = False
+
+
+class CalendarSelected(BaseModel):
+    message: str
+    selected_calendar_id: Optional[str] = None
+
+
+class ReformatAllResult(BaseModel):
+    updated: int
+    failed: int
+    total: int
+
+
+class ReformatLastResult(BaseModel):
+    updated: int
+    failed: int
+    updated_workouts: List[str]
+    failed_workouts: List[str]
+
+
+class CalendarSyncResult(BaseModel):
+    message: str
+    correlation_id: str
+
+
+class CardioPendingWorkout(BaseModel):
+    """A health-provider cardio workout not yet pushed to Google Calendar."""
+    id: str
+    title: Optional[str] = None
+    start_time: str
+    end_time: str
+    activity_name: Optional[str] = None
+    duration_ms: Optional[int] = None
+    calories: Optional[int] = None
+    heart_rate_avg: Optional[int] = None
+    distance_km: Optional[float] = None
+
+
+class CardioCalendarSyncResult(BaseModel):
+    synced: int
+    failed: int
+    already_synced: int
+
+
+class GpsFlagsResult(BaseModel):
+    updated: int
+    checked: int
+
+
+class HealthMetricsSyncResult(BaseModel):
+    sleep_synced: int
+    days_synced: int
+    from_date: Optional[str] = None
+    to_date: Optional[str] = None
+    error: Optional[str] = None
+
+
+class HealthSyncStatus(BaseModel):
+    last_sleep_date: Optional[str] = None
+    last_daily_date: Optional[str] = None
+    has_data: bool

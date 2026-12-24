@@ -120,7 +120,7 @@ def _require_existing_exercises(db: Session, sets) -> dict:
     return found
 
 
-@router.post("/create-calendar", response_model=dict)
+@router.post("/create-calendar", response_model=schemas.CalendarCreated)
 async def create_calendar(
     name: str = Query(..., description="Name for the new Google Calendar"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -145,7 +145,7 @@ async def create_calendar(
         raise HTTPException(status_code=500, detail=f"Failed to create calendar: {str(e)}")
 
 
-@router.get("/calendars", response_model=List[dict])
+@router.get("/calendars", response_model=List[schemas.CalendarOption])
 async def list_calendars(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -193,7 +193,7 @@ async def list_calendars(
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
 
 
-@router.post("/set-calendar", response_model=dict)
+@router.post("/set-calendar", response_model=schemas.CalendarSelected)
 async def set_calendar(
     calendar_id: str = Query(...),
     current_user: models.User = Depends(auth.get_current_user),
@@ -281,7 +281,7 @@ async def create_workout(
     return db_workout
 
 
-@router.post("/reformat-all", response_model=dict)
+@router.post("/reformat-all", response_model=schemas.ReformatAllResult)
 async def reformat_all_events(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
@@ -323,7 +323,7 @@ async def reformat_all_events(
     return {"updated": updated, "failed": failed, "total": len(workouts)}
 
 
-@router.post("/reformat-last/{n}", response_model=dict)
+@router.post("/reformat-last/{n}", response_model=schemas.ReformatLastResult)
 async def reformat_last_n_events(
     n: int,
     current_user: models.User = Depends(auth.get_current_user),
@@ -460,7 +460,7 @@ async def update_workout(
     return db_workout
 
 
-@router.delete("/{workout_id}", response_model=dict)
+@router.delete("/{workout_id}", response_model=schemas.MessageOut)
 async def delete_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
@@ -572,7 +572,7 @@ async def test_parse_calendar_events(
     return results
 
 
-@router.get("/sync-all", response_model=dict)
+@router.get("/sync-all", response_model=schemas.CalendarSyncResult)
 async def sync_all_from_calendar(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -712,7 +712,7 @@ async def sync_all_from_calendar(
     return {"message": msg, "correlation_id": correlation_id}
 
 
-@router.get("/cardio-pending", response_model=List[dict])
+@router.get("/cardio-pending", response_model=List[schemas.CardioPendingWorkout])
 async def list_cardio_pending(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -747,7 +747,7 @@ async def list_cardio_pending(
     ]
 
 
-@router.post("/sync-cardio-to-calendar", response_model=dict)
+@router.post("/sync-cardio-to-calendar", response_model=schemas.CardioCalendarSyncResult)
 async def sync_cardio_to_calendar(
     body: schemas.SyncCardioRequest,
     current_user: models.User = Depends(auth.get_current_user),
