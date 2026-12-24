@@ -63,6 +63,18 @@ class ExerciseEntry(Exercise):
     slug: Optional[str] = Field(None, description="Stable identifier, never shown")
     display_name: Optional[str] = Field(None, description="Name in the request locale")
 
+class ExerciseSearchHit(ExerciseEntry):
+    """One result of ``GET /exercises/search``."""
+    status: Optional[str] = Field(None, description="'active' or 'pending' (pending is visible to root only)")
+    equipment: Optional[str] = Field(None, description="Library equipment code, if any")
+    matched_name: Optional[str] = Field(None, description="The name or alias that matched, when it is not display_name")
+
+class ExerciseSearchPage(BaseModel):
+    items: List[ExerciseSearchHit]
+    total: int = Field(..., description="All matches, not only this page")
+    limit: int
+    offset: int
+
 class PendingExercise(BaseModel):
     """An unknown exercise name met by a Calendar sync, waiting for root to approve or merge it."""
     id: str
