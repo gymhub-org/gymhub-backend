@@ -17,7 +17,8 @@ pytestmark = pytest.mark.anyio
 GROUPS = ["pecho", "hombro", "triceps", "biceps", "espalda", "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos"]
 SOURCE = "free-exercise-db"
 
-# Reviewed by hand: library id -> the owner's exercise (its legacy name) the exact English name must link to.
+# Reviewed by hand: library id -> the owner's exercise (its legacy name) it must link to. The first 18 match by
+# name; the other 28 are the library names the owner approved on 2026-12-24 as `aliases_en` (docs/owner-library-links.md).
 GOLDEN_LINKS = {
     "Sit-Up": "abdominales",
     "Russian_Twist": "abdominales rusos",
@@ -37,6 +38,34 @@ GOLDEN_LINKS = {
     "Dumbbell_Bench_Press": "press banca mancuernas",
     "Smith_Machine_Bench_Press": "pecho multi power",
     "Low_Cable_Crossover": "pecho bajo doble polea",
+    "Hanging_Leg_Raise": "abdominales balanceo piernas",
+    "Ab_Crunch_Machine": "abdominales en la maquina",
+    "Crunches": "crunch",
+    "Standing_Biceps_Cable_Curl": "curl polea",
+    "Dumbbell_Bicep_Curl": "mancuernas",
+    "Hammer_Curls": "martillo",
+    "Leg_Extensions": "extension de cuadriceps",
+    "Dumbbell_Lunges": "zancadas",
+    "Wide-Grip_Lat_Pulldown": "jalon agarre largo",
+    "Close-Grip_Front_Lat_Pulldown": "jalon agarre corto",
+    "Seated_Cable_Rows": "remo agarre neutro",
+    "Hyperextensions_Back_Extensions": "lumbares",
+    "Lying_Leg_Curls": "curl de femoral",
+    "Standing_Calf_Raises": "gemelos en maquina",
+    "Barbell_Hip_Thrust": "hiptrust",
+    "Side_Lateral_Raise": "elevaciones laterales",
+    "Standing_Military_Press": "press militar",
+    "Machine_Shoulder_Military_Press": "press militar maquina",
+    "Barbell_Bench_Press_-_Medium_Grip": "press banca",
+    "Barbell_Incline_Bench_Press_-_Medium_Grip": "pecho alto",
+    "Leverage_Incline_Chest_Press": "pecho alto maquina",
+    "Leverage_Chest_Press": "pecho plano hummer",
+    "Butterfly": "pecho plano",
+    "Single-Arm_Cable_Crossover": "pecho bajo unilateral polea",
+    "Triceps_Pushdown": "polea",
+    "EZ-Bar_Skullcrusher": "press frances",
+    "Standing_Dumbbell_Triceps_Extension": "trofeo",
+    "Cable_Rope_Overhead_Triceps_Extension": "trofeo en polea",
 }
 
 
@@ -218,20 +247,38 @@ def test_golden_every_owner_exercise_gets_exactly_one_primary_row_for_its_muscle
         assert [r.role for r in rows] == ["primary"], exercise.name
 
 
-def test_golden_a_low_link_rate_is_flagged_as_a_possible_mapping_bug(owner):
+def test_golden_46_of_60_link_so_the_link_rate_is_no_longer_flagged(owner):
     report = run(owner)
-    assert report.link_rate == 0.3 and report.low_link_rate  # spec 4a: under ~60% flags a mapping bug
+    assert len(report.linked) == 46 and report.link_rate == 0.77 and not report.low_link_rate
 
 
-def test_golden_near_misses_are_listed_as_possible_duplicates_and_never_merged(owner):
+def test_golden_every_approved_alias_links_and_the_three_duplicates_are_gone(owner):
     report = run(owner)
-    pairs = {(d["name"], d["exercise"]) for d in report.possible_duplicates}
-    assert pairs == {("Hammer Curls", "Hammer Curl"), ("Leg Extensions", "Leg Extension"),
-                     ("Lying Leg Curls", "Lying Leg Curl")}
-    assert all(d["reason"] == "similar name" and d["similarity"] >= 0.9 for d in report.possible_duplicates)
-    for _, name in pairs:  # both exist: root merges them later
-        assert owner.query(models.Exercise).filter_by(name=name).one().source != SOURCE
-    assert owner.query(models.Exercise).filter_by(name="Leg Extensions").one().source == SOURCE
+    assert not report.conflicts
+    # the 3 plural duplicates are gone; the one left is a reviewed false positive: "Leverage Decline Chest
+    # Press" (a decline machine press) is similar to the approved alias "Leverage Incline Chest Press"
+    assert [(d["name"], d["exercise"]) for d in report.possible_duplicates] == [
+        ("Leverage Decline Chest Press", "Incline Machine Press")]
+    for name in ("Hammer Curls", "Leg Extensions", "Lying Leg Curls"):  # the three that used to be duplicates
+        assert owner.query(models.Exercise).filter_by(name=name).first() is None
+
+
+def test_golden_the_rejected_proposals_stay_unlinked(owner):
+    run(owner)
+    for slug in ("lat-pulldown-neutral-grip", "plate-loaded-row", "deadlift", "ab-wheel-rollout", "bulgarian-split-squat"):
+        exercise = owner.query(models.Exercise).filter_by(slug=slug).first()
+        assert exercise is not None and exercise.source != SOURCE, slug
+
+
+def test_golden_a_linked_exercise_gets_the_library_steps_and_secondary_muscles(owner):
+    run(owner)
+    bench = owner.query(models.Exercise).filter_by(source_id="Barbell_Bench_Press_-_Medium_Grip").one()
+    assert bench.name == "Bench Press" and bench.slug == "bench-press"
+    roles = {m.slug: r.role for r in owner.query(ExerciseMuscle).filter_by(exercise_id=bench.id)
+             for m in owner.query(models.Muscle).filter_by(id=r.muscle_id)}
+    assert roles == {"chest": "primary", "shoulders": "secondary", "triceps": "secondary"}
+    steps = owner.get(ExerciseInstruction, (bench.id, "en")).steps.split("\n")
+    assert len(steps) == 5 and steps[0].startswith("Lie back on a flat bench")
 
 
 def test_golden_auto_link_never_crosses_muscle_groups(owner):

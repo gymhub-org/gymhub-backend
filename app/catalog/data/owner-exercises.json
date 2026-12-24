@@ -1,5 +1,5 @@
 {
-  "_comment": "Owner-reviewed mapping of the legacy exercise names (reviewed 2026-12-24). Applied by scripts/map_owner_history.py. 'legacy' is matched case- and accent-insensitively; 'merge_into' (legacy name of another entry) folds duplicates through catalog.merge; 'move_to_muscle' reassigns the muscle (not a merge). 'abductores' is intentionally absent; 'cardio' is only given its English display name (the code finds it by slug 'cardio'). 'dedupe_identical_per_workout' (on a merge_into entry): in a workout where both exercises have identical sorted set values the merged-away copy is dropped (a duplicated log) and listed in the report; workouts with different values keep every row.",
+  "_comment": "Owner-reviewed mapping of the legacy exercise names (reviewed 2026-12-24). Applied by scripts/map_owner_history.py. 'legacy' is matched case- and accent-insensitively; 'merge_into' (legacy name of another entry) folds duplicates through catalog.merge; 'move_to_muscle' reassigns the muscle (not a merge). 'abductores' is intentionally absent; 'cardio' is only given its English display name (the code finds it by slug 'cardio'). 'dedupe_identical_per_workout' (on a merge_into entry): in a workout where both exercises have identical sorted set values the merged-away copy is dropped (a duplicated log) and listed in the report; workouts with different values keep every row. 'aliases_en' also lists the library names the owner approved on 2026-12-24 (docs/owner-library-links.md): the library importer links an exercise when one of its names or aliases equals the library name.",
   "muscle_merges": [
     {
       "from": "gluteo",
@@ -22,7 +22,9 @@
       "slug": "leg-raise",
       "name_en": "Leg Raise",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Hanging Leg Raise"
+      ],
       "tracking_type": "reps"
     },
     {
@@ -31,7 +33,9 @@
       "slug": "machine-crunch",
       "name_en": "Machine Crunch",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Ab Crunch Machine"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -49,7 +53,9 @@
       "slug": "crunch",
       "name_en": "Crunch",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Crunches"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -85,7 +91,9 @@
       "slug": "cable-curl",
       "name_en": "Cable Curl",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Standing Biceps Cable Curl"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -94,7 +102,9 @@
       "slug": "dumbbell-curl",
       "name_en": "Dumbbell Curl",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Dumbbell Bicep Curl"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -103,7 +113,9 @@
       "slug": "hammer-curl",
       "name_en": "Hammer Curl",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Hammer Curls"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -123,7 +135,9 @@
       "slug": "leg-extension",
       "name_en": "Leg Extension",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Leg Extensions"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -168,7 +182,9 @@
       "slug": "lunge",
       "name_en": "Lunge",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Dumbbell Lunges"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -187,7 +203,9 @@
       "slug": "lat-pulldown-close-grip",
       "name_en": "Lat Pulldown (Close Grip)",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Close-Grip Front Lat Pulldown"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -196,7 +214,9 @@
       "slug": "lat-pulldown-wide-grip",
       "name_en": "Lat Pulldown (Wide Grip)",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Wide-Grip Lat Pulldown"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -232,7 +252,9 @@
       "slug": "seated-cable-row-neutral-grip",
       "name_en": "Seated Cable Row (Neutral Grip)",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Seated Cable Rows"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -268,7 +290,9 @@
       "slug": "back-extension",
       "name_en": "Back Extension",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Hyperextensions (Back Extensions)"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -286,7 +310,9 @@
       "slug": "lying-leg-curl",
       "name_en": "Lying Leg Curl",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Lying Leg Curls"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -304,7 +330,9 @@
       "slug": "machine-calf-raise",
       "name_en": "Machine Calf Raise",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Standing Calf Raises"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -331,7 +359,9 @@
       "slug": "hip-thrust",
       "name_en": "Hip Thrust",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Barbell Hip Thrust"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -367,7 +397,9 @@
       "slug": "lateral-raise",
       "name_en": "Lateral Raise",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Side Lateral Raise"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -376,7 +408,9 @@
       "slug": "overhead-press",
       "name_en": "Overhead Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Standing Military Press"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -385,7 +419,9 @@
       "slug": "machine-shoulder-press",
       "name_en": "Machine Shoulder Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Machine Shoulder (Military) Press"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -403,7 +439,9 @@
       "slug": "incline-bench-press",
       "name_en": "Incline Bench Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Barbell Incline Bench Press - Medium Grip"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -412,7 +450,9 @@
       "slug": "incline-machine-press",
       "name_en": "Incline Machine Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Leverage Incline Chest Press"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -439,7 +479,9 @@
       "slug": "pec-deck-fly",
       "name_en": "Pec Deck Fly",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Butterfly"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -448,7 +490,9 @@
       "slug": "bench-press",
       "name_en": "Bench Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Barbell Bench Press - Medium Grip"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -466,7 +510,9 @@
       "slug": "hammer-strength-chest-press",
       "name_en": "Hammer Strength Chest Press",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Leverage Chest Press"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -493,7 +539,9 @@
       "slug": "single-arm-low-cable-fly",
       "name_en": "Single-Arm Low Cable Fly",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Single-Arm Cable Crossover"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -502,7 +550,9 @@
       "slug": "cable-pushdown",
       "name_en": "Cable Pushdown",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Triceps Pushdown"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -529,7 +579,9 @@
       "slug": "skull-crusher",
       "name_en": "Skull Crusher",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "EZ-Bar Skullcrusher"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -538,7 +590,9 @@
       "slug": "overhead-dumbbell-triceps-extension",
       "name_en": "Overhead Dumbbell Triceps Extension",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Standing Dumbbell Triceps Extension"
+      ],
       "tracking_type": "weight_reps"
     },
     {
@@ -547,7 +601,9 @@
       "slug": "overhead-cable-triceps-extension",
       "name_en": "Overhead Cable Triceps Extension",
       "aliases_es": [],
-      "aliases_en": [],
+      "aliases_en": [
+        "Cable Rope Overhead Triceps Extension"
+      ],
       "tracking_type": "weight_reps"
     },
     {
