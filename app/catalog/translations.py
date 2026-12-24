@@ -110,3 +110,25 @@ def load(db: Session, locale: str, *, dry_run: bool = False, path: Optional[Path
         db.rollback()
         raise
     return report
+
+
+def load_all(db_factory, *, dry_run: bool = False) -> dict[str, "TranslationReport"]:
+    """Load every shipped translation file (a locale other than the default with a file in ``data/``).
+
+    ``db_factory`` makes one session per locale. A locale that fails is logged and skipped, so a bad
+    file never stops the caller (the application start, an import). Idempotent.
+    """
+    import logging  # noqa: PLC0415
+
+    from .names import DEFAULT_LOCALE, SUPPORTED_LOCALES  # noqa: PLC0415
+
+    reports: dict[str, TranslationReport] = {}
+    for locale in SUPPORTED_LOCALES:
+        if locale == DEFAULT_LOCALE or not translation_file(locale).exists():
+            continue
+        try:
+            with db_factory() as db:
+                reports[locale] = load(db, locale, dry_run=dry_run)
+        except Exception:  # deliberate: a translation problem must never keep the caller from finishing
+            logging.getLogger(__name__).exception("could not load the %s catalog translations", locale)
+    return reports

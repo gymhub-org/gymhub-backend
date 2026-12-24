@@ -13,7 +13,7 @@ run does all the work inside the transaction and rolls it back.
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
@@ -177,7 +177,24 @@ def _apply_merge(db: Session, entry: dict, exercise: models.Exercise, target: mo
     )
 
 
-def _run(db: Session, mapping: dict, report: dict) -> None:
+def _create_missing(db: Session, mapping: dict, entry: dict, report: dict) -> Optional[models.Exercise]:
+    """Re-create a legacy exercise of the mapping that is gone (it keeps its legacy name until mapped)."""
+    muscle_name = entry.get("muscle")
+    for pair in mapping.get("muscle_merges", []):
+        if pair["from"] == muscle_name:
+            muscle_name = pair["into"]
+    muscle = db.query(models.Muscle).filter(models.Muscle.name == muscle_name).first()
+    if muscle is None:
+        report["conflicts"].append({"legacy": entry["legacy"], "reason": f"muscle {muscle_name!r} does not exist"})
+        return None
+    exercise = models.Exercise(name=entry["legacy"], muscle_id=muscle.id, source="legacy", status="active")
+    db.add(exercise)
+    db.flush()  # the insert hooks give it its slug and its English name row
+    report["created"].append({"exercise_id": exercise.id, "legacy": entry["legacy"], "muscle": muscle.name})
+    return exercise
+
+
+def _run(db: Session, mapping: dict, report: dict, create_missing: frozenset = frozenset()) -> None:
     _merge_muscles(db, mapping.get("muscle_merges", []), report)
     index = {normalize(e.name): e for e in db.query(models.Exercise)}
     taken_slugs = {e.slug: e.id for e in index.values() if e.slug}
@@ -185,6 +202,11 @@ def _run(db: Session, mapping: dict, report: dict) -> None:
     by_legacy = {normalize(e["legacy"]): e for e in entries}
     for entry in (e for e in entries if "merge_into" not in e):
         exercise = _find(index, entry)
+        if exercise is None and normalize(entry["legacy"]) in create_missing:
+            exercise = _create_missing(db, mapping, entry, report)
+            if exercise is None:
+                continue
+            index[normalize(exercise.name)] = exercise
         if exercise is None:
             report["not_found"].append(entry["legacy"])
             continue
@@ -206,15 +228,22 @@ def _run(db: Session, mapping: dict, report: dict) -> None:
     db.flush()
 
 
-def map_owner_history(db: Session, mapping: Optional[dict] = None, *, apply: bool = False) -> dict[str, Any]:
-    """Apply the mapping and return the report. Commits when ``apply``, otherwise rolls everything back."""
+def map_owner_history(
+    db: Session, mapping: Optional[dict] = None, *, apply: bool = False, create_missing: Iterable[str] = ()
+) -> dict[str, Any]:
+    """Apply the mapping and return the report. Commits when ``apply``, otherwise rolls everything back.
+
+    ``create_missing`` lists legacy names of the mapping (``Step Up polea``) to re-create when the
+    exercise is gone, e.g. after it was deleted by mistake; every other missing one is only reported
+    in ``not_found``. Idempotent: an exercise that exists is never created again.
+    """
     mapping = mapping if mapping is not None else load_owner_mapping()
     report: dict[str, Any] = {
         "applied": apply, "renamed": [], "tracking_type": [], "muscle_moved": [], "muscle_merges": [],
-        "merged": [], "deduped": [], "not_found": [], "conflicts": [], "warnings": [],
+        "merged": [], "deduped": [], "not_found": [], "conflicts": [], "warnings": [], "created": [],
     }
     try:
-        _run(db, mapping, report)
+        _run(db, mapping, report, frozenset(normalize(n) for n in create_missing))
         db.commit() if apply else db.rollback()
     except Exception:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
         db.rollback()

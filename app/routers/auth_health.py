@@ -43,14 +43,14 @@ def _error_redirect(reason: str) -> RedirectResponse:
 
 
 @router.get("")
-async def health_auth_init(current_user: models.User = Depends(auth.get_current_user)):
+def health_auth_init(current_user: models.User = Depends(auth.get_current_user)):
     """Return the Google authorization URL (also used to grant newly required scopes)."""
     provider = get_health_provider(None, models.UserTokens(), PROVIDER)
     return {"url": provider.build_authorize_url(auth.create_oauth_state(str(current_user.id)))}
 
 
 @router.get("/callback")
-async def health_callback(
+def health_callback(
     state: str,
     code: Optional[str] = None,
     error: Optional[str] = None,
@@ -90,7 +90,7 @@ async def health_callback(
 
 
 @router.get("/status")
-async def health_status(
+def health_status(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -108,7 +108,7 @@ async def health_status(
 
 
 @router.delete("")
-async def health_disconnect(
+def health_disconnect(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
     locale: Optional[str] = Depends(stated_locale),

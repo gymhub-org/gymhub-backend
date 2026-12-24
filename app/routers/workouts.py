@@ -82,7 +82,7 @@ def _http(error: WorkoutRequestError) -> HTTPException:
 
 
 @router.post("/create-calendar", response_model=schemas.CalendarCreated)
-async def create_calendar(
+def create_calendar(
     name: str = Query(..., description="Name for the new Google Calendar"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -108,7 +108,7 @@ async def create_calendar(
 
 
 @router.get("/calendars", response_model=List[schemas.CalendarOption])
-async def list_calendars(
+def list_calendars(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -156,7 +156,7 @@ async def list_calendars(
 
 
 @router.post("/set-calendar", response_model=schemas.CalendarSelected)
-async def set_calendar(
+def set_calendar(
     calendar_id: str = Query(...),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -182,7 +182,7 @@ async def set_calendar(
 
 
 @router.get("", response_model=List[schemas.Workout])
-async def list_workouts(
+def list_workouts(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     current_user: models.User = Depends(auth.get_current_user),
@@ -196,7 +196,7 @@ async def list_workouts(
 
 
 @router.post("", response_model=schemas.Workout)
-async def create_workout(
+def create_workout(
     workout: schemas.WorkoutCreate,
     current_user: models.User = Depends(auth.get_current_user),
     locale: str = Depends(request_locale),
@@ -223,7 +223,7 @@ async def create_workout(
 
 
 @router.post("/reformat-all", response_model=schemas.ReformatAllResult)
-async def reformat_all_events(
+def reformat_all_events(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
@@ -265,7 +265,7 @@ async def reformat_all_events(
 
 
 @router.post("/reformat-last/{n}", response_model=schemas.ReformatLastResult)
-async def reformat_last_n_events(
+def reformat_last_n_events(
     n: int,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -313,7 +313,7 @@ async def reformat_last_n_events(
 
 
 @router.put("/{workout_id}", response_model=schemas.Workout)
-async def update_workout(
+def update_workout(
     workout_id: str,
     workout_update: schemas.WorkoutUpdate,
     current_user: models.User = Depends(auth.get_current_user),
@@ -345,7 +345,7 @@ async def update_workout(
 
 
 @router.delete("/{workout_id}", response_model=schemas.MessageOut)
-async def delete_workout(
+def delete_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -391,7 +391,7 @@ async def delete_workout(
 
 
 @router.get("/test-parse", response_model=List[dict])
-async def test_parse_calendar_events(
+def test_parse_calendar_events(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -459,7 +459,7 @@ async def test_parse_calendar_events(
 
 
 @router.get("/sync-all", response_model=schemas.CalendarSyncResult)
-async def sync_all_from_calendar(
+def sync_all_from_calendar(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -602,7 +602,7 @@ async def sync_all_from_calendar(
 
 
 @router.get("/cardio-pending", response_model=List[schemas.CardioPendingWorkout])
-async def list_cardio_pending(
+def list_cardio_pending(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -637,7 +637,7 @@ async def list_cardio_pending(
 
 
 @router.post("/sync-cardio-to-calendar", response_model=schemas.CardioCalendarSyncResult)
-async def sync_cardio_to_calendar(
+def sync_cardio_to_calendar(
     body: schemas.SyncCardioRequest,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -711,7 +711,7 @@ async def sync_cardio_to_calendar(
 
 
 @router.get("/{workout_id}", response_model=schemas.Workout)
-async def get_workout(
+def get_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     locale: str = Depends(request_locale),

@@ -20,6 +20,8 @@ def main(argv=None, session_factory=None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="explicit dry run (the default)")
     parser.add_argument("--mapping", type=Path, help="mapping file (default: app/catalog/data/owner-exercises.json)")
     parser.add_argument("--report", type=Path, required=True, help="where to write the JSON report")
+    parser.add_argument("--create-missing", action="append", default=[], metavar="LEGACY_NAME",
+                        help="re-create this legacy exercise of the mapping if it is gone (repeatable); the others stay in not_found")
     args = parser.parse_args(argv)
     if args.apply and args.dry_run:
         parser.error("--apply and --dry-run are mutually exclusive")
@@ -30,7 +32,7 @@ def main(argv=None, session_factory=None) -> int:
         from app.database import SessionLocal as session_factory
     db = session_factory()
     try:
-        report = catalog.map_owner_history(db, catalog.load_owner_mapping(args.mapping), apply=args.apply)
+        report = catalog.map_owner_history(db, catalog.load_owner_mapping(args.mapping), apply=args.apply, create_missing=args.create_missing)
     finally:
         db.close()
     args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

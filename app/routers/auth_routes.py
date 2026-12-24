@@ -41,7 +41,7 @@ def _build_user_schema(
 
 
 @router.post("/google", response_model=schemas.Token)
-async def google_auth(
+def google_auth(
     req: schemas.GoogleAuthRequest,
     response: Response,
     db: Session = Depends(database.get_db),
@@ -123,7 +123,7 @@ async def google_auth(
 
 
 @router.post("/refresh", response_model=schemas.Token)
-async def refresh_access_token(
+def refresh_access_token(
     refresh_token: Optional[str] = Cookie(None),
     db: Session = Depends(database.get_db),
 ):
@@ -148,7 +148,7 @@ async def refresh_access_token(
 
 
 @router.post("/logout")
-async def logout(request: Request, response: Response):
+def logout(request: Request, response: Response):
     """Clear the refresh-token cookie to end the session."""
     auth.clear_refresh_cookie(response)
     return messages.message_fields(
@@ -157,13 +157,13 @@ async def logout(request: Request, response: Response):
 
 
 @router.get("/me", response_model=schemas.User)
-async def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
+def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
     """Return the current authenticated user's profile."""
     return _build_user_schema(current_user, current_user.tokens)
 
 
 @router.put("/me", response_model=schemas.User)
-async def update_profile(
+def update_profile(
     update: schemas.UserUpdate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

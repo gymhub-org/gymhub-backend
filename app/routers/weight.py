@@ -9,7 +9,7 @@ router = APIRouter(prefix="/weight", tags=["weight"])
 
 
 @router.post("/", response_model=schemas.WeightLogResponse, status_code=201)
-async def log_weight(
+def log_weight(
     data: schemas.WeightLogCreate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -40,7 +40,7 @@ async def log_weight(
 
 
 @router.get("/", response_model=list[schemas.WeightLogResponse])
-async def get_weight_logs(
+def get_weight_logs(
     days: Optional[int] = 90,
     date: Optional[str] = None,
     current_user: models.User = Depends(auth.get_current_user),
@@ -58,7 +58,7 @@ async def get_weight_logs(
 
 
 @router.delete("/{entry_id}", status_code=204)
-async def delete_weight_log(
+def delete_weight_log(
     entry_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

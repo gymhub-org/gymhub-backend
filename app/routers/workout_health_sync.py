@@ -157,7 +157,7 @@ def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
 
 
 @router.get("/health-pending", response_model=list)
-async def list_health_pending(
+def list_health_pending(
     days: int = 30,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -211,7 +211,7 @@ _SYNC_ERROR_RESPONSES = {
     response_model=schemas.HealthBulkSyncResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
-async def sync_health_bulk(
+def sync_health_bulk(
     days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -314,7 +314,7 @@ async def sync_health_bulk(
     response_model=schemas.HealthCreateMissingResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
-async def sync_health_create_missing(
+def sync_health_create_missing(
     days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -425,7 +425,7 @@ async def sync_health_create_missing(
 
 
 @router.post("/{workout_id}/sync-health", response_model=schemas.HealthData)
-async def sync_health_to_workout(
+def sync_health_to_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -494,7 +494,7 @@ async def sync_health_to_workout(
 
 
 @router.post("/sync-gps-flags", response_model=schemas.GpsFlagsResult)
-async def sync_gps_flags(
+def sync_gps_flags(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
@@ -541,7 +541,7 @@ async def sync_gps_flags(
 
 
 @router.get("/{workout_id}/route", response_model=list)
-async def get_workout_route(
+def get_workout_route(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
