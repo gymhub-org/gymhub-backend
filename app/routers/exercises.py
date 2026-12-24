@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,6 +12,19 @@ from sqlalchemy.orm import Session
 from .. import auth, catalog, database, models, schemas
 
 logger = logging.getLogger(__name__)
+
+
+def deprecated_catalog_write(request: Request, response: Response) -> None:
+    """Dependency of the manual catalog writes the library replaces (catalog spec, phase 5).
+
+    The endpoint still works. It answers ``Deprecation: true`` and logs each call so the owner can see
+    whether any client still uses it before it is removed (one release after the UI stops using it).
+    """
+    response.headers["Deprecation"] = "true"
+    logger.warning("deprecated catalog endpoint called: %s %s", request.method, request.url.path)
+
+
+DEPRECATED_WRITE = {"deprecated": True, "dependencies": [Depends(deprecated_catalog_write)]}
 
 
 # Do not look up missing media again before this much time has passed.
@@ -152,7 +165,7 @@ async def get_muscles(
     ]
 
 
-@router.post("/muscles", response_model=schemas.Muscle)
+@router.post("/muscles", response_model=schemas.Muscle, **DEPRECATED_WRITE)
 async def create_muscle(
     muscle: schemas.MuscleCreate,
     current_user: models.User = Depends(auth.get_current_root_user),
@@ -176,7 +189,7 @@ async def create_muscle(
     return db_muscle
 
 
-@router.put("/muscles/{muscle_id}", response_model=schemas.Muscle)
+@router.put("/muscles/{muscle_id}", response_model=schemas.Muscle, **DEPRECATED_WRITE)
 async def update_muscle(
     muscle_id: str,
     data: schemas.MuscleUpdate,
@@ -230,7 +243,7 @@ def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], label: st
         )
 
 
-@router.delete("/muscles/{muscle_id}")
+@router.delete("/muscles/{muscle_id}", **DEPRECATED_WRITE)
 async def delete_muscle(
     muscle_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
@@ -252,7 +265,7 @@ async def delete_muscle(
     return {"message": f"Muscle group '{db_muscle.name}' deleted"}
 
 
-@router.put("/exercises/{exercise_id}", response_model=schemas.Exercise)
+@router.put("/exercises/{exercise_id}", response_model=schemas.Exercise, **DEPRECATED_WRITE)
 async def update_exercise(
     exercise_id: str,
     data: schemas.ExerciseUpdate,
@@ -281,7 +294,7 @@ async def update_exercise(
     return db_exercise
 
 
-@router.delete("/exercises/{exercise_id}")
+@router.delete("/exercises/{exercise_id}", **DEPRECATED_WRITE)
 async def delete_exercise(
     exercise_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
@@ -387,7 +400,7 @@ async def resolve_exercise(
         return {"status": result.status, "candidates": _exercise_entries(db, list(result.candidates), locale)}
     return {"status": result.status}
 
-@router.post("/exercises", response_model=schemas.Exercise)
+@router.post("/exercises", response_model=schemas.Exercise, **DEPRECATED_WRITE)
 async def create_exercise(
     exercise: schemas.ExerciseCreate,
     current_user: models.User = Depends(auth.get_current_root_user), # Restricted to root users
@@ -508,7 +521,7 @@ async def cleanup_unused_exercises(
     return {"deleted": count}
 
 
-@router.post("/exercises/reset-all", response_model=dict)
+@router.post("/exercises/reset-all", response_model=dict, **DEPRECATED_WRITE)
 async def reset_all_data(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),

@@ -66,6 +66,15 @@ Still open:
       in gymhub-org/.github. Phase 1: [x] 1a `app/catalog/` package and backfill (rollback:
       revert the code, the new tables and nullable columns are inert); [x] 1b catalog API (`slug`, `display_name`, `GET /exercises/resolve`, `PUT /users/me/locale`, Google locale at first login);
       [x] 1d set model schema + backfill; [x] 1e tracking-type validation + REST dual-write; [x] 1f set-model analytics; [x] 1g cardio service and migration; Phase 2: [x] 2a Calendar sync through `catalog.resolve_*`; [x] 2c Calendar set notation (backend); [x] 2c `/exercises/standardize` as `catalog.merge`; [x] 3a sync creates pending exercises only (list/approve; frontend list is 3b); [x] Calendar rewrite tool (backup / dry-run + verify / apply / restore; production run pending, owner approval); [x] 6a `GET /exercises/{id}` detail (muscles with roles, info codes, instructions with `en` fallback); [x] 4a library import (`catalog.import_catalog`, vendored free-exercise-db snapshot; run `scripts/import_catalog.py` dry run first, owner applies after a dump); [x] 3c `ON DELETE RESTRICT` (rehearsed on PostgreSQL 18); [x] 2b owner history mapping tool (production apply pending, owner approval + `pg_dump`); 1c and 1h (AI resolver, clients) are merged too.
+- [ ] Catalog phase 5 removal (`feat/admin-catalog-review` only deprecates). Remove in this order, one release apart:
+      (1) frontend stops calling `createMuscle/updateMuscle/deleteMuscle/createExercise/updateExercise/deleteExercise`
+      (`src/services/exercise.ts`, used by `components/settings/ExerciseLibrary.tsx`, which becomes a read-only list) and
+      `workoutService.resetAll` (`DataResetPanel.tsx`); (2) check the `deprecated catalog endpoint called` log is silent;
+      (3) delete the 7 endpoints and their tests (`test_catalog_deletes`, `test_catalog_permissions`, parts of `test_exercises`,
+      `test_restrict_foreign_keys` and `test_calendar_sync_regressions` use `reset-all`). `gymhub-mcp` calls none of them (it only reads
+      `/muscles` and posts `/exercise-requests`); its OpenAPI contract snapshot (`tests/contract/openapi.json`) must be refreshed
+      because the `deprecated` flags change the schema. Decision taken without the owner: `reset-all` is deprecated like the
+      rest, not removed now, because the frontend panel still calls it.
 - [ ] Catalog 4c (`feat/catalog-search`): backend `GET /exercises/search` is done; the frontend search/browse screen over it is pending
       (spec 4c is a frontend row). Decision taken without the owner: `muscle` filters the exercise's primary muscle only (not secondary roles).
 - [ ] Catalog 4b (translations, `feat/catalog-translations-es`): `app/catalog/data/translations/es.json` has the Spanish name,
