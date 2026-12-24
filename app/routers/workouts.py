@@ -1,7 +1,7 @@
 import logging
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -9,12 +9,12 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, calendar_utils, catalog, database, models, schemas, set_notation
+from .. import auth, calendar_utils, catalog, database, models, schemas
+from ..calendar_import import import_event
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..set_model import set_rows
-from ..set_values import normalize_set_value_piece
 from ..services.cardio import record_cardio_set
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
@@ -761,284 +761,17 @@ async def sync_all_from_calendar(
     locale = catalog.resolve_locale(user_locale=current_user.locale)
 
     for event in all_events:
-        desc = event.get("description", "")
-        event_id = event.get("id")
-        calendar_event_ids.add(event_id)
-
-        if event.get("status") == "cancelled":
-            dead = (
-                db.query(models.Workout)
-                .filter(
-                    models.Workout.google_event_id == event_id,
-                    models.Workout.user_id == current_user.id,
-                )
-                .first()
-            )
-            if dead:
-                db.delete(dead)
-            continue
-
-        is_gymhub_tagged = "[GymHub]" in desc or "[gymhub]" in desc.lower()
-        has_workout_format = calendar_utils.has_workout_format(db, desc)
-
-        if not is_gymhub_tagged and not has_workout_format:
-            continue
-
-        start = event["start"].get("dateTime", event["start"].get("date"))
-        end = event["end"].get("dateTime", event["end"].get("date"))
-        if not start or not end:
-            continue
-
-        start_dt = (
-            datetime.fromisoformat(start.replace("Z", "+00:00"))
-            .astimezone(timezone.utc)
-            .replace(tzinfo=None)
+        calendar_event_ids.add(event.get("id"))
+        outcome = import_event(
+            db,
+            current_user.id,
+            event,
+            muscle_map=muscle_map,
+            locale=locale,
+            correct_description=lambda w: update_google_calendar_event(db, user_tokens, w, w.fitbit_data),
         )
-        end_dt = (
-            datetime.fromisoformat(end.replace("Z", "+00:00"))
-            .astimezone(timezone.utc)
-            .replace(tzinfo=None)
-        )
-
-        workout = (
-            db.query(models.Workout)
-            .filter(
-                models.Workout.google_event_id == event_id,
-                models.Workout.user_id == current_user.id,
-            )
-            .first()
-        )
-        is_existing_workout = False
-        if not workout:
-            workout = models.Workout(
-                user_id=current_user.id,
-                google_event_id=event_id,
-                start_time=start_dt,
-                end_time=end_dt,
-                title=event.get("summary", "Workout"),
-            )
-            db.add(workout)
-            db.flush()
-        else:
-            workout.start_time = start_dt
-            workout.end_time = end_dt
-            workout.title = event.get("summary", "Workout")
-            is_existing_workout = True
-
-        summary_title = event.get("summary", "Workout")
-        sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary_title)
-        parsed_sets = sync_result["sets"]
-        parsed_health_data = sync_result["health"]
-
-        new_set_rows: list[dict] = []
-        skipped_set_lines = 0
-        for ps in parsed_sets:
-            muscle_obj = muscle_map.get(ps["muscle_name"].lower() if ps.get("muscle_name") else "")
-            candidate_ids = {
-                muscle_map[n.lower()].id
-                for n in ps.get("muscle_candidates") or []
-                if n.lower() in muscle_map
-            }
-            if not muscle_obj and not candidate_ids:
-                # A sync never creates a muscle, whoever runs it: the line is skipped.
-                skipped_set_lines += 1
-                continue
-
-            resolution = catalog.resolve_exercise(
-                db, ps["exercise_name"], locale=locale, muscle_id=muscle_obj.id if muscle_obj else None
-            )
-            if resolution.status == catalog.AMBIGUOUS and candidate_ids:
-                # The line's muscle is ambiguous in the catalog: its exercise may still be one.
-                within = [e for e in resolution.candidates if e.muscle_id in candidate_ids]
-                if len(within) == 1:
-                    resolution = catalog.Resolution(catalog.MATCHED, within[0], tuple(within))
-            if resolution.status == catalog.UNKNOWN and muscle_obj is None:
-                logger.warning(
-                    "Sync: exercise '%s' is unknown and its muscle '%s' is ambiguous, skipping the line",
-                    ps["exercise_name"],
-                    ", ".join(ps["muscle_candidates"]),
-                )
-                skipped_set_lines += 1
-                continue
-            if resolution.status == catalog.AMBIGUOUS:
-                logger.warning(
-                    "Sync: exercise '%s' matches %s exercises, skipping the line",
-                    ps["exercise_name"],
-                    len(resolution.candidates),
-                )
-                skipped_set_lines += 1
-                continue
-            exercise_obj = resolution.match
-            if not exercise_obj:
-                # Unknown name: never an active exercise. The sets go to the shared pending
-                # exercise of that text, so none is lost and root can approve or merge it.
-                exercise_obj = catalog.get_or_create_pending(db, ps["exercise_name"], muscle_obj.id)
-                logger.info("Sync: '%s' is pending under muscle '%s'", exercise_obj.name, muscle_obj.name)
-
-            if ps.get("tokens"):
-                # New notation: the exercise is known now, so its tracking type gives the tokens
-                # their meaning. A token that does not fit counts as an unrecognised line.
-                try:
-                    interpreted = set_notation.interpret(ps["tokens"], exercise_obj.tracking_type)
-                except ValueError as err:
-                    logger.warning(
-                        "Calendar sync: %s for exercise '%s' (%s)",
-                        err,
-                        ps["exercise_name"],
-                        exercise_obj.tracking_type,
-                    )
-                    skipped_set_lines += 1
-                    continue
-                new_set_rows.extend(
-                    {
-                        "exercise_id": exercise_obj.id,
-                        "is_completed": ps.get("is_completed", False),
-                        **row,
-                    }
-                    for row in interpreted
-                )
-                continue
-
-            # Calendar import stays tolerant: a value that is not a valid number does not
-            # fail the sync, it counts as an unrecognised line (stored sets are kept).
-            single_value = normalize_set_value_piece(ps["value"])
-            if single_value is None:
-                logger.warning(
-                    "Calendar sync: ignoring non-numeric value %r for exercise '%s'",
-                    ps["value"],
-                    ps["exercise_name"],
-                )
-                skipped_set_lines += 1
-                continue
-            new_set_rows.append(
-                {
-                    "exercise_id": exercise_obj.id,
-                    "value": single_value,
-                    "measurement": ps["measurement"],
-                    "is_completed": ps.get("is_completed", False),
-                }
-            )
-
-        # The event description is the source of truth only when it is fully understood.
-        # An empty/garbled description or lines we could not resolve would otherwise
-        # make the rewrite below silently drop sets that are stored in the database.
-        keep_existing_sets = is_existing_workout and (
-            skipped_set_lines > 0 or not new_set_rows
-        )
-        if is_existing_workout and not keep_existing_sets:
-            db.query(models.ExerciseSet).filter(
-                models.ExerciseSet.workout_id == workout.id
-            ).delete(synchronize_session=False)
-            db.flush()
-        if keep_existing_sets:
-            kept_set_count = (
-                db.query(models.ExerciseSet)
-                .filter(models.ExerciseSet.workout_id == workout.id)
-                .count()
-            )
-            if skipped_set_lines > 0 and kept_set_count > 0:
-                kept_unchanged_count += 1
-                logger.warning(
-                    "Calendar sync: workout %s kept unchanged, %s unrecognised set line(s)",
-                    workout.id,
-                    skipped_set_lines,
-                )
-            new_set_rows = []
-        else:
-            kept_set_count = 0
-        sets_added_to_workout = 0
-        for row in new_set_rows:
-            db.add(models.ExerciseSet(workout_id=workout.id, **row))
-            sets_added_to_workout += 1
-        has_weight_sets = sets_added_to_workout > 0 or kept_set_count > 0
-
-        stale_walk_detected = False
-        if parsed_health_data:
-            # If the calendar description was populated by a previous sync with a
-            # stale activity_name (e.g. "Walk" from the original bug), don't blindly
-            # restore it for weights workouts — the bulk sync will determine it.
-            if has_weight_sets:
-                parsed_activity = (parsed_health_data.get("activity_name") or "").lower()
-                if parsed_activity == "walk":
-                    stale_walk_detected = True
-                    parsed_health_data.pop("activity_name", None)
-
-            existing_fd = workout.fitbit_data
-            if existing_fd:
-                existing_fd.calories = parsed_health_data.get("calories", existing_fd.calories)
-                existing_fd.heart_rate_avg = parsed_health_data.get(
-                    "heart_rate_avg", existing_fd.heart_rate_avg
-                )
-                existing_fd.duration_ms = parsed_health_data.get(
-                    "duration_ms", existing_fd.duration_ms
-                )
-                existing_fd.distance_km = parsed_health_data.get(
-                    "distance_km", existing_fd.distance_km
-                )
-                existing_fd.elevation_gain_m = parsed_health_data.get(
-                    "elevation_gain_m", existing_fd.elevation_gain_m
-                )
-                # For weights workouts, reset a stale "Walk" so it's not preserved
-                if has_weight_sets and existing_fd.activity_name and existing_fd.activity_name.lower() == "walk":
-                    existing_fd.activity_name = "Unknown"
-                else:
-                    existing_fd.activity_name = parsed_health_data.get(
-                        "activity_name", existing_fd.activity_name
-                    )
-                existing_fd.azm_fat_burn = parsed_health_data.get(
-                    "azm_fat_burn", existing_fd.azm_fat_burn
-                )
-                existing_fd.azm_cardio = parsed_health_data.get(
-                    "azm_cardio", existing_fd.azm_cardio
-                )
-                existing_fd.azm_peak = parsed_health_data.get(
-                    "azm_peak", existing_fd.azm_peak
-                )
-            else:
-                new_activity_name = parsed_health_data.get("activity_name", "Unknown")
-                if has_weight_sets and new_activity_name.lower() == "walk":
-                    new_activity_name = "Unknown"
-                db.add(
-                    models.FitbitData(
-                        workout_id=workout.id,
-                        calories=parsed_health_data.get("calories", 0),
-                        heart_rate_avg=parsed_health_data.get("heart_rate_avg", 0),
-                        duration_ms=parsed_health_data.get("duration_ms", 0),
-                        distance_km=parsed_health_data.get("distance_km", 0.0),
-                        elevation_gain_m=parsed_health_data.get("elevation_gain_m", 0.0),
-                        activity_name=new_activity_name,
-                        azm_fat_burn=parsed_health_data.get("azm_fat_burn", 0),
-                        azm_cardio=parsed_health_data.get("azm_cardio", 0),
-                        azm_peak=parsed_health_data.get("azm_peak", 0),
-                    )
-                )
-
-        # Retroactive Calendar fix: if the Calendar event has a stale "Walk"
-        # description but the workout already has fitbit_log_id in the DB
-        # (meaning the bulk sync already matched it to "Weights"), push the
-        # corrected description back to Google Calendar.
-        if (
-            stale_walk_detected
-            and workout.fitbit_data
-            and workout.fitbit_data.fitbit_log_id
-        ):
-            try:
-                update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
-                logger.info(
-                    "Calendar sync: corrected stale Calendar description for workout %s (%s) → %s",
-                    workout.id,
-                    workout.title,
-                    workout.fitbit_data.activity_name or "Unknown",
-                )
-            except Exception as cal_err:
-                logger.warning(
-                    "Calendar sync: failed to correct description for workout %s: %s",
-                    workout.id,
-                    cal_err,
-                )
-
-        if sets_added_to_workout > 0 or parsed_health_data:
-            processed_count += 1
+        processed_count += outcome.processed
+        kept_unchanged_count += outcome.kept_unchanged
 
     deleted_count = 0
     if not is_incremental and time_min_dt:

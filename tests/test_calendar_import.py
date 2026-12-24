@@ -1,0 +1,104 @@
+"""The Calendar import use case, called directly (the route tests cover it end to end)."""
+from datetime import datetime
+
+import pytest
+
+from app import calendar_import, models
+from app.calendar_import.health import apply_parsed_health
+from app.calendar_import.sets import resolve_set_rows
+
+
+@pytest.fixture
+def world(db):
+    user = models.User(email="cal@test.com", name="Cal")
+    pecho = models.Muscle(name="pecho")
+    db.add_all([user, pecho])
+    db.flush()
+    bench = models.Exercise(name="press banca", muscle_id=pecho.id)
+    db.add(bench)
+    db.commit()
+    return type("World", (), {"user": user, "pecho": pecho, "bench": bench, "muscles": {"pecho": pecho}})
+
+
+def event(desc, status="confirmed", event_id="ev1"):
+    return {
+        "id": event_id,
+        "status": status,
+        "summary": "Pecho",
+        "description": desc,
+        "start": {"dateTime": "2026-12-01T10:00:00Z"},
+        "end": {"dateTime": "2026-12-01T11:00:00Z"},
+    }
+
+
+def run(db, world, ev, fixes=None):
+    outcome = calendar_import.import_event(
+        db, world.user.id, ev, muscle_map=world.muscles, locale="es",
+        correct_description=(fixes.append if fixes is not None else (lambda w: None)),
+    )
+    db.flush()  # the session does not autoflush
+    return outcome
+
+
+def test_an_event_without_a_gymhub_tag_or_workout_format_is_ignored(db, world):
+    outcome = run(db, world, event("just a meeting"))
+    assert outcome == calendar_import.EventOutcome(False, False)
+    assert db.query(models.Workout).count() == 0
+
+
+def test_a_tagged_event_creates_a_workout_with_its_sets(db, world):
+    outcome = run(db, world, event("[GymHub]\nPecho - Press banca 80kg"))
+    assert outcome.processed is True
+    workout = db.query(models.Workout).one()
+    assert workout.google_event_id == "ev1" and workout.start_time == datetime(2026, 12, 1, 10, 0)
+    assert db.query(models.ExerciseSet).filter_by(workout_id=workout.id).count() >= 1
+
+
+def test_a_cancelled_event_deletes_its_workout(db, world):
+    run(db, world, event("[GymHub]\nPecho - Press banca 80kg"))
+    db.commit()
+    run(db, world, event("", status="cancelled"))
+    db.commit()
+    assert db.query(models.Workout).count() == 0
+
+
+def test_a_second_import_that_understands_nothing_keeps_the_stored_sets(db, world):
+    run(db, world, event("[GymHub]\nPecho - Press banca 80kg"))
+    db.commit()
+    before = db.query(models.ExerciseSet).count()
+    outcome = run(db, world, event("[GymHub]\n"))
+    assert outcome.kept_unchanged is False  # nothing was skipped: there was simply nothing to read
+    assert db.query(models.ExerciseSet).count() == before
+
+
+def test_a_line_whose_muscle_is_unknown_is_skipped_and_counted(db, world):
+    parsed = [{"exercise_name": "x", "muscle_name": "nada", "value": "5", "measurement": "reps"}]
+    result = resolve_set_rows(db, parsed, "es", world.muscles)
+    assert result.rows == [] and result.skipped == 1
+
+
+def test_a_non_numeric_value_is_skipped_not_raised(db, world):
+    parsed = [{"exercise_name": "press banca", "muscle_name": "pecho", "value": "abc", "measurement": "kg"}]
+    result = resolve_set_rows(db, parsed, "es", world.muscles)
+    assert result.rows == [] and result.skipped == 1
+
+
+def test_a_stale_walk_on_a_weights_workout_is_dropped_and_reported(db, world):
+    workout = models.Workout(user_id=world.user.id, start_time=datetime(2026, 12, 1), end_time=datetime(2026, 12, 1, 1), title="t")
+    db.add(workout)
+    db.flush()
+    stale = apply_parsed_health(db, workout, {"activity_name": "Walk", "calories": 50}, has_weight_sets=True)
+    db.flush()
+    assert stale is True
+    db.refresh(workout)
+    assert workout.fitbit_data.activity_name == "Unknown" and workout.fitbit_data.calories == 50
+
+
+def test_health_without_weight_sets_keeps_the_parsed_activity(db, world):
+    workout = models.Workout(user_id=world.user.id, start_time=datetime(2026, 12, 1), end_time=datetime(2026, 12, 1, 1), title="t")
+    db.add(workout)
+    db.flush()
+    assert apply_parsed_health(db, workout, {"activity_name": "Run"}, has_weight_sets=False) is False
+    db.flush()
+    db.refresh(workout)
+    assert workout.fitbit_data.activity_name == "Run"
