@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
+from ..locale import request_locale
 
 logger = logging.getLogger(__name__)
 
@@ -322,6 +323,7 @@ async def create_exercise(
 @router.get("/exercises/unique", response_model=List[dict])
 async def get_unique_exercises(
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db)
 ):
     """
@@ -338,12 +340,17 @@ async def get_unique_exercises(
     if not (current_user.is_root == 1 or current_user.email in os.getenv("ROOT_EMAILS", "").split(",")):
         rows = rows.filter(catalog.not_pending())  # other users' raw Calendar text is root's to see
     rows = rows.all()
+    names = catalog.display_names_by_id(
+        db, locale, exercise_ids=[ex.id for ex, _ in rows], muscle_ids=[ex.muscle_id for ex, _ in rows]
+    )
     return [
         {
             "id": ex.id,
             "name": ex.name,
+            "display_name": names[ex.id],
             "muscle_id": ex.muscle_id,
             "muscle_name": ex.muscle.name if ex.muscle else "Desconocido",
+            "muscle_display_name": names.get(ex.muscle_id, "Desconocido"),
             "usage_count": count,
         }
         for ex, count in rows
