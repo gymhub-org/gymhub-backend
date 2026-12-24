@@ -103,3 +103,25 @@ open to any user, 64 lines; removing it is an endpoint change, so it is flagged 
 | 7 | Workout CRUD slice (`app/workouts/`) + repository | Med | Med | pass 2 |
 | 8 | Typed responses instead of `dict`; assistant/weight/feedback slices | Low-Med | Low | pass 2 |
 | 9 | `test-parse` removal, Alembic, `models.py` split | needs owner / schema | - | not in this pass |
+
+## Pass 1 result and what is left for pass 2
+
+Pass 1 (six behavior-preserving PRs, no schema change, legacy Calendar formats and deprecated endpoints untouched):
+
+| PR | Branch | Moved out of | Into |
+|---|---|---|---|
+| 1 | `refactor/calendar-import-use-case` | `routers/workouts.py` (per-event import) | `app/calendar_import/{event,sets,health}.py` |
+| 2 | `refactor/calendar-sync-use-case` | `routers/workouts.py` (Google read, prune, diagnostics) | `app/calendar_import/{fetch,prune}.py` |
+| 3 | `refactor/health-sync-bulk` | `routers/workout_health_sync.py` (`sync_health_bulk`) | `app/health_sync/bulk.py` |
+| 4 | `refactor/health-create-missing` | `routers/workout_health_sync.py` (create-missing, pending detection) | `app/health_sync/{create_missing,pending}.py`, `app/sync_diagnostics.py` |
+| 5 | `refactor/exercises-media` | `routers/exercises.py` (media, muscle seeding) | `app/exercise_media/`, `app/catalog/muscles.py` |
+| 6 | `refactor/analytics-domain` | `routers/analytics.py` (summary KPIs) | `app/analytics/` |
+
+Left for pass 2, by value over risk:
+
+1. `routers/workouts.py` (still the largest router): the CRUD slice (`update_workout`, set rows, `generate_calendar_description` and its twin in `calendar_utils`) into `app/workouts/`, plus a small repository for the `health_data` get-or-create written by hand in four places.
+2. `sync_health_to_workout` and `sync_gps_flags` (same file as PR 3/4), and `sync_diagnostics`: make the Calendar route use `canonical_correlation_id` and fold its failure helpers into one shared module.
+3. `models.FitbitData` -> `HealthData` class rename (table `fitbit_data` kept; ~45 references), then the `fitbit_data` relationship alias.
+4. Single clock helper for the 39 `utcnow` calls, `os.getenv` -> `settings` for the 18 reads outside `config.py` (the media providers read their keys at call time on purpose: the tests set the environment per test), and the 44 broad `except Exception`.
+5. The rest of `routers/analytics.py` (volume trend, muscle balance, max lifts query inline), `routers/exercises.py` admin/pending routes into `app/catalog`, typed responses instead of the 25 `dict` response models.
+6. Removal of `GET /workouts/test-parse` (needs the owner's OK), legacy parser/write-back cleanup after the owner's Calendar rewrite, Alembic, splitting `models.py`.

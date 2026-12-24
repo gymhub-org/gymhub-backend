@@ -193,7 +193,7 @@ def api_docs_config(is_production: bool) -> dict:
 
 
 with SessionLocal() as _seed_db:
-    exercises.seed_muscles(_seed_db)
+    catalog.seed_muscles(_seed_db)
 
 with engine.connect() as _catalog_conn:
     catalog.apply_catalog_migrations(_catalog_conn)
