@@ -91,7 +91,7 @@ class Exercise(Base):
     __tablename__ = "exercises"
     id = Column(String, primary_key=True, default=generate_uuid)
     name = Column(String, unique=True, nullable=False)
-    muscle_id = Column(String, ForeignKey("muscles.id", ondelete="CASCADE"), nullable=False)
+    muscle_id = Column(String, ForeignKey("muscles.id", ondelete="RESTRICT"), nullable=False)
     video_url_1 = Column(String, nullable=True)
     video_url_2 = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
@@ -113,7 +113,9 @@ class Exercise(Base):
     tracking_type = Column(String, nullable=True, default="weight_reps")
 
     muscle = relationship("Muscle", back_populates="exercises")
-    sets = relationship("ExerciseSet", back_populates="exercise", cascade="all, delete-orphan")
+    # Deleting an exercise never deletes sets (they belong to users' workouts): the database
+    # refuses it (ON DELETE RESTRICT) and the ORM does not try to nullify or remove them.
+    sets = relationship("ExerciseSet", back_populates="exercise", cascade="save-update, merge", passive_deletes="all")
 
 class ExerciseSet(Base):
     """
@@ -122,7 +124,7 @@ class ExerciseSet(Base):
     __tablename__ = "exercise_sets"
     id = Column(String, primary_key=True, default=generate_uuid)
     workout_id = Column(String, ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
-    exercise_id = Column(String, ForeignKey("exercises.id", ondelete="CASCADE"), nullable=False)
+    exercise_id = Column(String, ForeignKey("exercises.id", ondelete="RESTRICT"), nullable=False)
     value = Column(String, nullable=False)  # single weight per set, e.g. "45" or "42.5"
     measurement = Column(String, nullable=False) # e.g., "kg", "rep", "s"
     is_completed = Column(Boolean, default=False, nullable=False)
