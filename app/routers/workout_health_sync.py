@@ -14,10 +14,10 @@ from ..health import (
     HealthProcessingError,
     HealthProvider,
     HealthProviderError,
-    HealthRateLimitedError,
     get_health_provider,
 )
 from ..health.storage import store_activity
+from ..health_sync import BulkSyncFailure, resolve_has_gps, run_bulk_sync
 from ..health.workouts import is_weights_workout
 from ..services.cardio import record_cardio_set
 from ..services.google_calendar import update_google_calendar_event
@@ -188,11 +188,7 @@ def _store_activity(
     store_activity(health_data, activity, provider.name, log_id)
 
 
-def _resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool:
-    """GPS flag of an activity, probing the provider when its listing cannot tell."""
-    if activity.has_gps or provider.reports_gps_in_listing:
-        return activity.has_gps
-    return provider.has_gps(activity.external_id)
+_resolve_has_gps = resolve_has_gps
 
 
 def _collect_pending_health_activities(
@@ -367,392 +363,47 @@ async def sync_health_bulk(
         )
         return result
 
-    now = datetime.utcnow()
     cutoff = _health_sync_cutoff(db, current_user.id, days)
-    synced_with_logid = db.query(models.FitbitData.workout_id).filter(
-        models.FitbitData.fitbit_log_id.isnot(None),
-        models.FitbitData.fitbit_log_id != "",
-    )
-    workouts = (
-        db.query(models.Workout)
-        .options(
-            joinedload(models.Workout.exercise_sets)
-            .joinedload(models.ExerciseSet.exercise)
-            .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
-        )
-        .filter(
-            models.Workout.user_id == current_user.id,
-            models.Workout.start_time < now,
-            models.Workout.start_time >= cutoff,
-            ~models.Workout.id.in_(synced_with_logid),
-        )
-        .order_by(models.Workout.start_time.desc())
-        .all()
-    )
-
-    not_found = 0
-    failed = 0
-    prepared = []
-    _interrupted_by_rate_limit = False
-    _fatal_failure: Optional[HealthProviderError] = None
-    _rate_limit_code = "GOOGLE_HEALTH_RATE_LIMITED"
-    activity_catalog: Optional[list] = None
-
-    def load_activity_catalog() -> list:
-        nonlocal activity_catalog
-        if activity_catalog is None:
-            activity_catalog = provider.list_activities(
-                strict=True, correlation_id=correlation_id, after=cutoff
-            )
-        return activity_catalog
-
-    existing_log_ids = {
-        row[0]
-        for row in db.query(models.FitbitData.fitbit_log_id)
-        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
-        .filter(models.Workout.user_id == current_user.id)
-        .all()
-        if row[0]
-    }
-    for workout in workouts:
-        if _fatal_failure or _interrupted_by_rate_limit:
-            break
-        try:
-            activity = provider.find_activity(
-                workout.start_time,
-                workout.end_time,
-                required_activity_name="weights"
-                if is_weights_workout(workout)
-                else None,
-                strict=True,
-                correlation_id=correlation_id,
-                activities=load_activity_catalog(),
-            )
-            if not activity:
-                not_found += 1
-                # Stale placeholder restored from calendar description — don't
-                # keep showing "Walk" for a weights workout when no Weights
-                # activity was found.
-                if (
-                    workout.fitbit_data
-                    and not workout.fitbit_data.fitbit_log_id
-                    and workout.fitbit_data.activity_name
-                    and workout.fitbit_data.activity_name.lower() == "walk"
-                ):
-                    logger.info(
-                        "Bulk sync: reset stale 'Walk' to 'Unknown' for workout %s (%s)",
-                        workout.id,
-                        workout.title,
-                    )
-                    workout.fitbit_data.activity_name = "Unknown"
-                continue
-
-            log_id = activity.external_id or None
-            if log_id and log_id in existing_log_ids:
-                not_found += 1
-                continue
-            azm = activity.zone_minutes
-            has_gps = _resolve_has_gps(provider, activity)
-            prepared.append((workout, activity, azm, log_id, has_gps))
-            if log_id:
-                existing_log_ids.add(log_id)
-        except HealthProviderError as failure:
-            if isinstance(failure, HealthProcessingError):
-                failed += 1
-                continue
-            if isinstance(failure, HealthRateLimitedError):
-                _interrupted_by_rate_limit = True
-                _rate_limit_code = failure.code
-            else:
-                _fatal_failure = failure
-            logger.warning("health provider error after %d prepared — stopping: stage=%s code=%s", len(prepared), failure.stage, failure.code)
-            break
-        except Exception as error:
-            db.rollback()
-            failure = _processing_failure("HEALTH_MATCHING_FAILED")
-            _sync_log(
-                "health_sync.failed",
-                correlation_id,
-                route,
-                stage=failure.stage,
-                code=failure.code,
-                http_status=failure.status_code,
-                retryable=False,
-                exception_type=type(error).__name__,
-                duration_ms=round((time.monotonic() - started_at) * 1000),
-            )
-            detail = schemas.SyncErrorDetail(
-                stage=failure.stage,
-                code=failure.code,
-                message=_sync_error_message(failure.code),
-                correlation_id=correlation_id,
-                retryable=False,
-            )
-            raise HTTPException(status_code=500, detail=detail.model_dump()) from None
-
     try:
-        for workout, activity, azm, log_id, has_gps in prepared:
-            health_data = workout.fitbit_data
-            if health_data is None:
-                health_data = models.FitbitData(workout_id=workout.id)
-                db.add(health_data)
-                workout.fitbit_data = health_data
-            _store_activity(health_data, activity, provider, log_id)
-            health_data.activity_name = activity.name or "Unknown"
-            health_data.has_gps = has_gps
-            logger.info(
-                "Bulk sync: matched workout %s (%s) → activity=%s log_id=%s",
-                workout.id,
-                workout.title,
-                health_data.activity_name,
-                log_id,
-            )
-        db.flush()
-        db.commit()
-    except Exception as error:
-        db.rollback()
-        _raise_sync_failure(
-            _persistence_failure(),
+        summary = run_bulk_sync(
+            db,
+            current_user.id,
+            user_tokens,
+            provider,
+            cutoff,
             correlation_id,
-            route,
-            started_at,
-            type(error).__name__,
+            # Looked up at call time so tests can patch the router's name.
+            lambda db_, tokens, workout, health_data: update_google_calendar_event(
+                db_, tokens, workout, health_data
+            ),
         )
-
-    # Track IDs processed in this sync (used to exclude from subsequent passes)
-    new_ids = {w.id for w, *_ in prepared} if prepared else set()
-
-    # Push updated descriptions to Google Calendar for every matched workout
-    cal_updated = 0
-    if prepared and user_tokens and user_tokens.selected_calendar_id:
-        for workout, _activity, _azm, _log_id, _has_gps in prepared:
-            try:
-                update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
-                cal_updated += 1
-            except Exception as cal_err:
-                logger.warning(
-                    "Calendar update failed for workout %s (%s): %s",
-                    workout.id,
-                    workout.title,
-                    cal_err,
-                )
-        db.commit()
-
-    # Retroactive Calendar fix: workouts that were matched in previous sync
-    # runs (before the Calendar-on-sync feature) may still have stale
-    # descriptions in Google Calendar showing "Walk". Update them all so
-    # they reflect the current DB activity_name. This queries workouts
-    # that already had fitbit_log_id + google_event_id before this sync.
-    cal_fixed = 0
-    if user_tokens and user_tokens.selected_calendar_id:
-        retro_query = (
-            db.query(models.Workout)
-            .options(joinedload(models.Workout.fitbit_data))
-            .filter(
-                models.Workout.user_id == current_user.id,
-                models.Workout.google_event_id.isnot(None),
-                models.FitbitData.fitbit_log_id.isnot(None),
-                models.FitbitData.fitbit_log_id != "",
-                # Only Weights workouts were affected by the "Walk" bug
-                models.FitbitData.activity_name == "Weights",
-                models.FitbitData.calendar_fix_applied.is_(False),  # one-time guard
-            )
-            .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+    except BulkSyncFailure as failure:
+        failed_stage = (
+            _processing_failure(failure.code)
+            if failure.code == "HEALTH_MATCHING_FAILED"
+            else _persistence_failure()
         )
-        if new_ids:
-            retro_query = retro_query.filter(models.Workout.id.notin_(new_ids))
-        retro_candidates = retro_query.all()
-        for rw in retro_candidates:
-            try:
-                update_google_calendar_event(db, user_tokens, rw, rw.fitbit_data)
-                rw.fitbit_data.calendar_fix_applied = True
-                cal_fixed += 1
-            except Exception as cal_err:
-                logger.warning(
-                    "Retroactive Calendar fix failed for workout %s (%s): %s",
-                    rw.id,
-                    rw.title,
-                    cal_err,
-                )
-        if cal_fixed:
-            db.commit()
-            logger.info(
-                "Retroactive Calendar fix: corrected %d workout(s)",
-                cal_fixed,
-            )
-
-    # Re-match pass: workouts that already have fitbit_log_id but were
-    # incorrectly matched to "Walk" (stale calories/duration/HR). Re-fetch
-    # the correct "Weights" activity from health provider and update the record.
-    repaired = 0
-    repaired_workouts: list[models.Workout] = []
-    _rematch_interrupted = False
-    stale_query = (
-        db.query(models.Workout)
-        .options(joinedload(models.Workout.fitbit_data))
-        .filter(
-            models.Workout.user_id == current_user.id,
-            models.FitbitData.fitbit_log_id.isnot(None),
-            models.FitbitData.fitbit_log_id != "",
-            models.FitbitData.activity_name.in_(["Walk", "Weights"]),
-            models.FitbitData.calories < 10,  # skip already-correct entries
-            models.Workout.start_time >= cutoff,
-        )
-        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
-        .order_by(models.Workout.start_time.desc())
-    )
-    if new_ids:
-        stale_query = stale_query.filter(models.Workout.id.notin_(new_ids))
-    stale_candidates = stale_query.all()
-
-    for sc in stale_candidates:
-        if _rematch_interrupted or _interrupted_by_rate_limit or _fatal_failure:
-            break
-        try:
-            correct_activity = provider.find_activity(
-                sc.start_time,
-                sc.end_time,
-                required_activity_name="weights" if is_weights_workout(sc) else None,
-                strict=True,
-                correlation_id=correlation_id,
-                activities=load_activity_catalog(),
-            )
-            if not correct_activity:
-                continue
-
-            correct_log_id = correct_activity.external_id or None
-            if not correct_log_id or correct_log_id == sc.fitbit_data.fitbit_log_id:
-                continue
-
-            # Different log_id — this workout was matched to the wrong
-            # activity (e.g. Walk). Update with correct health provider data.
-            _store_activity(sc.fitbit_data, correct_activity, provider, correct_log_id)
-            sc.fitbit_data.activity_name = "Weights"
-            logger.info(
-                "Bulk sync: re-matched workout %s (%s) → new log_id=%s",
-                sc.id,
-                sc.title,
-                correct_log_id,
-            )
-            repaired_workouts.append(sc)
-            repaired += 1
-
-        except HealthProviderError as failure:
-            if isinstance(failure, HealthRateLimitedError):
-                _rematch_interrupted = True
-                break
-            logger.warning(
-                "Re-match error for workout %s (%s): stage=%s code=%s",
-                sc.id,
-                sc.title,
-                failure.stage,
-                failure.code,
-            )
-            continue
-        except Exception as error:
-            logger.warning(
-                "Re-match exception for workout %s (%s): %s",
-                sc.id,
-                sc.title,
-                error,
-            )
-            continue
-
-    if repaired_workouts:
-        db.flush()
-        for rw in repaired_workouts:
-            try:
-                update_google_calendar_event(db, user_tokens, rw, rw.fitbit_data)
-            except Exception as cal_err:
-                logger.warning(
-                    "Calendar update after re-match failed for workout %s: %s",
-                    rw.id,
-                    cal_err,
-                )
-        db.commit()
-        logger.info(
-            "Bulk sync: re-matched %d workout(s) to correct health provider activity",
-            repaired,
-        )
-
-    # Merge re-match interruption into the main flow indicator
-    if _rematch_interrupted and not _interrupted_by_rate_limit:
-        _interrupted_by_rate_limit = True
-
-    processed_total = len(prepared) + not_found + failed
-    _was_interrupted = _interrupted_by_rate_limit or processed_total < len(workouts)
-
-    issues: list[schemas.SyncIssue] = []
-    outcome: schemas.SyncOutcome
-    if _was_interrupted:
-        outcome = schemas.SyncOutcome.PARTIAL
-        if _interrupted_by_rate_limit:
-            issues.append(
-                schemas.SyncIssue(
-                    stage=schemas.ServerSyncStage.HEALTH_API,
-                    code=_rate_limit_code,
-                    retryable=True,
-                )
-            )
-        elif _fatal_failure:
-            issues.append(
-                schemas.SyncIssue(
-                    stage=schemas.ServerSyncStage.HEALTH_API,
-                    code=_fatal_failure.code,
-                    retryable=_fatal_failure.retryable,
-                )
-            )
-    elif failed:
-        outcome = schemas.SyncOutcome.PARTIAL
-        issues.append(
-            schemas.SyncIssue(
-                stage=schemas.ServerSyncStage.PROCESSING,
-                code="GOOGLE_HEALTH_ACTIVITY_PROCESSING_FAILED",
-                retryable=False,
-                count=failed,
-            )
-        )
-    elif prepared:
-        outcome = schemas.SyncOutcome.SUCCESS
-    else:
-        outcome = schemas.SyncOutcome.NO_DATA
-
-    remaining = max(0, len(workouts) - processed_total)
-    msg_parts: list[str] = []
-    if len(prepared) > 0:
-        msg_parts.append(f"{len(prepared)} emparejado(s)")
-        if cal_updated > 0:
-            msg_parts.append(f"{cal_updated} actualizado(s) en Calendar")
-    if repaired > 0:
-        msg_parts.append(f"{repaired} re-matcher(s) (nuevos datos)")
-    if not_found > 0:
-        msg_parts.append(f"{not_found} sin match")
-    if failed > 0:
-        msg_parts.append(f"{failed} con error")
-    if remaining > 0:
-        msg_parts.append(f"{remaining} pendientes (rate limit)")
-    message = f"Sincronización de salud: {', '.join(msg_parts)}." if msg_parts else "Sincronización de salud completada."
+        _raise_sync_failure(failed_stage, correlation_id, route, started_at, failure.exception_type)
 
     result = schemas.HealthBulkSyncResponse(
-        synced=len(prepared),
-        not_found=not_found,
-        total=len(workouts),
-        failed=failed,
-        outcome=outcome,
+        synced=summary.synced,
+        not_found=summary.not_found,
+        total=summary.total,
+        failed=summary.failed,
+        outcome=summary.outcome,
         correlation_id=correlation_id,
-        issues=issues,
-        message=message,
+        issues=summary.issues,
+        message=summary.message,
     )
     _sync_log(
         "health_sync.completed",
         correlation_id,
         route,
-        outcome=outcome.value,
-        synced=len(prepared),
-        not_found=not_found,
-        failed=failed,
-        total=len(workouts),
+        outcome=summary.outcome.value,
+        synced=summary.synced,
+        not_found=summary.not_found,
+        failed=summary.failed,
+        total=summary.total,
         duration_ms=round((time.monotonic() - started_at) * 1000),
     )
     return result
