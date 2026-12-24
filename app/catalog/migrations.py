@@ -202,7 +202,8 @@ def _ensure_cardio_catalog(conn) -> None:
     else:
         conn.execute(text("UPDATE muscles SET kind = 'cardio' WHERE id = :i AND (kind IS NULL OR kind != 'cardio')"),
                      {"i": muscle_id})
-    if conn.execute(text("SELECT id FROM exercises WHERE name = :n"), {"n": CARDIO}).scalar() is None:
+    # Slug too: the owner mapping renames the exercise "Cardio" and keeps its slug.
+    if conn.execute(text("SELECT id FROM exercises WHERE name = :n OR slug = :n"), {"n": CARDIO}).scalar() is None:
         conn.execute(
             text("INSERT INTO exercises (id, name, muscle_id, tracking_type, source, status) "
                  "VALUES (:i, :n, :m, 'cardio', 'legacy', 'active')"),
@@ -221,7 +222,7 @@ def _reassign_cardio_exercise(conn) -> None:
     conn.execute(text(
         "UPDATE exercises SET tracking_type = 'cardio', "
         "muscle_id = (SELECT id FROM muscles WHERE name = :n) "
-        "WHERE name = :n AND (tracking_type IS NULL OR tracking_type != 'cardio')"), {"n": CARDIO})
+        "WHERE (name = :n OR slug = :n) AND (tracking_type IS NULL OR tracking_type != 'cardio')"), {"n": CARDIO})
     conn.commit()
 
 

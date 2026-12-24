@@ -21,6 +21,7 @@ class MergeReport:
     sets_moved: int = 0
     workout_ids: List[str] = field(default_factory=list)
     aliases_added: int = 0
+    set_ids: List[str] = field(default_factory=list)  # every set that moved, sorted
 
 
 def merge(db: Session, from_ids: Sequence[str], into_id: str) -> MergeReport:
@@ -71,6 +72,7 @@ def merge(db: Session, from_ids: Sequence[str], into_id: str) -> MergeReport:
     _renumber(db, target.id, workouts, moved)
     db.flush()
     report.workout_ids = sorted(workouts)
+    report.set_ids = sorted(moved)
     return report
 
 

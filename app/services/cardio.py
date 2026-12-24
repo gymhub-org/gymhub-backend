@@ -6,6 +6,7 @@ creates catalog rows: when the exercise is missing the workout simply gets no ca
 import logging
 from typing import Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .. import models
@@ -29,7 +30,13 @@ def record_cardio_set(
     name = (health.activity_name or "").lower()
     if any(fragment in name for fragment in _NOT_CARDIO) or not health.duration_ms or health.duration_ms <= 0:
         return None
-    exercise = db.query(models.Exercise).filter(models.Exercise.name == CARDIO_EXERCISE_NAME).first()
+    # Found by slug: the owner mapping renames it "Cardio", the slug stays "cardio". The name
+    # still matches a database whose slugs are not backfilled yet.
+    exercise = (
+        db.query(models.Exercise)
+        .filter(or_(models.Exercise.slug == CARDIO_EXERCISE_NAME, models.Exercise.name == CARDIO_EXERCISE_NAME))
+        .first()
+    )
     if exercise is None:
         logger.warning("No %r exercise: skipping the cardio set of workout %s", CARDIO_EXERCISE_NAME, workout.id)
         return None
