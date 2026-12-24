@@ -1,9 +1,13 @@
 """The Calendar import use case, called directly (the route tests cover it end to end)."""
 from datetime import datetime
+from unittest.mock import MagicMock
 
 import pytest
+from googleapiclient.errors import HttpError
 
 from app import calendar_import, models
+from app.calendar_import import CalendarFetchError, fetch_events, prune_missing
+from app.calendar_import.fetch import provider_diagnostic
 from app.calendar_import.health import apply_parsed_health
 from app.calendar_import.sets import resolve_set_rows
 
@@ -102,3 +106,77 @@ def test_health_without_weight_sets_keeps_the_parsed_activity(db, world):
     db.flush()
     db.refresh(workout)
     assert workout.fitbit_data.activity_name == "Run"
+
+
+# --- fetch and prune -----------------------------------------------------------------------------
+
+def http_error(status):
+    return HttpError(MagicMock(status=status), b"{}")
+
+
+def test_the_provider_status_maps_to_a_diagnostic_code():
+    assert provider_diagnostic(401) == ("GOOGLE_CALENDAR_REAUTH_REQUIRED", False)
+    assert provider_diagnostic(429) == ("GOOGLE_CALENDAR_API_RATE_LIMITED", True)
+    assert provider_diagnostic(504) == ("GOOGLE_CALENDAR_API_TIMEOUT", True)
+    assert provider_diagnostic(404) == ("GOOGLE_CALENDAR_API_REJECTED", False)
+    assert provider_diagnostic(500) == ("GOOGLE_CALENDAR_API_UNAVAILABLE", True)
+    assert provider_diagnostic(None) == ("GOOGLE_CALENDAR_API_UNAVAILABLE", True)
+
+
+def test_a_full_read_pages_through_the_window_and_keeps_the_last_sync_token():
+    service = MagicMock()
+    service.events().list().execute.side_effect = [
+        {"items": [{"id": "a"}], "nextPageToken": "p2"},
+        {"items": [{"id": "b"}], "nextSyncToken": "tok"},
+    ]
+    fetched = fetch_events(service, "primary", None)
+    assert [e["id"] for e in fetched.events] == ["a", "b"]
+    assert fetched.next_sync_token == "tok" and fetched.is_incremental is False and fetched.window_start is not None
+
+
+def test_an_incremental_read_uses_the_token_and_has_no_window():
+    service = MagicMock()
+    service.events().list().execute.return_value = {"items": [{"id": "a"}], "nextSyncToken": "new"}
+    fetched = fetch_events(service, "primary", "old")
+    assert fetched.is_incremental is True and fetched.window_start is None and fetched.next_sync_token == "new"
+
+
+def test_an_expired_token_falls_back_to_a_full_read():
+    service = MagicMock()
+    service.events().list().execute.side_effect = [http_error(410), {"items": [{"id": "z"}], "nextSyncToken": "t"}]
+    fetched = fetch_events(service, "primary", "stale")
+    assert fetched.sync_token_expired is True and fetched.is_incremental is False
+    assert [e["id"] for e in fetched.events] == ["z"] and fetched.window_start is not None
+
+
+def test_a_provider_failure_raises_a_fetch_error_with_its_diagnostic():
+    service = MagicMock()
+    service.events().list().execute.side_effect = http_error(429)
+    with pytest.raises(CalendarFetchError) as err:
+        fetch_events(service, "primary", None)
+    assert (err.value.code, err.value.retryable, err.value.provider_status) == ("GOOGLE_CALENDAR_API_RATE_LIMITED", True, 429)
+
+
+def test_only_workouts_google_confirms_gone_are_pruned(db, world):
+    window = datetime(2026, 1, 1)
+    keep, gone, alive, unseen_unknown = (
+        models.Workout(user_id=world.user.id, google_event_id=eid, start_time=datetime(2026, 6, 1), end_time=datetime(2026, 6, 1, 1), title="t")
+        for eid in ("listed", "gone", "alive", "unknown")
+    )
+    db.add_all([keep, gone, alive, unseen_unknown])
+    db.commit()
+    service = MagicMock()
+    def get(calendarId, eventId):  # noqa: N803
+        call = MagicMock()
+        if eventId == "gone":
+            call.execute.side_effect = http_error(404)
+        elif eventId == "alive":
+            call.execute.return_value = {"status": "confirmed"}
+        else:
+            call.execute.side_effect = RuntimeError("timeout")
+        return call
+    service.events().get.side_effect = get
+    deleted = prune_missing(db, service, "primary", world.user.id, window, {"listed"})
+    db.commit()
+    assert deleted == 1
+    assert {w.google_event_id for w in db.query(models.Workout)} == {"listed", "alive", "unknown"}
