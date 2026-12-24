@@ -3,6 +3,7 @@
 Dry run by default: everything is computed and rolled back, and the report says what would change.
 ``--apply`` writes. Take a ``pg_dump`` first and review the dry-run report with the owner; the
 rollback is the dump plus this report. Reads only the vendored snapshot, never the network.
+``--apply`` also loads the shipped translations (Spanish names and steps) for what it imported.
 
     python scripts/import_catalog.py --report /tmp/catalog-import-dry-run.json
     python scripts/import_catalog.py --apply --report /tmp/catalog-import-applied.json
@@ -34,6 +35,13 @@ def main(argv=None, session_factory=None) -> int:
         report = catalog.import_catalog(db, catalog.FreeExerciseDbSource(args.snapshot), dry_run=not args.apply).to_dict()
     finally:
         db.close()
+    if args.apply:
+        # The translations are loaded by the application at start, which an import does not trigger: load
+        # them now so the exercises just imported have their Spanish names and steps right away (idempotent).
+        report["translations"] = {
+            locale: {k: v for k, v in r.to_dict().items() if k != "missing"} | {"missing": len(r.missing)}
+            for locale, r in catalog.load_all_translations(session_factory).items()
+        }
     args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     counts = {k: (len(v) if isinstance(v, (list, dict)) else v) for k, v in report.items()
               if isinstance(v, (list, dict, int)) and not isinstance(v, bool)}
