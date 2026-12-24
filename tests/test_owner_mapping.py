@@ -421,3 +421,16 @@ def test_the_renamed_cardio_exercise_is_still_found_by_the_cardio_service_and_th
     row = record_cardio_set(owner_db, workout, health)
     owner_db.commit()
     assert row is not None and row.exercise.name == "Cardio" and row.duration_s == 1800
+
+
+def test_the_approved_library_names_are_written_as_en_aliases_once(owner_db):
+    catalog.map_owner_history(owner_db, apply=True)
+    bench = owner_db.query(models.Exercise).filter_by(slug="bench-press").one()
+    aliases = lambda: sorted(  # noqa: E731
+        (n.locale, n.name, n.kind) for n in owner_db.query(ExerciseName).filter_by(exercise_id=bench.id))
+    assert ("en", "Barbell Bench Press - Medium Grip", "alias") in aliases()
+    before = aliases()
+    catalog.map_owner_history(owner_db, apply=True)
+    assert aliases() == before
+    approved = [e for e in MAPPING["exercises"] if e["aliases_en"]]
+    assert len(approved) == 28
