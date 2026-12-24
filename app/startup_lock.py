@@ -11,7 +11,7 @@ from typing import Optional
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
-STARTUP_LOCK_KEY = 7_204_001  # arbitrary, only has to be the same in every worker
+STARTUP_LOCK_KEY = 7_204_002  # arbitrary, the same in every worker; must differ from the catalog migration lock
 
 
 def acquire(engine: Engine) -> Optional[Connection]:
