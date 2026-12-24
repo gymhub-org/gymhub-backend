@@ -1,17 +1,37 @@
 """Persist neutral health DTOs into the existing ORM rows."""
 from typing import Optional
 
+from sqlalchemy.orm import Session
+
 from .. import models
 from .dto import HealthActivity
 
 
+def get_or_create_health_data(db: Session, workout_id: str) -> models.HealthData:
+    """The workout's ``HealthData`` row, added to the session (not flushed) when it has none yet."""
+    health_data = db.query(models.HealthData).filter(models.HealthData.workout_id == workout_id).first()
+    if health_data is None:
+        health_data = models.HealthData(workout_id=workout_id)
+        db.add(health_data)
+    return health_data
+
+
+def attach_health_data(db: Session, workout: models.Workout) -> models.HealthData:
+    """The workout's ``HealthData`` through the relationship (no query when it is loaded), created and linked when absent."""
+    if workout.fitbit_data is None:
+        health_data = models.HealthData(workout_id=workout.id)
+        db.add(health_data)
+        workout.fitbit_data = health_data
+    return workout.fitbit_data
+
+
 def store_activity(
-    health_data: models.FitbitData,
+    health_data: models.HealthData,
     activity: HealthActivity,
     provider_name: str,
     log_id: Optional[str],
 ) -> None:
-    """Copy a provider activity into a ``FitbitData`` row (the table name is kept).
+    """Copy a provider activity into a ``HealthData`` row (the table name is kept).
 
     ``fitbit_log_id`` keeps holding the provider's activity id so existing dedup
     queries still work; ``external_id`` and ``provider`` are the neutral columns.

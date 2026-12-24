@@ -165,7 +165,7 @@ def _parse_fitbit_section(description: str) -> Optional[Dict]:
             data["activity_name"] = act.group(1).strip()
 
         return data or None
-    except Exception:
+    except Exception:  # deliberate: best-effort parse: anything unparsable counts as no data
         return None
 
 
@@ -314,7 +314,7 @@ def _shown(show, objects: Dict, stored_name: str) -> str:
 
 def generate_calendar_description(
     workout: "models.Workout",
-    health_data: Optional["models.FitbitData"] = None,
+    health_data: Optional["models.HealthData"] = None,
     all_exercises_by_muscle: Optional[Dict[str, List["models.Exercise"]]] = None,
     prs: Optional[Dict[str, Tuple[str, str]]] = None,
     display: Optional[Callable[[Union["models.Exercise", "models.Muscle"]], str]] = None,

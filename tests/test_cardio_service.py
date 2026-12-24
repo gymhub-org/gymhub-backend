@@ -30,7 +30,7 @@ def _workout(db, user, name="Run", duration_ms=3_600_000, distance_km=8.0):
     workout = models.Workout(user_id=user.id, title=name, start_time=start, end_time=start + timedelta(hours=1))
     db.add(workout)
     db.flush()
-    health = models.FitbitData(
+    health = models.HealthData(
         workout_id=workout.id, activity_name=name, duration_ms=duration_ms, distance_km=distance_km
     )
     db.add(health)

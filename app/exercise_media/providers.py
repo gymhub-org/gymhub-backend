@@ -1,15 +1,16 @@
 """YouTube and Pexels lookups for an exercise's media. Both degrade to ``None`` without an API key."""
 import logging
-import os
 from typing import List, Optional, Tuple
 
 import httpx
+
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
 
 async def fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
-    key = os.getenv("YOUTUBE_API_KEY")
+    key = settings.YOUTUBE_API_KEY
     if not key:
         return None, None
     base = "https://www.youtube.com/watch?v="
@@ -34,13 +35,13 @@ async def fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple
                     ids.append(vid)
                 if len(ids) >= 2:
                     break
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning("YouTube fetch failed for '%s': %s", query, e)
     return (base + ids[0] if ids else None, base + ids[1] if len(ids) > 1 else None)
 
 
 async def fetch_pexels_image(name: str, muscle: Optional[str] = None) -> Optional[str]:
-    key = os.getenv("PEXELS_API_KEY")
+    key = settings.PEXELS_API_KEY
     if not key:
         return None
     queries = [
@@ -65,6 +66,6 @@ async def fetch_pexels_image(name: str, muscle: Optional[str] = None) -> Optiona
             logger.info("Pexels query=%r → %d results", query, len(photos))
             if photos:
                 return photos[0]["src"]["medium"]
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning("Pexels fetch failed for '%s': %s", query, e)
     return None

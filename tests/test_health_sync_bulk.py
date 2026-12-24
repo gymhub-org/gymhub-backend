@@ -30,7 +30,7 @@ def workout(db, user, *, hours_ago=3, log_id=None, name=None, calories=0, event=
     db.add(w)
     db.flush()
     if name or log_id:
-        db.add(models.FitbitData(workout_id=w.id, fitbit_log_id=log_id, activity_name=name or "Run", calories=calories))
+        db.add(models.HealthData(workout_id=w.id, fitbit_log_id=log_id, activity_name=name or "Run", calories=calories))
     db.commit()
     return w
 

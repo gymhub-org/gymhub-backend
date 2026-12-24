@@ -216,7 +216,7 @@ def map_owner_history(db: Session, mapping: Optional[dict] = None, *, apply: boo
     try:
         _run(db, mapping, report)
         db.commit() if apply else db.rollback()
-    except Exception:
+    except Exception:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
         db.rollback()
         raise
     return report

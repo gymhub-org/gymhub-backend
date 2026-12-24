@@ -106,7 +106,7 @@ def load(db: Session, locale: str, *, dry_run: bool = False, path: Optional[Path
                     report.instructions_kept += 1
         db.flush()
         db.commit() if not dry_run else db.rollback()
-    except Exception:
+    except Exception:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
         db.rollback()
         raise
     return report

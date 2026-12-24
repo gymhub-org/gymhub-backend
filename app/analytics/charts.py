@@ -5,15 +5,15 @@ from typing import Optional
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from .. import catalog, models, set_metrics
+from .. import catalog, clock, models, set_metrics
 from .periods import iso_weeks_in_range
 
 
 
 def weight_progress(db: Session, user_id: str, exercise_id: str, days: int):
     """Time series of the best value per day for an exercise, in its tracking type's unit."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
-    now = datetime.utcnow()
+    cutoff = clock.utcnow() - timedelta(days=days)
+    now = clock.utcnow()
 
     exercise = db.get(models.Exercise, exercise_id)
     column, unit = set_metrics.metric_for(exercise.tracking_type if exercise else None)
@@ -45,7 +45,7 @@ def weight_progress(db: Session, user_id: str, exercise_id: str, days: int):
 
 def exercise_frequency(db: Session, user_id: str, muscle_id: Optional[str], days: int, locale: str):
     """Frequency of exercises performed within a date range, optionally by muscle."""
-    start_date = datetime.utcnow() - timedelta(days=days)
+    start_date = clock.utcnow() - timedelta(days=days)
 
     query = (
         db.query(
@@ -88,7 +88,7 @@ def max_lifts(db: Session, user_id: str, locale: str):
     Returns the max from the last 60 days; if no records exist in that window,
     falls back to the all-time max.
     """
-    now = datetime.utcnow()
+    now = clock.utcnow()
     sixty_days_ago = now - timedelta(days=60)
 
     results = (
@@ -165,7 +165,7 @@ def max_lifts(db: Session, user_id: str, locale: str):
 
 def workout_frequency(db: Session, user_id: str, days: int):
     """Workout count per ISO week, with zero-filled gaps."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(models.Workout.start_time)
         .filter(
@@ -180,7 +180,7 @@ def workout_frequency(db: Session, user_id: str, days: int):
         week_key = start_time.strftime("%G-W%V")
         counts[week_key] = counts.get(week_key, 0) + 1
 
-    all_weeks = iso_weeks_in_range(cutoff, datetime.utcnow())
+    all_weeks = iso_weeks_in_range(cutoff, clock.utcnow())
     return [{"week": w, "count": counts.get(w, 0)} for w in all_weeks]
 
 
@@ -190,7 +190,7 @@ def volume_trend(db: Session, user_id: str, days: int):
     Weighted sets with repetitions contribute reps x weight (``volume_kind`` "load");
     a date with only legacy rows keeps the historical estimate ("legacy").
     """
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,
@@ -234,7 +234,7 @@ def muscle_balance(db: Session, user_id: str, days: int, locale: str):
 
     Cardio muscles are left out: their work is time and distance, not strength load.
     """
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,
@@ -280,14 +280,14 @@ def muscle_balance(db: Session, user_id: str, days: int, locale: str):
 
 def session_durations(db: Session, user_id: str, days: int):
     """Duration (minutes) per workout session — for histogram."""
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = clock.utcnow() - timedelta(days=days)
     rows = (
         db.query(
             models.Workout.start_time,
             models.Workout.end_time,
-            models.FitbitData.duration_ms,
+            models.HealthData.duration_ms,
         )
-        .outerjoin(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .outerjoin(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
