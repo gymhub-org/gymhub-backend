@@ -33,24 +33,12 @@ class Resolution:
     candidates: Sequence[Any] = field(default_factory=tuple)
 
 
-_TURKISH_I = str.maketrans({"İ": "i", "ı": "i"})
-
-
-def fold(text: str) -> str:
-    """Lowercase for matching, Turkish-safe: ``İ`` and ``ı`` both become ``i``.
-
-    Plain ``casefold`` leaves ``ı`` alone (it has no ASCII decomposition) and turns ``İ`` into ``i``
-    plus a combining dot, so ``SIRT``, ``sirt``, ``Sırt`` and ``SİRT`` would not match one another.
-    """
-    return text.translate(_TURKISH_I).casefold()
-
-
 def normalize(text: str) -> str:
-    """Fold case (Turkish-safe), strip accents, turn punctuation and hyphens into spaces, collapse whitespace.
+    """Casefold, strip accents, turn punctuation and hyphens into spaces, collapse whitespace.
 
-    ``"Press  de bánca."`` -> ``"press de banca"``; ``"Sıkıştırma İçin"`` -> ``"sikistirma icin"``.
+    ``"Press  de bánca."`` -> ``"press de banca"``.
     """
-    decomposed = unicodedata.normalize("NFKD", fold(text))
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
     unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
     return _NON_WORD.sub(" ", unaccented).strip()
 
