@@ -50,6 +50,11 @@ class Settings:
         # POST /health/sync answers from the stored data when the last successful sync is newer than this
         # many minutes (0 turns the throttle off). ``?full=true`` always syncs.
         self.HEALTH_SYNC_MIN_INTERVAL_MINUTES: int = _env_int("HEALTH_SYNC_MIN_INTERVAL_MINUTES", 15)
+        # Connections each worker process may hold: DB_POOL_SIZE kept open plus DB_MAX_OVERFLOW extra
+        # under load. Total across workers = WEB_CONCURRENCY x (size + overflow); keep it under the
+        # server's max_connections (PostgreSQL default 100).
+        self.DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
+        self.DB_MAX_OVERFLOW: int = _env_int("DB_MAX_OVERFLOW", 10)
 
         # --- Root / admin ---
         # Emails always treated as root (exempt from the chat rate limit).
