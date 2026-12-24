@@ -16,7 +16,7 @@ from ..health import (
     HealthProviderError,
     get_health_provider,
 )
-from ..health.storage import store_activity
+from ..health.storage import get_or_create_health_data, store_activity
 from ..health_sync import (
     BulkSyncFailure,
     CreateMissingFailure,
@@ -456,14 +456,7 @@ async def sync_health_to_workout(
             detail="No matching health activity found for this workout time",
         )
 
-    health_data = (
-        db.query(models.HealthData)
-        .filter(models.HealthData.workout_id == workout_id)
-        .first()
-    )
-    if not health_data:
-        health_data = models.HealthData(workout_id=workout_id)
-        db.add(health_data)
+    health_data = get_or_create_health_data(db, workout_id)
 
     log_id_for_gps = activity.external_id or None
     _store_activity(health_data, activity, provider, log_id_for_gps)

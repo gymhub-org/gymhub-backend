@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..health import HealthActivity, HealthProvider, HealthProviderError
-from ..health.storage import store_activity
+from ..health.storage import attach_health_data, store_activity
 from ..services.cardio import record_cardio_set
 from .bulk import resolve_has_gps
 from .pending import resolve_activity_name
@@ -47,12 +47,10 @@ def create_missing_workouts(
             )
             db.add(workout)
             db.flush()
-            health_data = models.HealthData(workout_id=workout.id)
+            health_data = attach_health_data(db, workout)
             store_activity(health_data, activity, provider.name, activity.external_id)
             health_data.activity_name = activity_name
             health_data.has_gps = has_gps
-            db.add(health_data)
-            workout.fitbit_data = health_data
             record_cardio_set(db, workout, health_data)
             created.append({"activity_name": activity_name, "date": act_start.strftime("%Y-%m-%d %H:%M")})
         db.flush()

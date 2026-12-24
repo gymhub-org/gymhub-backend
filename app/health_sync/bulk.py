@@ -20,7 +20,7 @@ from ..health import (
     HealthProviderError,
     HealthRateLimitedError,
 )
-from ..health.storage import store_activity
+from ..health.storage import attach_health_data, store_activity
 from ..health.workouts import is_weights_workout
 
 logger = logging.getLogger(__name__)
@@ -187,11 +187,7 @@ class _BulkRun:
         db = self.db
         try:
             for workout, activity, _azm, log_id, has_gps in self.prepared:
-                health_data = workout.fitbit_data
-                if health_data is None:
-                    health_data = models.HealthData(workout_id=workout.id)
-                    db.add(health_data)
-                    workout.fitbit_data = health_data
+                health_data = attach_health_data(db, workout)
                 store_activity(health_data, activity, self.provider.name, log_id)
                 health_data.activity_name = activity.name or "Unknown"
                 health_data.has_gps = has_gps
