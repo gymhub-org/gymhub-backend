@@ -1,7 +1,7 @@
 import re
 from datetime import date as _date, datetime
 from enum import Enum
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -245,6 +245,10 @@ class HealthBulkSyncResponse(BaseModel):
     correlation_id: str
     issues: List[SyncIssue] = Field(default_factory=list)
     message: str = ""
+    code: Optional[str] = None
+    calendar_updated: int = 0
+    repaired: int = 0
+    remaining: int = 0
 
 
 class CreatedHealthActivity(BaseModel):
@@ -260,6 +264,7 @@ class HealthCreateMissingResponse(BaseModel):
     correlation_id: str
     issues: List[SyncIssue] = Field(default_factory=list)
     message: str = ""
+    code: Optional[str] = None
 
 # SleepLog Schemas
 class SleepLog(BaseModel):
@@ -642,6 +647,8 @@ class ChatUsageInfo(BaseModel):
 
 class MessageOut(BaseModel):
     message: str
+    code: Optional[str] = None
+    params: Optional[Dict[str, Any]] = None
 
 
 class CalendarCreated(BaseModel):
@@ -659,6 +666,7 @@ class CalendarOption(BaseModel):
 
 class CalendarSelected(BaseModel):
     message: str
+    code: Optional[str] = None
     selected_calendar_id: Optional[str] = None
 
 
@@ -676,8 +684,14 @@ class ReformatLastResult(BaseModel):
 
 
 class CalendarSyncResult(BaseModel):
+    """``message`` is the summary in the request locale; the counts let a client build its own."""
     message: str
     correlation_id: str
+    code: Optional[str] = None
+    sync_type: Optional[str] = None
+    processed: int = 0
+    deleted: int = 0
+    kept_unchanged: int = 0
 
 
 class CardioPendingWorkout(BaseModel):

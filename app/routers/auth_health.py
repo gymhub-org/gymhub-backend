@@ -13,7 +13,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from .. import clock
-from .. import auth, database, models
+from .. import auth, database, messages, models
+from ..locale import stated_locale
 from ..health import HealthProviderError, get_health_provider
 from ..health.google_health import SCOPES
 from ..config import settings
@@ -110,6 +111,7 @@ def health_status(
 def health_disconnect(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Revoke and forget the Google Health tokens. Synced data is kept."""
     tokens = _get_tokens(db, current_user.id)
@@ -128,4 +130,4 @@ def health_disconnect(
         tokens.health_token_expires_at = None
         tokens.health_scopes = None
         db.commit()
-    return {"message": "Google Health disconnected"}
+    return messages.message_fields("HEALTH_DISCONNECTED", locale, "Google Health disconnected")

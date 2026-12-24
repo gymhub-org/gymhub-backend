@@ -9,7 +9,7 @@ read it before changes.
 from dataclasses import dataclass
 from typing import Optional
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from . import catalog
 
@@ -59,6 +59,97 @@ _MESSAGES = [
         "Google Calendar access denied — please re-authenticate",
         "Acceso a Google Calendar denegado: vuelve a iniciar sesión",
     ),
+    Message("AUTH_INVALID_TOKEN", "Invalid token", "Token inválido", ("Token inválido",)),
+    Message("AUTH_INVALID_OAUTH_STATE", "Invalid OAuth state", "Estado de OAuth no válido"),
+    Message("AUTH_GOOGLE_EXCHANGE_FAILED", "Could not exchange the Google code", "No se pudo canjear el código de Google"),
+    Message("RATE_LIMITED", "Too many requests: try again in a moment", "Demasiadas solicitudes: inténtalo de nuevo en un momento"),
+    Message("MEMORY_NOT_FOUND", "Memory not found", "Recuerdo no encontrado"),
+    Message("ENTRY_NOT_FOUND", "Entry not found", "Registro no encontrado"),
+    Message("WORKOUT_NOT_FOUND", "Workout not found", "Entrenamiento no encontrado"),
+    Message(
+        "HEALTH_NOT_CONNECTED",
+        "Health provider not connected",
+        "El proveedor de salud no está conectado",
+        ("Health provider not connected.",),
+    ),
+    Message(
+        "HEALTH_TOKEN_INVALID",
+        "Health provider not connected or token invalid",
+        "El proveedor de salud no está conectado o el token no es válido",
+    ),
+    Message(
+        "HEALTH_NO_MATCHING_ACTIVITY",
+        "No matching health activity found for this workout time",
+        "No hay ninguna actividad de salud que coincida con el horario de este entrenamiento",
+    ),
+    Message("GPS_ROUTE_UNAVAILABLE", "No GPS route available for this workout", "Este entrenamiento no tiene ruta GPS"),
+    Message(
+        "GPS_NO_TRACKPOINTS",
+        "No GPS trackpoints found — reconnect the health provider with location scope",
+        "No se encontraron puntos GPS: reconecta el proveedor de salud con permiso de ubicación",
+    ),
+    Message(
+        "GOOGLE_CREDENTIALS_MISSING",
+        "Google credentials missing — please re-authenticate",
+        "Faltan las credenciales de Google: vuelve a iniciar sesión",
+    ),
+    Message(
+        "GOOGLE_CREDENTIALS_EXPIRED",
+        "Google credentials expired — please re-authenticate",
+        "Las credenciales de Google han caducado: vuelve a iniciar sesión",
+    ),
+    Message(
+        "GOOGLE_REFRESH_FAILED",
+        "Could not refresh Google credentials.",
+        "No se pudieron renovar las credenciales de Google.",
+    ),
+    Message("CALENDAR_CREATE_FAILED", "Failed to create calendar", "No se pudo crear el calendario"),
+    Message("CALENDARS_FETCH_FAILED", "Failed to fetch calendars", "No se pudieron cargar los calendarios"),
+    Message("CALENDAR_EVENTS_FETCH_FAILED", "Failed to fetch calendar events", "No se pudieron cargar los eventos del calendario"),
+    Message(
+        "MUSCLE_IN_USE",
+        "Muscle group '{name}' is in use by {sets} set(s) from {users} user(s); nothing was deleted",
+        "El grupo muscular '{name}' está en uso en {sets} serie(s) de {users} usuario(s); no se eliminó nada",
+    ),
+    Message(
+        "EXERCISE_IN_USE",
+        "Exercise '{name}' is in use by {sets} set(s) from {users} user(s); nothing was deleted",
+        "El ejercicio '{name}' está en uso en {sets} serie(s) de {users} usuario(s); no se eliminó nada",
+    ),
+    Message("MUSCLE_DELETED", "Muscle group '{name}' deleted", "Grupo muscular '{name}' eliminado"),
+    Message("EXERCISE_DELETED", "Exercise '{name}' deleted", "Ejercicio '{name}' eliminado"),
+    Message("DATABASE_CLEARED", "Database cleared", "Base de datos limpiada correctamente", ("Base de datos limpiada correctamente",)),
+    Message("SESSION_CLOSED", "Signed out", "Sesión cerrada", ("Sesión cerrada",)),
+    Message("HEALTH_DISCONNECTED", "Google Health disconnected", "Google Health desconectado"),
+    Message("CALENDAR_UPDATED", "Calendar updated", "Calendario actualizado"),
+    Message("WORKOUT_DELETED", "Workout deleted", "Entrenamiento eliminado"),
+    Message(
+        "CALENDAR_SYNC_FULL",
+        "Successfully synced {processed} workouts from Google Calendar (full)",
+        "Se sincronizaron {processed} entrenamientos desde Google Calendar (completa)",
+    ),
+    Message(
+        "CALENDAR_SYNC_INCREMENTAL",
+        "Successfully synced {processed} workouts from Google Calendar (incremental)",
+        "Se sincronizaron {processed} entrenamientos desde Google Calendar (incremental)",
+    ),
+    Message("CALENDAR_SYNC_DELETED", "(deleted {deleted} orphaned workouts)", "({deleted} entrenamientos huérfanos eliminados)"),
+    Message(
+        "CALENDAR_SYNC_KEPT",
+        "({kept_unchanged} kept unchanged: unrecognised exercise lines in the event)",
+        "({kept_unchanged} se dejaron sin cambios: líneas de ejercicio no reconocidas en el evento)",
+    ),
+    Message("HEALTH_SYNC_NONE", "Health sync completed.", "Sincronización de salud completada."),
+    Message("HEALTH_SYNC_PARTS", "Health sync: {parts}.", "Sincronización de salud: {parts}."),
+    Message("HEALTH_SYNC_MATCHED", "{n} matched", "{n} emparejado(s)"),
+    Message("HEALTH_SYNC_CALENDAR_UPDATED", "{n} updated in Calendar", "{n} actualizado(s) en Calendar"),
+    Message("HEALTH_SYNC_REMATCHED", "{n} re-matched (new data)", "{n} re-emparejado(s) (datos nuevos)"),
+    Message("HEALTH_SYNC_NOT_FOUND", "{n} without a match", "{n} sin coincidencia"),
+    Message("HEALTH_SYNC_FAILED", "{n} failed", "{n} con error"),
+    Message("HEALTH_SYNC_PENDING", "{n} pending (rate limit)", "{n} pendientes (límite de peticiones)"),
+    Message("HEALTH_CREATE_NONE", "No new health activities found.", "No se encontraron actividades de salud nuevas."),
+    Message("HEALTH_CREATE_PARTS", "Health activity sync: {parts}.", "Sincronización de actividades de salud: {parts}."),
+    Message("HEALTH_CREATE_ADDED", "{n} activity(ies) added to the calendar", "{n} actividad(es) añadida(s) al calendario"),
     Message(
         "EXERCISES_MERGED",
         "Successfully merged {merged} exercises into '{standard_name}'. Updated {workouts} workouts.",
@@ -101,3 +192,60 @@ def message_fields(code: str, locale: Optional[str], original: Optional[str] = N
     if params:
         fields["params"] = params
     return fields
+
+
+def part_list(parts: list[tuple[str, int]], locale: str) -> str:
+    """The comma-separated ``parts`` (``(code, count)``) in ``locale``."""
+    return ", ".join(render(code, locale, n=n) for code, n in parts)
+
+
+class CodedHTTPException(HTTPException):
+    """An HTTP error whose text has placeholders: the handler renders ``code`` in the request locale."""
+
+    def __init__(self, status_code: int, code: str, **params):
+        super().__init__(status_code=status_code, detail=render(code, "en", **params))
+        self.code = code
+        self.params = params
+
+
+def calendar_sync_summary(
+    locale: Optional[str], sync_type: str, processed: int, deleted: int, kept_unchanged: int
+) -> dict:
+    """``{"message", "code"}`` of a calendar import: the summary text, in ``locale`` (English when none)."""
+    code = "CALENDAR_SYNC_INCREMENTAL" if sync_type == "incremental" else "CALENDAR_SYNC_FULL"
+    use = locale or "en"
+    pieces = [render(code, use, processed=processed)]
+    if deleted > 0:
+        pieces.append(render("CALENDAR_SYNC_DELETED", use, deleted=deleted))
+    if kept_unchanged > 0:
+        pieces.append(render("CALENDAR_SYNC_KEPT", use, kept_unchanged=kept_unchanged))
+    return {"message": " ".join(pieces), "code": code}
+
+
+def health_sync_summary(
+    locale: Optional[str], matched: int, calendar_updated: int, rematched: int, not_found: int, failed: int, pending: int
+) -> dict:
+    """``{"message", "code"}`` of a health bulk sync: its counts as text, in ``locale`` (English when none)."""
+    parts = [("HEALTH_SYNC_MATCHED", matched)]
+    if matched > 0:
+        parts.append(("HEALTH_SYNC_CALENDAR_UPDATED", calendar_updated))
+    parts += [
+        ("HEALTH_SYNC_REMATCHED", rematched),
+        ("HEALTH_SYNC_NOT_FOUND", not_found),
+        ("HEALTH_SYNC_FAILED", failed),
+        ("HEALTH_SYNC_PENDING", pending),
+    ]
+    shown = [(code, n) for code, n in parts if n > 0]
+    use = locale or "en"
+    if not shown:
+        return {"message": render("HEALTH_SYNC_NONE", use), "code": "HEALTH_SYNC_NONE"}
+    return {"message": render("HEALTH_SYNC_PARTS", use, parts=part_list(shown, use)), "code": "HEALTH_SYNC_PARTS"}
+
+
+def health_create_summary(locale: Optional[str], added: int, failed: int) -> dict:
+    """``{"message", "code"}`` of the create-missing health sync, in ``locale`` (English when none)."""
+    use = locale or "en"
+    shown = [(c, n) for c, n in (("HEALTH_CREATE_ADDED", added), ("HEALTH_SYNC_FAILED", failed)) if n > 0]
+    if not shown:
+        return {"message": render("HEALTH_CREATE_NONE", use), "code": "HEALTH_CREATE_NONE"}
+    return {"message": render("HEALTH_CREATE_PARTS", use, parts=part_list(shown, use)), "code": "HEALTH_CREATE_PARTS"}

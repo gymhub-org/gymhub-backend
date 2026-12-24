@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, contains_eager
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
 from .. import exercise_admin
-from ..locale import request_locale
+from ..locale import request_locale, stated_locale
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -112,7 +112,7 @@ def update_muscle(
     return db_muscle
 
 
-def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], label: str) -> None:
+def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], code: str, name: str) -> None:
     """409 when any set (of any user) references one of ``exercise_ids``.
 
     Deleting a catalog item cascades to every user's sets, which is silent data loss for
@@ -130,13 +130,7 @@ def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], label: st
         .one()
     )
     if sets_count:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"{label} is in use by {sets_count} set(s) from {users_count} user(s); "
-                "nothing was deleted"
-            ),
-        )
+        raise messages.CodedHTTPException(409, code, name=name, sets=sets_count, users=users_count)
 
 
 @router.delete("/muscles/{muscle_id}", **DEPRECATED_WRITE)
@@ -144,6 +138,7 @@ def delete_muscle(
     muscle_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Root-only: deletes a muscle group and its exercises; 409 if any of them has sets."""
     db_muscle = db.query(models.Muscle).filter(models.Muscle.id == muscle_id).first()
@@ -155,10 +150,12 @@ def delete_muscle(
         .filter(models.Exercise.muscle_id == muscle_id)
         .all()
     ]
-    _raise_if_sets_use_exercises(db, exercise_ids, f"Muscle group '{db_muscle.name}'")
+    _raise_if_sets_use_exercises(db, exercise_ids, "MUSCLE_IN_USE", db_muscle.name)
     db.delete(db_muscle)
     db.commit()
-    return {"message": f"Muscle group '{db_muscle.name}' deleted"}
+    return messages.message_fields(
+        "MUSCLE_DELETED", locale, f"Muscle group '{db_muscle.name}' deleted", name=db_muscle.name
+    )
 
 
 @router.put("/exercises/{exercise_id}", response_model=schemas.Exercise, **DEPRECATED_WRITE)
@@ -195,15 +192,18 @@ def delete_exercise(
     exercise_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Root-only: deletes an exercise; 409 if any user has sets for it."""
     db_exercise = db.query(models.Exercise).filter(models.Exercise.id == exercise_id).first()
     if not db_exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
-    _raise_if_sets_use_exercises(db, [db_exercise.id], f"Exercise '{db_exercise.name}'")
+    _raise_if_sets_use_exercises(db, [db_exercise.id], "EXERCISE_IN_USE", db_exercise.name)
     db.delete(db_exercise)
     db.commit()
-    return {"message": f"Exercise '{db_exercise.name}' deleted"}
+    return messages.message_fields(
+        "EXERCISE_DELETED", locale, f"Exercise '{db_exercise.name}' deleted", name=db_exercise.name
+    )
 
 
 @router.get("/exercises", response_model=List[schemas.ExerciseEntry])
@@ -386,11 +386,12 @@ def cleanup_unused_exercises(
 def reset_all_data(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Root-only: wipes the catalog (and every set that uses it) plus the root user's own
     workouts; other users keep their workouts but lose their sets. Resets the sync token."""
     exercise_admin.reset_all(db, current_user)
-    return {"message": "Base de datos limpiada correctamente"}
+    return messages.message_fields("DATABASE_CLEARED", locale, "Base de datos limpiada correctamente")
 
 
 @router.get("/exercises/{exercise_id}", response_model=schemas.ExerciseDetail)
