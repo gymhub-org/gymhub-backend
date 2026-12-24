@@ -425,12 +425,12 @@ async def update_workout(
             )
             if activity:
                 health_data = (
-                    db.query(models.FitbitData)
-                    .filter(models.FitbitData.workout_id == workout_id)
+                    db.query(models.HealthData)
+                    .filter(models.HealthData.workout_id == workout_id)
                     .first()
                 )
                 if not health_data:
-                    health_data = models.FitbitData(workout_id=db_workout.id)
+                    health_data = models.HealthData(workout_id=db_workout.id)
                     db.add(health_data)
 
                 log_id = activity.external_id or None
@@ -719,12 +719,12 @@ async def list_cardio_pending(
     """List health-provider cardio workouts not yet pushed to Google Calendar."""
     workouts_q = (
         db.query(models.Workout)
-        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == current_user.id,
             models.Workout.google_event_id.is_(None),
-            models.FitbitData.activity_name.isnot(None),
-            models.FitbitData.activity_name != "Weights",
+            models.HealthData.activity_name.isnot(None),
+            models.HealthData.activity_name != "Weights",
         )
         .options(joinedload(models.Workout.fitbit_data))
         .order_by(models.Workout.start_time.desc())

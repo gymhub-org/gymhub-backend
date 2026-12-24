@@ -47,7 +47,7 @@ def create_missing_workouts(
             )
             db.add(workout)
             db.flush()
-            health_data = models.FitbitData(workout_id=workout.id)
+            health_data = models.HealthData(workout_id=workout.id)
             store_activity(health_data, activity, provider.name, activity.external_id)
             health_data.activity_name = activity_name
             health_data.has_gps = has_gps

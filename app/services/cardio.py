@@ -19,7 +19,7 @@ _NOT_CARDIO = ("weights", "walk")  # activity-name fragments that are not cardio
 
 
 def record_cardio_set(
-    db: Session, workout: models.Workout, health: models.FitbitData
+    db: Session, workout: models.Workout, health: models.HealthData
 ) -> Optional[models.ExerciseSet]:
     """Add one completed cardio set (duration and distance) to ``workout`` from ``health``.
 
