@@ -314,7 +314,7 @@ def _shown(show, objects: Dict, stored_name: str) -> str:
 
 def generate_calendar_description(
     workout: "models.Workout",
-    health_data: Optional["models.FitbitData"] = None,
+    health_data: Optional["models.HealthData"] = None,
     all_exercises_by_muscle: Optional[Dict[str, List["models.Exercise"]]] = None,
     prs: Optional[Dict[str, Tuple[str, str]]] = None,
     display: Optional[Callable[[Union["models.Exercise", "models.Muscle"]], str]] = None,

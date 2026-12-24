@@ -438,8 +438,8 @@ async def reset_all_data(
     # cascade, so remove ALL sets (any user's) explicitly. Otherwise other users keep
     # orphan sets pointing at deleted exercises on databases that do not enforce FKs.
     db.query(models.ExerciseSet).delete(synchronize_session=False)
-    db.query(models.FitbitData).filter(
-        models.FitbitData.workout_id.in_(user_workout_ids)
+    db.query(models.HealthData).filter(
+        models.HealthData.workout_id.in_(user_workout_ids)
     ).delete(synchronize_session=False)
     db.query(models.Workout).filter(
         models.Workout.user_id == current_user.id

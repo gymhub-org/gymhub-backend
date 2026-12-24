@@ -5,7 +5,7 @@ from .. import models
 
 
 def apply_parsed_health(db: Session, workout: models.Workout, parsed: dict, has_weight_sets: bool) -> bool:
-    """Create or update the workout's ``FitbitData`` row from ``parsed``.
+    """Create or update the workout's ``HealthData`` row from ``parsed``.
 
     Returns True when a stale ``Walk`` activity name was met on a weights workout: that value is
     not restored (the bulk health sync decides the real activity) and the caller may push a fix.
@@ -40,7 +40,7 @@ def apply_parsed_health(db: Session, workout: models.Workout, parsed: dict, has_
         if has_weight_sets and new_activity_name.lower() == "walk":
             new_activity_name = "Unknown"
         db.add(
-            models.FitbitData(
+            models.HealthData(
                 workout_id=workout.id,
                 calories=parsed.get("calories", 0),
                 heart_rate_avg=parsed.get("heart_rate_avg", 0),
