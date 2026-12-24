@@ -2,7 +2,8 @@ import re
 from datetime import datetime, timedelta
 from typing import Callable, Dict, List, Optional, Set, Tuple, Union
 
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload
 
 from . import catalog, i18n, models, set_notation
 from .set_values import normalize_set_value_piece
@@ -307,6 +308,62 @@ def get_exercise_prs_as_of(
     # Prefer recent max; fallback to all-time if no recent records
     best = {**best_all_time, **best_recent}
     return {ex_id: (val, meas) for ex_id, (_, val, meas) in best.items()}
+
+
+# A planned workout lists only the exercises its owner has already done for the title muscles,
+# most recently used first, at most this many per muscle.
+MAX_HISTORY_EXERCISES_PER_MUSCLE = 8
+
+# Google Calendar rejects event descriptions past roughly 8k characters; stay a little under.
+CALENDAR_DESCRIPTION_MAX_CHARS = 8000
+
+
+def get_done_exercises_by_muscle(
+    db: "Session",  # type: ignore[name-defined]  # noqa: F821
+    user_id: str,
+    muscle_ids: List[str],
+    before: "datetime",  # type: ignore[name-defined]  # noqa: F821
+    limit_per_muscle: int = MAX_HISTORY_EXERCISES_PER_MUSCLE,
+) -> Dict[str, List["models.Exercise"]]:
+    """Return {muscle name (lower case): exercises} the user completed before ``before``.
+
+    Only exercises with at least one completed set in an earlier workout of ``user_id`` are
+    returned, most recently used first (name breaks ties), at most ``limit_per_muscle`` per muscle.
+    A muscle with no history is absent from the result.
+    """
+    if not muscle_ids or limit_per_muscle <= 0:
+        return {}
+    last_used = func.max(models.Workout.start_time)
+    used = (
+        db.query(models.Exercise.id, last_used)
+        .join(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
+        .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
+        .filter(
+            models.Workout.user_id == user_id,
+            models.Workout.start_time < before,
+            models.ExerciseSet.is_completed.is_(True),
+            models.Exercise.muscle_id.in_(muscle_ids),
+            catalog.not_pending(),
+        )
+        .group_by(models.Exercise.id)
+        .all()
+    )
+    if not used:
+        return {}
+    last_by_id = {exercise_id: when for exercise_id, when in used}
+    exercises = (
+        db.query(models.Exercise)
+        .options(joinedload(models.Exercise.muscle))
+        .filter(models.Exercise.id.in_(list(last_by_id)))
+        .all()
+    )
+    exercises.sort(key=lambda ex: (-last_by_id[ex.id].timestamp(), ex.name))
+    by_muscle: Dict[str, List["models.Exercise"]] = {}
+    for ex in exercises:
+        picked = by_muscle.setdefault(ex.muscle.name.lower(), [])
+        if len(picked) < limit_per_muscle:
+            picked.append(ex)
+    return by_muscle
 
 
 def _shown(show, objects: Dict, stored_name: str) -> str:

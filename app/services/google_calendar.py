@@ -63,7 +63,6 @@ def build_workout_description(
             if es.exercise_id in ex_map:
                 es.exercise = ex_map[es.exercise_id]
 
-    exercises_by_muscle: dict = {}
     title_muscles = calendar_utils.muscles_from_title(db, workout.title or "")
     lookup_muscles = title_muscles if title_muscles else set()
 
@@ -74,41 +73,48 @@ def build_workout_description(
             if es.exercise and es.exercise.muscle
         }
 
-    if lookup_muscles:
-        muscle_objs = (
-            db.query(models.Muscle)
-            .filter(models.Muscle.name.in_(list(lookup_muscles)))
-            .all()
-        )
-        muscle_ids = [m.id for m in muscle_objs]
-        for ex in (
-            db.query(models.Exercise)
-            .options(joinedload(models.Exercise.muscle))
-            .filter(models.Exercise.muscle_id.in_(muscle_ids), catalog.not_pending())
-            .all()
-        ):
-            exercises_by_muscle.setdefault(ex.muscle.name.lower(), []).append(ex)
-
-    all_exercise_ids = [ex.id for exs in exercises_by_muscle.values() for ex in exs]
-    prs = calendar_utils.get_exercise_prs_as_of(
-        db=db,
-        user_id=workout.user_id,
-        as_of_date=workout.start_time,
-        exercise_ids=all_exercise_ids,
-    )
     owner = db.get(models.User, workout.user_id)
     locale = catalog.resolve_locale(user_locale=owner.locale if owner else None)
-    exercises = [es.exercise for es in workout.exercise_sets if es.exercise]
-    exercises += [ex for exs in exercises_by_muscle.values() for ex in exs]
-    names = catalog.display_names(db, exercises + [ex.muscle for ex in exercises if ex.muscle], locale)
-    description = calendar_utils.generate_calendar_description(
-        workout,
-        health_data,
-        exercises_by_muscle,
-        prs,
-        display=lambda item: names.get(item.id, item.name),
-        title_muscles=title_muscles,
+    muscle_ids = (
+        [m.id for m in db.query(models.Muscle).filter(models.Muscle.name.in_(list(lookup_muscles))).all()]
+        if lookup_muscles
+        else []
     )
+    own_exercises = [es.exercise for es in workout.exercise_sets if es.exercise]
+
+    # Fewer history exercises per muscle until the text fits Google's limit; the workout's own
+    # sets are always printed.
+    limit = calendar_utils.MAX_HISTORY_EXERCISES_PER_MUSCLE
+    while True:
+        exercises_by_muscle = calendar_utils.get_done_exercises_by_muscle(
+            db, workout.user_id, muscle_ids, workout.start_time, limit
+        )
+        pr_ids = {ex.id for exs in exercises_by_muscle.values() for ex in exs}
+        pr_ids.update(ex.id for ex in own_exercises)
+        prs = calendar_utils.get_exercise_prs_as_of(
+            db=db,
+            user_id=workout.user_id,
+            as_of_date=workout.start_time,
+            exercise_ids=list(pr_ids),
+        )
+        exercises = own_exercises + [ex for exs in exercises_by_muscle.values() for ex in exs]
+        names = catalog.display_names(db, exercises + [ex.muscle for ex in exercises if ex.muscle], locale)
+        description = calendar_utils.generate_calendar_description(
+            workout,
+            health_data,
+            exercises_by_muscle,
+            prs,
+            display=lambda item: names.get(item.id, item.name),
+            title_muscles=title_muscles,
+        )
+        if len(description) <= calendar_utils.CALENDAR_DESCRIPTION_MAX_CHARS or limit == 0:
+            break
+        limit //= 2
+    if len(description) > calendar_utils.CALENDAR_DESCRIPTION_MAX_CHARS:
+        logger.warning(
+            "Calendar description of workout %s has %d chars from its own sets alone (limit %d).",
+            workout.id, len(description), calendar_utils.CALENDAR_DESCRIPTION_MAX_CHARS,
+        )
     return description
 
 
