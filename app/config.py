@@ -47,6 +47,9 @@ class Settings:
         self.CHAT_RATE_LIMIT_MINUTES: int = _env_int("CHAT_RATE_LIMIT_MINUTES", 2 * 60)
         # Number of recent messages returned as chat history.
         self.CHAT_HISTORY_LIMIT: int = _env_int("CHAT_HISTORY_LIMIT", 10)
+        # POST /health/sync answers from the stored data when the last successful sync is newer than this
+        # many minutes (0 turns the throttle off). ``?full=true`` always syncs.
+        self.HEALTH_SYNC_MIN_INTERVAL_MINUTES: int = _env_int("HEALTH_SYNC_MIN_INTERVAL_MINUTES", 15)
 
         # --- Root / admin ---
         # Emails always treated as root (exempt from the chat rate limit).

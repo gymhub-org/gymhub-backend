@@ -20,6 +20,7 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |
 | `PEXELS_API_KEY` | Pexels image search — exercise library images |
 | `CHAT_RATE_LIMIT_COUNT` | GymChat messages allowed per window for non-root users (default `5`) |
+| `HEALTH_SYNC_MIN_INTERVAL_MINUTES` | `POST /health/sync` skips the provider when the last successful sync is younger than this (default `15`, `0` disables) |
 | `CHAT_RATE_LIMIT_MINUTES` | Length of the fixed rate-limit window in minutes (default `120`) |
 | `CHAT_HISTORY_LIMIT` | Number of recent chat messages returned as history (default `10`) |
 
