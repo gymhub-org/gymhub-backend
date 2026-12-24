@@ -78,10 +78,16 @@ async def test_standardize_without_a_locale_keeps_the_english_text(client, root_
 def test_every_code_has_both_languages_and_the_same_placeholders():
     import re
 
-    for m in messages.MESSAGES.values():
-        assert m.en and m.es, m.code
-        assert set(re.findall(r"{(\w+)}", m.en)) == set(re.findall(r"{(\w+)}", m.es)), m.code
-    assert len({m.code for m in messages.MESSAGES.values()}) == len(messages.MESSAGES)
+    from app import i18n
+
+    english = i18n.messages_for("en")
+    assert english and len(messages.codes()) == len(english)
+    for loc in i18n.supported_locales():
+        texts = i18n.messages_for(loc)
+        assert set(texts) == set(english), loc
+        for code, text in texts.items():
+            assert text, (loc, code)
+            assert set(re.findall(r"{(\w+)}", text)) == set(re.findall(r"{(\w+)}", english[code])), (loc, code)
 
 
 def test_a_text_is_matched_to_one_code_only():

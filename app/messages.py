@@ -1,4 +1,4 @@
-"""User-facing messages of the API in English and Spanish, keyed by a stable ``code``.
+"""User-facing messages of the API, keyed by a stable ``code``; the texts live in ``i18n/locales/<locale>/messages.json``.
 
 The frontend shows some ``detail`` / ``message`` strings to the user. Those keep their original
 fields; the API now also answers a ``code`` (and ``params`` when the text has placeholders) so a
@@ -6,169 +6,55 @@ client can translate on its own, and renders the text in the request locale: the
 else ``Accept-Language``. A request that states no locale keeps the original text, so nothing that
 read it before changes.
 """
-from dataclasses import dataclass
 from typing import Optional
 
 from fastapi import HTTPException, Request
 
-from . import catalog
+from . import catalog, i18n
 
 
-@dataclass(frozen=True)
-class Message:
-    code: str
-    en: str
-    es: str
-    # Texts raisers still write today, when they differ from ``en`` (matched exactly).
-    legacy: tuple[str, ...] = ()
+# Texts raisers still write today, when they differ from the English text (matched exactly).
+_LEGACY = {
+    "AUTH_NO_SESSION": ("No hay sesión activa",),
+    "AUTH_USER_NOT_FOUND": ("Usuario no encontrado",),
+    "EXERCISE_NAME_TAKEN": ("Exercise with this name already exists",),
+    "AUTH_INVALID_TOKEN": ("Token inválido",),
+    "HEALTH_NOT_CONNECTED": ("Health provider not connected.",),
+    "DATABASE_CLEARED": ("Base de datos limpiada correctamente",),
+    "SESSION_CLOSED": ("Sesión cerrada",),
+}
 
-    def render(self, locale: str, **params) -> str:
-        text = self.es if locale == "es" else self.en
-        return text.format(**params) if params else text
+
+def codes() -> list[str]:
+    """Every message code: the keys of the English file, the reference every locale falls back to."""
+    return list(i18n.messages_for(i18n.DEFAULT_LOCALE))
 
 
-_MESSAGES = [
-    Message("AUTH_NOT_AUTHENTICATED", "Not authenticated", "No has iniciado sesión"),
-    Message("AUTH_INVALID_CREDENTIALS", "Could not validate credentials", "No se pudo validar la sesión"),
-    Message("AUTH_FORBIDDEN", "The user doesn't have enough privileges", "No tienes permisos para hacer esto"),
-    Message("AUTH_NO_SESSION", "No active session", "No hay sesión activa", ("No hay sesión activa",)),
-    Message("AUTH_USER_NOT_FOUND", "User not found", "Usuario no encontrado", ("Usuario no encontrado",)),
-    Message("REQUEST_NOT_FOUND", "Request not found", "Solicitud no encontrada"),
-    Message("REQUEST_NOT_YOURS", "Not your request", "Esta solicitud no es tuya"),
-    Message("REQUEST_ONLY_PENDING_DELETE", "Only pending requests can be deleted", "Solo se pueden eliminar solicitudes pendientes"),
-    Message("REQUEST_ONLY_PENDING_EDIT", "Only pending requests can be edited", "Solo se pueden editar solicitudes pendientes"),
-    Message("MUSCLE_NAME_EMPTY", "Muscle name cannot be empty", "El nombre del grupo muscular no puede estar vacío"),
-    Message("MUSCLE_EXISTS", "Muscle group already exists", "El grupo muscular ya existe"),
-    Message("MUSCLE_NAME_TAKEN", "A muscle group with that name already exists", "Ya existe un grupo muscular con ese nombre"),
-    Message("MUSCLE_CREATE_FAILED", "Could not create muscle group", "No se pudo crear el grupo muscular"),
-    Message("MUSCLE_NOT_FOUND", "Muscle not found", "Grupo muscular no encontrado"),
-    Message("TARGET_MUSCLE_NOT_FOUND", "Target muscle not found", "No se encontró el grupo muscular de destino"),
-    Message("EXERCISE_NOT_FOUND", "Exercise not found", "Ejercicio no encontrado"),
-    Message("EXERCISE_NAME_EMPTY", "Exercise name cannot be empty", "El nombre del ejercicio no puede estar vacío"),
-    Message(
-        "EXERCISE_NAME_TAKEN",
-        "An exercise with that name already exists",
-        "Ya existe un ejercicio con ese nombre",
-        ("Exercise with this name already exists",),
-    ),
-    Message("EXERCISE_NOT_PENDING", "Exercise is not pending", "El ejercicio no está pendiente"),
-    Message("MISSING_FIELDS", "Missing required fields", "Faltan campos obligatorios"),
-    Message("CALENDAR_NOT_CONNECTED", "Google Calendar not connected.", "Google Calendar no está conectado."),
-    Message(
-        "CALENDAR_REAUTH_REQUIRED",
-        "Google Calendar access denied — please re-authenticate",
-        "Acceso a Google Calendar denegado: vuelve a iniciar sesión",
-    ),
-    Message("AUTH_INVALID_TOKEN", "Invalid token", "Token inválido", ("Token inválido",)),
-    Message("AUTH_INVALID_OAUTH_STATE", "Invalid OAuth state", "Estado de OAuth no válido"),
-    Message("AUTH_GOOGLE_EXCHANGE_FAILED", "Could not exchange the Google code", "No se pudo canjear el código de Google"),
-    Message("RATE_LIMITED", "Too many requests: try again in a moment", "Demasiadas solicitudes: inténtalo de nuevo en un momento"),
-    Message("MEMORY_NOT_FOUND", "Memory not found", "Recuerdo no encontrado"),
-    Message("ENTRY_NOT_FOUND", "Entry not found", "Registro no encontrado"),
-    Message("WORKOUT_NOT_FOUND", "Workout not found", "Entrenamiento no encontrado"),
-    Message(
-        "HEALTH_NOT_CONNECTED",
-        "Health provider not connected",
-        "El proveedor de salud no está conectado",
-        ("Health provider not connected.",),
-    ),
-    Message(
-        "HEALTH_TOKEN_INVALID",
-        "Health provider not connected or token invalid",
-        "El proveedor de salud no está conectado o el token no es válido",
-    ),
-    Message(
-        "HEALTH_NO_MATCHING_ACTIVITY",
-        "No matching health activity found for this workout time",
-        "No hay ninguna actividad de salud que coincida con el horario de este entrenamiento",
-    ),
-    Message("GPS_ROUTE_UNAVAILABLE", "No GPS route available for this workout", "Este entrenamiento no tiene ruta GPS"),
-    Message(
-        "GPS_NO_TRACKPOINTS",
-        "No GPS trackpoints found — reconnect the health provider with location scope",
-        "No se encontraron puntos GPS: reconecta el proveedor de salud con permiso de ubicación",
-    ),
-    Message(
-        "GOOGLE_CREDENTIALS_MISSING",
-        "Google credentials missing — please re-authenticate",
-        "Faltan las credenciales de Google: vuelve a iniciar sesión",
-    ),
-    Message(
-        "GOOGLE_CREDENTIALS_EXPIRED",
-        "Google credentials expired — please re-authenticate",
-        "Las credenciales de Google han caducado: vuelve a iniciar sesión",
-    ),
-    Message(
-        "GOOGLE_REFRESH_FAILED",
-        "Could not refresh Google credentials.",
-        "No se pudieron renovar las credenciales de Google.",
-    ),
-    Message("CALENDAR_CREATE_FAILED", "Failed to create calendar", "No se pudo crear el calendario"),
-    Message("CALENDARS_FETCH_FAILED", "Failed to fetch calendars", "No se pudieron cargar los calendarios"),
-    Message("CALENDAR_EVENTS_FETCH_FAILED", "Failed to fetch calendar events", "No se pudieron cargar los eventos del calendario"),
-    Message(
-        "MUSCLE_IN_USE",
-        "Muscle group '{name}' is in use by {sets} set(s) from {users} user(s); nothing was deleted",
-        "El grupo muscular '{name}' está en uso en {sets} serie(s) de {users} usuario(s); no se eliminó nada",
-    ),
-    Message(
-        "EXERCISE_IN_USE",
-        "Exercise '{name}' is in use by {sets} set(s) from {users} user(s); nothing was deleted",
-        "El ejercicio '{name}' está en uso en {sets} serie(s) de {users} usuario(s); no se eliminó nada",
-    ),
-    Message("MUSCLE_DELETED", "Muscle group '{name}' deleted", "Grupo muscular '{name}' eliminado"),
-    Message("EXERCISE_DELETED", "Exercise '{name}' deleted", "Ejercicio '{name}' eliminado"),
-    Message("DATABASE_CLEARED", "Database cleared", "Base de datos limpiada correctamente", ("Base de datos limpiada correctamente",)),
-    Message("SESSION_CLOSED", "Signed out", "Sesión cerrada", ("Sesión cerrada",)),
-    Message("HEALTH_DISCONNECTED", "Google Health disconnected", "Google Health desconectado"),
-    Message("CALENDAR_UPDATED", "Calendar updated", "Calendario actualizado"),
-    Message("WORKOUT_DELETED", "Workout deleted", "Entrenamiento eliminado"),
-    Message(
-        "CALENDAR_SYNC_FULL",
-        "Successfully synced {processed} workouts from Google Calendar (full)",
-        "Se sincronizaron {processed} entrenamientos desde Google Calendar (completa)",
-    ),
-    Message(
-        "CALENDAR_SYNC_INCREMENTAL",
-        "Successfully synced {processed} workouts from Google Calendar (incremental)",
-        "Se sincronizaron {processed} entrenamientos desde Google Calendar (incremental)",
-    ),
-    Message("CALENDAR_SYNC_DELETED", "(deleted {deleted} orphaned workouts)", "({deleted} entrenamientos huérfanos eliminados)"),
-    Message(
-        "CALENDAR_SYNC_KEPT",
-        "({kept_unchanged} kept unchanged: unrecognised exercise lines in the event)",
-        "({kept_unchanged} se dejaron sin cambios: líneas de ejercicio no reconocidas en el evento)",
-    ),
-    Message("HEALTH_SYNC_NONE", "Health sync completed.", "Sincronización de salud completada."),
-    Message("HEALTH_SYNC_PARTS", "Health sync: {parts}.", "Sincronización de salud: {parts}."),
-    Message("HEALTH_SYNC_MATCHED", "{n} matched", "{n} emparejado(s)"),
-    Message("HEALTH_SYNC_CALENDAR_UPDATED", "{n} updated in Calendar", "{n} actualizado(s) en Calendar"),
-    Message("HEALTH_SYNC_REMATCHED", "{n} re-matched (new data)", "{n} re-emparejado(s) (datos nuevos)"),
-    Message("HEALTH_SYNC_NOT_FOUND", "{n} without a match", "{n} sin coincidencia"),
-    Message("HEALTH_SYNC_FAILED", "{n} failed", "{n} con error"),
-    Message("HEALTH_SYNC_PENDING", "{n} pending (rate limit)", "{n} pendientes (límite de peticiones)"),
-    Message("HEALTH_CREATE_NONE", "No new health activities found.", "No se encontraron actividades de salud nuevas."),
-    Message("HEALTH_CREATE_PARTS", "Health activity sync: {parts}.", "Sincronización de actividades de salud: {parts}."),
-    Message("HEALTH_CREATE_ADDED", "{n} activity(ies) added to the calendar", "{n} actividad(es) añadida(s) al calendario"),
-    Message(
-        "EXERCISES_MERGED",
-        "Successfully merged {merged} exercises into '{standard_name}'. Updated {workouts} workouts.",
-        "Se unificaron {merged} ejercicios en '{standard_name}'. Se actualizaron {workouts} entrenamientos.",
-    ),
-]
+_text_table: dict = {}
 
-MESSAGES = {m.code: m for m in _MESSAGES}
-_BY_TEXT = {text: m for m in _MESSAGES for text in (m.en, *m.legacy) if "{" not in text}
+
+def _by_text() -> dict[str, str]:
+    if _text_table.get("root") != i18n.LOCALES_DIR:
+        _text_table.update(root=i18n.LOCALES_DIR, table=_build_text_table())
+    return _text_table["table"]
+
+
+def _build_text_table() -> dict[str, str]:
+    english = i18n.messages_for(i18n.DEFAULT_LOCALE)
+    table = {text: code for code, text in english.items() if "{" not in text}
+    for code, texts in _LEGACY.items():
+        table.update({text: code for text in texts})
+    return table
 
 
 def code_for_text(text: str) -> Optional[str]:
     """The code of a message an endpoint still raises as plain text, if it is in the table."""
-    found = _BY_TEXT.get(text)
-    return found.code if found else None
+    return _by_text().get(text)
 
 
 def render(code: str, locale: str, **params) -> str:
-    return MESSAGES[code].render(locale, **params)
+    text = i18n.message_text(code, locale)
+    return text.format(**params) if params else text
 
 
 def stated_locale(user_locale: Optional[str], accept_language: Optional[str]) -> Optional[str]:

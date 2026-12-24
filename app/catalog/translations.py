@@ -1,6 +1,6 @@
 """Load a reviewable translation file into the catalog (catalog spec, phase 4b).
 
-``data/translations/<locale>.json`` is keyed by the library ``source_id`` and holds, per entry, the
+``app/i18n/locales/<locale>/catalog.json`` is keyed by the library ``source_id`` and holds, per entry, the
 name, optional aliases, the instruction steps and a ``reviewed`` flag (``false`` means machine
 generated and not yet checked by a person). The loader writes ``exercise_names`` and
 ``exercise_instructions`` rows for that locale and is idempotent: a second run changes nothing.
@@ -8,7 +8,7 @@ generated and not yet checked by a person). The loader writes ``exercise_names``
 Rules: a name the exercise already has in the locale (the owner's own) is never replaced, the
 translation is added as an alias instead; existing steps of the locale are never overwritten; no
 row of another locale is touched; entries whose exercise is not in the catalog yet are only counted.
-Adding a language means adding a file and the locale to ``SUPPORTED_LOCALES``; no code changes.
+Adding a language means adding the folder ``app/i18n/locales/<locale>/`` with a ``catalog.json``; no code changes.
 """
 import json
 from dataclasses import asdict, dataclass, field
@@ -17,12 +17,11 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from .. import models
+from .. import i18n, models
 from .models import KIND_ALIAS, KIND_NAME, ExerciseInstruction, ExerciseName
 from .names import normalize
 
 SOURCE = "free-exercise-db"
-DATA_DIR = Path(__file__).resolve().parent / "data" / "translations"
 
 
 @dataclass
@@ -42,7 +41,7 @@ class TranslationReport:
 
 
 def translation_file(locale: str) -> Path:
-    return DATA_DIR / f"{locale}.json"
+    return i18n.catalog_file(locale)
 
 
 def load_translation_file(locale: str, path: Optional[Path] = None) -> dict:
@@ -113,18 +112,16 @@ def load(db: Session, locale: str, *, dry_run: bool = False, path: Optional[Path
 
 
 def load_all(db_factory, *, dry_run: bool = False) -> dict[str, "TranslationReport"]:
-    """Load every shipped translation file (a locale other than the default with a file in ``data/``).
+    """Load every shipped translation file (a locale other than the default with a ``catalog.json`` in its folder).
 
     ``db_factory`` makes one session per locale. A locale that fails is logged and skipped, so a bad
     file never stops the caller (the application start, an import). Idempotent.
     """
     import logging  # noqa: PLC0415
 
-    from .names import DEFAULT_LOCALE, SUPPORTED_LOCALES  # noqa: PLC0415
-
     reports: dict[str, TranslationReport] = {}
-    for locale in SUPPORTED_LOCALES:
-        if locale == DEFAULT_LOCALE or not translation_file(locale).exists():
+    for locale in i18n.supported_locales():
+        if locale == i18n.DEFAULT_LOCALE or not translation_file(locale).exists():
             continue
         try:
             with db_factory() as db:
