@@ -19,6 +19,9 @@ from .merge import MergeReport, merge
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
 from .pending import approve as approve_pending
 from .search import SearchHit, SearchPage, search_exercises
+from . import translations  # noqa: F401
+from .translations import TranslationReport, load_translation_file, translation_file
+from .translations import load as load_translations
 from .pending import get_or_create_pending, not_pending
 from .owner_mapping import load_owner_mapping, map_owner_history
 from .names import (
@@ -48,6 +51,10 @@ __all__ = [
     "SearchHit",
     "SearchPage",
     "search_exercises",
+    "TranslationReport",
+    "load_translations",
+    "load_translation_file",
+    "translation_file",
     "DEFAULT_LOCALE",
     "MATCHED",
     "SUPPORTED_LOCALES",

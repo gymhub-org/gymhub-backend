@@ -68,6 +68,10 @@ Still open:
       [x] 1d set model schema + backfill; [x] 1e tracking-type validation + REST dual-write; [x] 1f set-model analytics; [x] 1g cardio service and migration; Phase 2: [x] 2a Calendar sync through `catalog.resolve_*`; [x] 2c Calendar set notation (backend); [x] 2c `/exercises/standardize` as `catalog.merge`; [x] 3a sync creates pending exercises only (list/approve; frontend list is 3b); [x] Calendar rewrite tool (backup / dry-run + verify / apply / restore; production run pending, owner approval); [x] 6a `GET /exercises/{id}` detail (muscles with roles, info codes, instructions with `en` fallback); [x] 4a library import (`catalog.import_catalog`, vendored free-exercise-db snapshot; run `scripts/import_catalog.py` dry run first, owner applies after a dump); [x] 3c `ON DELETE RESTRICT` (rehearsed on PostgreSQL 18); [x] 2b owner history mapping tool (production apply pending, owner approval + `pg_dump`); 1c and 1h (AI resolver, clients) are merged too.
 - [ ] Catalog 4c (`feat/catalog-search`): backend `GET /exercises/search` is done; the frontend search/browse screen over it is pending
       (spec 4c is a frontend row). Decision taken without the owner: `muscle` filters the exercise's primary muscle only (not secondary roles).
+- [ ] Catalog 4b (translations, `feat/catalog-translations-es`): `app/catalog/data/translations/es.json` has the Spanish name,
+      aliases and steps of the 713 library entries; only the 46 linked to the owner's exercises are `reviewed: true`.
+      The other 667 are machine generated: review them in the PR or over time (set `reviewed` to true when checked). Pending:
+      owner review of the machine-generated names (units in some steps still say "pulgadas").
 - [ ] Catalog: exercises inserted after startup get their slug and `es` name row from the insert hooks,
       but a row inserted by raw SQL only gets them at the next start (backfill is idempotent).
       Spec 2.1 says legacy exercises get one `primary` `exercise_muscles` row; PR 1a does not
