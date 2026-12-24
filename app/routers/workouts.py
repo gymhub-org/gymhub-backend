@@ -840,15 +840,9 @@ async def sync_all_from_calendar(
                 if n.lower() in muscle_map
             }
             if not muscle_obj and not candidate_ids:
-                if current_user.is_root == 1 and ps.get("muscle_name"):
-                    new_muscle = models.Muscle(name=ps["muscle_name"].strip())
-                    db.add(new_muscle)
-                    db.flush()
-                    muscle_map[new_muscle.name.lower()] = new_muscle
-                    muscle_obj = new_muscle
-                else:
-                    skipped_set_lines += 1
-                    continue
+                # A sync never creates a muscle, whoever runs it: the line is skipped.
+                skipped_set_lines += 1
+                continue
 
             resolution = catalog.resolve_exercise(
                 db, ps["exercise_name"], locale=locale, muscle_id=muscle_obj.id if muscle_obj else None
@@ -876,25 +870,10 @@ async def sync_all_from_calendar(
                 continue
             exercise_obj = resolution.match
             if not exercise_obj:
-                if current_user.is_root == 1:
-                    new_ex = models.Exercise(
-                        name=ps["exercise_name"].strip(), muscle_id=muscle_obj.id
-                    )
-                    db.add(new_ex)
-                    db.flush()
-                    exercise_obj = new_ex
-                    logger.info(
-                        "Sync (Root): created exercise '%s' for muscle '%s'",
-                        new_ex.name,
-                        muscle_obj.name,
-                    )
-                else:
-                    logger.debug(
-                        "Sync: exercise '%s' not found, skipping (not root)",
-                        ps["exercise_name"],
-                    )
-                    skipped_set_lines += 1
-                    continue
+                # Unknown name: never an active exercise. The sets go to the shared pending
+                # exercise of that text, so none is lost and root can approve or merge it.
+                exercise_obj = catalog.get_or_create_pending(db, ps["exercise_name"], muscle_obj.id)
+                logger.info("Sync: '%s' is pending under muscle '%s'", exercise_obj.name, muscle_obj.name)
 
             if ps.get("tokens"):
                 # New notation: the exercise is known now, so its tracking type gives the tokens

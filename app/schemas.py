@@ -63,6 +63,15 @@ class ExerciseEntry(Exercise):
     slug: Optional[str] = Field(None, description="Stable identifier, never shown")
     display_name: Optional[str] = Field(None, description="Name in the request locale")
 
+class PendingExercise(BaseModel):
+    """An unknown exercise name met by a Calendar sync, waiting for root to approve or merge it."""
+    id: str
+    name: str = Field(..., description="The raw text as written in the Calendar")
+    muscle_id: str
+    muscle_name: Optional[str] = None
+    sets: int = Field(..., description="Sets attached to it, of every user")
+    users: int = Field(..., description="Distinct users who logged it")
+
 class ExerciseResolution(BaseModel):
     """Answer of ``GET /exercises/resolve``: one match, the candidates of an ambiguous text, or neither."""
     status: Literal["matched", "ambiguous", "unknown"]

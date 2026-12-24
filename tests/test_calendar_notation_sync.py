@@ -104,7 +104,6 @@ async def test_the_x4_suffix_is_still_dropped_and_adds_no_rows(client, auth_head
         "Pecho - Press banca 3x20s",  # seconds for a weighted exercise
         "Abdomen - Plancha 3x20kg",  # kilos for a timed one
         "Pecho - Press banca 40x10.5",  # fractional reps
-        "Pecho - Ejercicio inventado 40x10",  # unknown exercise (non-root)
         "Cardio - Cardio 3x10",  # cardio has no set notation
     ],
 )

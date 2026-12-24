@@ -860,8 +860,8 @@ async def test_sync_all_gymhub_event_creates_workout(client, auth_headers, db):
 
 
 @pytest.mark.anyio
-async def test_sync_all_root_creates_muscle_and_exercise(client, root_headers, db):
-    """As root, a parsed set with unknown muscle and exercise creates both and adds the set."""
+async def test_sync_all_root_no_longer_creates_muscles_or_exercises(client, root_headers, db):
+    """A sync never creates a muscle or an active exercise, root included (catalog phase 3a)."""
     root = db.query(models.User).filter(models.User.email == "root@test.com").first()
     _add_tokens(db, root.id, google=True)
 
@@ -900,9 +900,8 @@ async def test_sync_all_root_creates_muscle_and_exercise(client, root_headers, d
 
     assert resp.status_code == 200
     db.expire_all()
-    assert db.query(models.Muscle).filter(models.Muscle.name == "Cuadriceps Test").first() is not None
-    new_ex = db.query(models.Exercise).filter(models.Exercise.name == "Sentadilla Test").first()
-    assert new_ex is not None
+    assert db.query(models.Muscle).filter(models.Muscle.name == "Cuadriceps Test").first() is None
+    assert db.query(models.Exercise).filter(models.Exercise.name == "Sentadilla Test").first() is None
 
 
 @pytest.mark.anyio
