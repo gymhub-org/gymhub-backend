@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date as _date, datetime
 from enum import Enum
@@ -8,6 +9,10 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field
 from . import i18n
 from .set_model import FIELDS
 from .set_values import expand_set_value
+
+# Limits of the cards stored with an assistant chat message (spec: chat-generative-ui 3.4).
+CHAT_CARDS_MAX_PER_MESSAGE = 4
+CHAT_CARD_MAX_BYTES = 16 * 1024
 
 # Muscle Schemas
 class MuscleBase(BaseModel):
@@ -618,6 +623,7 @@ class ChatMessageItem(BaseModel):
     """A single chat message exchanged with the assistant."""
     role: str = Field(..., description="Message role: 'user' or 'assistant'")
     content: str = Field(..., description="Message text content")
+    cards: Optional[List[Dict[str, Any]]] = Field(None, description="Cards shown with an assistant message")
 
 
 class ChatMessageCreate(BaseModel):
@@ -625,6 +631,22 @@ class ChatMessageCreate(BaseModel):
     ``system`` message would be replayed to the model as trusted instructions."""
     role: Literal["user", "assistant"] = Field(..., description="Message role: 'user' or 'assistant'")
     content: str = Field(..., min_length=1, max_length=4000, description="Message text content")
+    cards: Optional[List[Dict[str, Any]]] = Field(
+        None,
+        max_length=CHAT_CARDS_MAX_PER_MESSAGE,
+        description="Cards of an assistant message; stored as opaque data (the AI server owns the card schema)",
+    )
+
+    @model_validator(mode="after")
+    def _cards_only_on_assistant_messages_within_size(self):
+        if not self.cards:
+            return self
+        if self.role != "assistant":
+            raise ValueError("Only assistant messages can carry cards")
+        for card in self.cards:
+            if len(json.dumps(card, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) > CHAT_CARD_MAX_BYTES:
+                raise ValueError(f"A card exceeds {CHAT_CARD_MAX_BYTES} bytes")
+        return self
 
 
 class ChatMemoryCreate(BaseModel):

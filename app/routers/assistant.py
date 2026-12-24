@@ -29,7 +29,7 @@ def _is_root(user: models.User) -> bool:
 # Chat history
 # ---------------------------------------------------------------------------
 
-@router.get("/history", response_model=List[schemas.ChatMessageItem])
+@router.get("/history", response_model=List[schemas.ChatMessageItem], response_model_exclude_none=True)
 def get_history(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -43,7 +43,11 @@ def get_history(
         .all()
     )
     rows.reverse()
-    return [{"role": r.role, "content": r.content} for r in rows]
+    # `cards` is omitted when empty so messages without cards keep their exact old shape.
+    return [
+        {"role": r.role, "content": r.content, **({"cards": r.cards} if r.cards else {})}
+        for r in rows
+    ]
 
 
 @router.post("/history", response_model=dict)
@@ -59,6 +63,7 @@ def save_message(
             user_id=current_user.id,
             role=message.role,
             content=message.content,
+            cards=message.cards or None,
             created_at=now,
         )
     )

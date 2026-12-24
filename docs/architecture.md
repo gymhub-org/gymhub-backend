@@ -71,7 +71,7 @@ tests/      pytest suite
 
 ## Assistant persistence
 
-Chat persistence lives in the backend: see `app/routers/assistant.py` (history, memory, and the `chat_usage`-based rate limit: 5 messages / 2 hours; limits: content 4000 characters, memory value 500, memory key 100) backed by the `ChatMessage`, `ChatMemory` and `ChatUsage` models.
+Chat persistence lives in the backend: see `app/routers/assistant.py` (history, memory, and the `chat_usage`-based rate limit: 5 messages / 2 hours; limits: content 4000 characters, memory value 500, memory key 100) backed by the `ChatMessage`, `ChatMemory` and `ChatUsage` models. An assistant message may carry up to 4 `cards` (nullable JSON column `chat_messages.cards`, each at most 16 KB), stored and returned as opaque data: the AI server owns the card schema. Cards are returned only when present and are removed with the message by `DELETE /assistant/history`.
 
 ---
 

@@ -210,3 +210,78 @@ async def test_memory_delete(client, auth_headers):
 async def test_memory_delete_not_found(client, auth_headers):
     resp = await client.delete("/assistant/memory/does-not-exist", headers=auth_headers)
     assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Cards stored with assistant messages
+# ---------------------------------------------------------------------------
+
+def _card(kind="chart", pad=0):
+    return {
+        "id": "6f1c0a52-0000-4000-8000-000000000001",
+        "kind": kind,
+        "version": 1,
+        "data": {"title": "x" * pad, "nested": {"a": [1, 2, 3]}},
+    }
+
+
+async def _post_assistant(client, headers, cards=None, content="mira"):
+    body = {"role": "assistant", "content": content}
+    if cards is not None:
+        body["cards"] = cards
+    return await client.post("/assistant/history", headers=headers, json=body)
+
+
+@pytest.mark.anyio
+async def test_assistant_cards_round_trip_identical(client, auth_headers):
+    cards = [_card(), _card("weekly_plan")]
+    assert (await _post_assistant(client, auth_headers, cards)).status_code == 200
+    data = (await client.get("/assistant/history", headers=auth_headers)).json()
+    assert data[0]["cards"] == cards
+
+
+@pytest.mark.anyio
+async def test_messages_without_cards_have_no_cards(client, auth_headers):
+    await _post_user_message(client, auth_headers, "hola")
+    data = (await client.get("/assistant/history", headers=auth_headers)).json()
+    assert data[0].get("cards") is None
+
+
+@pytest.mark.anyio
+async def test_old_rows_without_cards_still_read(client, auth_headers, db):
+    user = db.query(models.User).filter_by(email="user@test.com").one()
+    db.add(models.ChatMessage(user_id=user.id, role="assistant", content="viejo"))
+    db.commit()
+    data = (await client.get("/assistant/history", headers=auth_headers)).json()
+    assert data[0]["content"] == "viejo"
+    assert data[0].get("cards") is None
+
+
+@pytest.mark.anyio
+async def test_user_messages_cannot_carry_cards(client, auth_headers):
+    resp = await client.post(
+        "/assistant/history",
+        headers=auth_headers,
+        json={"role": "user", "content": "hola", "cards": [_card()]},
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_oversized_card_rejected(client, auth_headers):
+    resp = await _post_assistant(client, auth_headers, [_card(pad=17 * 1024)])
+    assert resp.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_more_than_four_cards_rejected(client, auth_headers):
+    resp = await _post_assistant(client, auth_headers, [_card() for _ in range(5)])
+    assert resp.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_clear_history_drops_cards(client, auth_headers, db):
+    await _post_assistant(client, auth_headers, [_card()])
+    assert (await client.delete("/assistant/history", headers=auth_headers)).status_code == 204
+    assert db.query(models.ChatMessage).count() == 0
+    assert (await client.get("/assistant/history", headers=auth_headers)).json() == []
