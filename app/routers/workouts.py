@@ -8,6 +8,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
 from ..locale import request_locale
@@ -100,7 +101,7 @@ async def create_calendar(
     try:
         new_cal = service.calendars().insert(body={"summary": name.strip()}).execute()
         return {"id": new_cal["id"], "summary": new_cal["summary"]}
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         raise HTTPException(status_code=500, detail=f"Failed to create calendar: {str(e)}")
 
 
@@ -147,7 +148,7 @@ async def list_calendars(
             )
         logger.error("Google Calendar API error for %s: %s", current_user.email, e)
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         logger.error("Error fetching calendars from Google API: %s", e)
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
 
@@ -370,7 +371,7 @@ async def delete_workout(
                     service.events().delete(
                         calendarId=calendar_id, eventId=db_workout.google_event_id
                     ).execute()
-                except Exception as e:
+                except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.error(
                         "Failed to delete Google Calendar event %s: %s",
                         db_workout.google_event_id,
@@ -402,7 +403,7 @@ async def test_parse_calendar_events(
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     calendar_id = user_tokens.selected_calendar_id or "primary"
-    time_min = (datetime.utcnow() - timedelta(days=90)).isoformat() + "Z"
+    time_min = (clock.utcnow() - timedelta(days=90)).isoformat() + "Z"
 
     try:
         events = (
@@ -417,7 +418,7 @@ async def test_parse_calendar_events(
             .execute()
             .get("items", [])
         )
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendar events: {str(e)}")
 
     results = []
@@ -485,7 +486,7 @@ async def sync_all_from_calendar(
 
     try:
         creds = get_google_credentials(user_tokens, db)
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
         _raise_calendar_sync_failure(
             stage="google_calendar",
             code="GOOGLE_CALENDAR_API_UNAVAILABLE",
@@ -507,7 +508,7 @@ async def sync_all_from_calendar(
 
     try:
         service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
         _raise_calendar_sync_failure(
             stage="google_calendar",
             code="GOOGLE_CALENDAR_API_UNAVAILABLE",
@@ -691,7 +692,7 @@ async def sync_cardio_to_calendar(
             workout.google_event_id = event["id"]
             db.commit()
             synced += 1
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.error("Failed to create calendar event for workout %s: %s", workout_id, e)
             failed += 1
 

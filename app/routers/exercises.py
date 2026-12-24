@@ -1,15 +1,15 @@
 import logging
-import os
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
 from ..locale import request_locale
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +78,7 @@ async def create_muscle(
     try:
         db.commit()
         db.refresh(db_muscle)
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         raise HTTPException(status_code=400, detail="Could not create muscle group")
     return db_muscle
@@ -315,7 +315,7 @@ async def create_exercise(
     try:
         db.commit()
         db.refresh(db_exercise)
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         raise HTTPException(status_code=400, detail="Exercise with this name already exists")
     return db_exercise
@@ -337,7 +337,7 @@ async def get_unique_exercises(
         .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
         .group_by(models.Exercise.id)
     )
-    if not (current_user.is_root == 1 or current_user.email in os.getenv("ROOT_EMAILS", "").split(",")):
+    if not (current_user.is_root == 1 or current_user.email in settings.root_emails()):
         rows = rows.filter(catalog.not_pending())  # other users' raw Calendar text is root's to see
     rows = rows.all()
     names = catalog.display_names_by_id(
@@ -562,7 +562,7 @@ async def standardize_exercises(
         for w in workouts:
             try:
                 update_google_calendar_event(db, user_tokens, w, w.fitbit_data)
-            except Exception as e:
+            except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
                 print(f"Error updating calendar for workout {w.id}: {e}")
         db.commit()
 
