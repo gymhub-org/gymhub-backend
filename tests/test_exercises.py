@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 from app import models
-from app.routers.exercises import VALID_MUSCLES, seed_muscles
+from app.catalog import VALID_MUSCLES, seed_muscles
 
 
 # ---------------------------------------------------------------------------
@@ -410,8 +410,8 @@ async def test_reset_all_data_root(client, root_headers, db, sample_exercise):
 @pytest.mark.anyio
 async def test_get_exercise_media_no_api_keys(client, auth_headers, sample_exercise):
     with (
-        patch("app.routers.exercises._fetch_youtube_videos", new=AsyncMock(return_value=(None, None))),
-        patch("app.routers.exercises._fetch_pexels_image", new=AsyncMock(return_value=None)),
+        patch("app.exercise_media.service.fetch_youtube_videos", new=AsyncMock(return_value=(None, None))),
+        patch("app.exercise_media.service.fetch_pexels_image", new=AsyncMock(return_value=None)),
     ):
         resp = await client.get(
             f"/exercises/{sample_exercise.id}/media",
@@ -455,7 +455,7 @@ async def test_fetch_youtube_videos_with_key(client, auth_headers, db, sample_ex
 
     with (
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
-        patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
+        patch("app.exercise_media.providers.httpx.AsyncClient", return_value=mock_client_instance),
     ):
         resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
 
@@ -478,7 +478,7 @@ async def test_fetch_youtube_videos_exception_handled(client, auth_headers, db, 
 
     with (
         patch.dict(os.environ, {"YOUTUBE_API_KEY": "fake-yt-key"}),
-        patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
+        patch("app.exercise_media.providers.httpx.AsyncClient", return_value=mock_client_instance),
     ):
         resp = await client.get(f"/exercises/{sample_exercise.id}/media", headers=auth_headers)
 
@@ -515,7 +515,7 @@ async def test_fetch_pexels_image_with_key(client, auth_headers, db, sample_musc
     with (
         patch.dict(os.environ, {"PEXELS_API_KEY": "fake-px-key"}, clear=False),
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
-        patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
+        patch("app.exercise_media.providers.httpx.AsyncClient", return_value=mock_client_instance),
     ):
         resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
 
@@ -546,7 +546,7 @@ async def test_fetch_pexels_image_error_status(client, auth_headers, db, sample_
     with (
         patch.dict(os.environ, {"PEXELS_API_KEY": "fake-px-key"}, clear=False),
         patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}, clear=False),
-        patch("app.routers.exercises.httpx.AsyncClient", return_value=mock_client_instance),
+        patch("app.exercise_media.providers.httpx.AsyncClient", return_value=mock_client_instance),
     ):
         resp = await client.get(f"/exercises/{ex.id}/media", headers=auth_headers)
 

@@ -6,16 +6,16 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app import main, models
-from app.routers import exercises
+import app.exercise_media as exercise_media
 
 NOW = datetime(2026, 12, 23, 12, 0, 0)
 
 
 def _patches(yt=(None, None), px=None):
     return (
-        patch("app.routers.exercises._utcnow", return_value=NOW),
-        patch("app.routers.exercises._fetch_youtube_videos", new=AsyncMock(return_value=yt)),
-        patch("app.routers.exercises._fetch_pexels_image", new=AsyncMock(return_value=px)),
+        patch("app.exercise_media.service._utcnow", return_value=NOW),
+        patch("app.exercise_media.service.fetch_youtube_videos", new=AsyncMock(return_value=yt)),
+        patch("app.exercise_media.service.fetch_pexels_image", new=AsyncMock(return_value=px)),
     )
 
 
@@ -27,7 +27,7 @@ async def _get(client, headers, exercise_id, yt=(None, None), px=None):
 
 
 def test_retry_window_is_14_days():
-    assert exercises.MEDIA_RETRY_WINDOW == timedelta(days=14)
+    assert exercise_media.MEDIA_RETRY_WINDOW == timedelta(days=14)
 
 
 def test_media_fetched_at_is_a_startup_migration():
