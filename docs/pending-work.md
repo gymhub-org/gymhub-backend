@@ -65,7 +65,7 @@ Still open:
       remove the calendar dependency. Spec: `docs/new-implementations/exercise-catalog.md`
       in gymhub-org/.github. Phase 1: [x] 1a `app/catalog/` package and backfill (rollback:
       revert the code, the new tables and nullable columns are inert); [x] 1b catalog API (`slug`, `display_name`, `GET /exercises/resolve`, `PUT /users/me/locale`, Google locale at first login);
-      [x] 1d set model schema + backfill; [x] 1e tracking-type validation + REST dual-write; [x] 1f set-model analytics; [x] 1g cardio service and migration; Phase 2: [x] 2a Calendar sync through `catalog.resolve_*`; [x] 2c Calendar set notation (backend); [x] 2c `/exercises/standardize` as `catalog.merge`; [x] 2b owner history mapping tool (production apply pending, owner approval + `pg_dump`); 1c, 1h (AI resolver, analytics, cardio, clients) are open.
+      [x] 1d set model schema + backfill; [x] 1e tracking-type validation + REST dual-write; [x] 1f set-model analytics; [x] 1g cardio service and migration; Phase 2: [x] 2a Calendar sync through `catalog.resolve_*`; [x] 2c Calendar set notation (backend); [x] 2c `/exercises/standardize` as `catalog.merge`; [x] 3c `ON DELETE RESTRICT` (rehearsed on PostgreSQL 18); [x] 2b owner history mapping tool (production apply pending, owner approval + `pg_dump`); 1c, 1h (AI resolver, analytics, cardio, clients) are open.
 - [ ] Catalog: exercises inserted after startup get their slug and `es` name row from the insert hooks,
       but a row inserted by raw SQL only gets them at the next start (backfill is idempotent).
       Spec 2.1 says legacy exercises get one `primary` `exercise_muscles` row; PR 1a does not
