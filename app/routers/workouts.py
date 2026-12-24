@@ -320,9 +320,7 @@ async def reformat_all_events(
     db: Session = Depends(database.get_db),
 ):
     """Root-only: run DB muscle migration then reformat every workout event in Google Calendar."""
-    from ..routers.exercises import _migrate_abdomen
-
-    _migrate_abdomen(db)
+    catalog.migrate_abdomen(db)
 
     user_tokens = (
         db.query(models.UserTokens)

@@ -1,15 +1,14 @@
 import logging
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-import httpx
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, models, schemas
+from ..exercise_media import ensure_media
 
 logger = logging.getLogger(__name__)
 
@@ -27,113 +26,8 @@ def deprecated_catalog_write(request: Request, response: Response) -> None:
 DEPRECATED_WRITE = {"deprecated": True, "dependencies": [Depends(deprecated_catalog_write)]}
 
 
-# Do not look up missing media again before this much time has passed.
-MEDIA_RETRY_WINDOW = timedelta(days=14)
-
-
-def _utcnow() -> datetime:
-    """Naive UTC now; a seam so tests can inject the clock."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
-async def _fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
-    key = os.getenv("YOUTUBE_API_KEY")
-    if not key:
-        return None, None
-    base = "https://www.youtube.com/watch?v="
-    queries = [
-        f"{name} {muscle} ejercicio tutorial" if muscle else f"{name} ejercicio tutorial",
-        f"{name} exercise gym" if muscle else f"{name} gym workout",
-        f"{muscle} ejercicio" if muscle else f"{name} workout",
-    ]
-    ids: List[str] = []
-    for query in queries:
-        if len(ids) >= 2:
-            break
-        try:
-            async with httpx.AsyncClient(timeout=8) as client:
-                r = await client.get(
-                    "https://www.googleapis.com/youtube/v3/search",
-                    params={"part": "snippet", "q": query, "maxResults": 5, "type": "video", "key": key},
-                )
-            for item in r.json().get("items", []):
-                vid = item.get("id", {}).get("videoId")
-                if vid and vid not in ids:
-                    ids.append(vid)
-                if len(ids) >= 2:
-                    break
-        except Exception as e:
-            logger.warning("YouTube fetch failed for '%s': %s", query, e)
-    return (base + ids[0] if ids else None, base + ids[1] if len(ids) > 1 else None)
-
-
-async def _fetch_pexels_image(name: str, muscle: Optional[str] = None) -> Optional[str]:
-    key = os.getenv("PEXELS_API_KEY")
-    if not key:
-        return None
-    queries = [
-        f"gym fitness ejercicio {name} {muscle}" if muscle else f"gym fitness ejercicio {name}",
-        f"gym fitness {muscle} exercise" if muscle else "gym fitness exercise",
-    ]
-    for query in queries:
-        if not query:
-            continue
-        try:
-            async with httpx.AsyncClient(timeout=8) as client:
-                r = await client.get(
-                    "https://api.pexels.com/v1/search",
-                    params={"query": query, "per_page": 1, "orientation": "landscape"},
-                    headers={"Authorization": key},
-                )
-            data = r.json()
-            if r.status_code != 200:
-                logger.warning("Pexels API error %d: %s", r.status_code, data)
-                continue
-            photos = data.get("photos", [])
-            logger.info("Pexels query=%r → %d results", query, len(photos))
-            if photos:
-                return photos[0]["src"]["medium"]
-        except Exception as e:
-            logger.warning("Pexels fetch failed for '%s': %s", query, e)
-    return None
-
 # FastAPI router for exercise-related endpoints
 router = APIRouter(tags=["exercises"])
-
-# Predefined list of valid muscle groups
-VALID_MUSCLES = [
-    "pecho", "hombro", "triceps", "biceps", "espalda",
-    "abdomen", "gluteos", "femoral", "cuadriceps", "gemelos"
-]
-
-def _migrate_abdomen(db: Session) -> None:
-    """Merge legacy 'abdominales' muscle group into 'abdomen'."""
-    abdominales = db.query(models.Muscle).filter(models.Muscle.name == "abdominales").first()
-    if not abdominales:
-        return
-    abdomen = db.query(models.Muscle).filter(models.Muscle.name == "abdomen").first()
-    if abdomen:
-        db.query(models.Exercise).filter(
-            models.Exercise.muscle_id == abdominales.id
-        ).update({"muscle_id": abdomen.id}, synchronize_session=False)
-        db.delete(abdominales)
-    else:
-        abdominales.name = "abdomen"
-    db.commit()
-
-
-def seed_muscles(db: Session) -> None:
-    """Idempotently merge legacy muscles and create the missing default ones.
-
-    Runs once at application startup, never inside a request.
-    """
-    _migrate_abdomen(db)
-    existing = {name for (name,) in db.query(models.Muscle.name).all()}
-    for m_name in VALID_MUSCLES:
-        if m_name not in existing:
-            db.add(models.Muscle(name=m_name))
-    db.commit()
-
 
 def _exercise_entries(
     db: Session, exercises: List[models.Exercise], locale: str
@@ -561,22 +455,6 @@ async def reset_all_data(
     return {"message": "Base de datos limpiada correctamente"}
 
 
-async def _fetch_and_store_media(exercise: models.Exercise, db: Session, now: datetime) -> None:
-    """Look the media up and store it. A field changes only when the API returns a value."""
-    muscle_name = exercise.muscle.name if exercise.muscle else None
-    v1, v2 = await _fetch_youtube_videos(exercise.name, muscle_name)
-    img = await _fetch_pexels_image(exercise.name, muscle_name)
-    if v1:
-        exercise.video_url_1 = v1
-    if v2:
-        exercise.video_url_2 = v2
-    if img:
-        exercise.image_url = img
-    # Stamp even when nothing was found, so the next opens do not hit the APIs again.
-    exercise.media_fetched_at = now
-    db.commit()
-
-
 @router.get("/exercises/{exercise_id}", response_model=schemas.ExerciseDetail)
 async def get_exercise_detail(
     exercise_id: str,
@@ -614,9 +492,7 @@ async def get_exercise_media(
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise not found")
 
-    now = _utcnow()
-    if exercise.media_fetched_at is None or now - exercise.media_fetched_at >= MEDIA_RETRY_WINDOW:
-        await _fetch_and_store_media(exercise, db, now)
+    await ensure_media(exercise, db)
 
     return schemas.ExerciseMedia(
         video_url_1=exercise.video_url_1,

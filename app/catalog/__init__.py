@@ -16,6 +16,7 @@ from .importer import ImportReport
 from .importer import run as import_catalog
 from .library import CatalogEntry, CatalogSource
 from .merge import MergeReport, merge
+from .muscles import VALID_MUSCLES, migrate_abdomen, seed_muscles
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
 from .pending import approve as approve_pending
 from .search import SearchHit, SearchPage, search_exercises
@@ -42,6 +43,9 @@ from .names import (
 )
 
 __all__ = [
+    "VALID_MUSCLES",
+    "migrate_abdomen",
+    "seed_muscles",
     "AMBIGUOUS",
     "CatalogEntry",
     "CatalogSource",
