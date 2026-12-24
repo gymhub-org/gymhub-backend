@@ -31,8 +31,11 @@ from .names import (
     SUPPORTED_LOCALES,
     UNKNOWN,
     Resolution,
+    annotate_display_names,
+    annotate_workouts,
     display_name,
     display_names,
+    display_names_by_id,
     locale_from_tag,
     muscle_vocabulary,
     normalize,
@@ -42,6 +45,9 @@ from .names import (
 )
 
 __all__ = [
+    "annotate_display_names",
+    "annotate_workouts",
+    "display_names_by_id",
     "AMBIGUOUS",
     "CatalogEntry",
     "CatalogSource",
