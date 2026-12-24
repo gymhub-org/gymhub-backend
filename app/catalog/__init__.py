@@ -5,6 +5,7 @@ Public interface of the package; nothing outside it imports its submodules (the 
 show names through ``display_name``.
 """
 from . import identity as _identity  # noqa: F401  registers the slug and name hooks on insert
+from .merge import MergeReport, merge
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
 from .names import (
     AMBIGUOUS,
@@ -29,11 +30,13 @@ __all__ = [
     "MATCHED",
     "SUPPORTED_LOCALES",
     "UNKNOWN",
+    "MergeReport",
     "Resolution",
     "apply_catalog_migrations",
     "display_name",
     "display_names",
     "locale_from_tag",
+    "merge",
     "muscle_vocabulary",
     "ensure_catalog_schema",
     "normalize",

@@ -522,29 +522,26 @@ async def standardize_exercises(
     if not standard_name or not exercise_ids or not muscle_id:
         raise HTTPException(status_code=400, detail="Missing required fields")
 
-    # Check if standard exercise already exists
-    standard_ex = db.query(models.Exercise).filter(
-        models.Exercise.name == standard_name,
-        models.Exercise.muscle_id == muscle_id
-    ).first()
-
-    if not standard_ex:
-        standard_ex = models.Exercise(name=standard_name, muscle_id=muscle_id)
-        db.add(standard_ex)
-        db.flush()
-
-    # Find all exercise sets pointing to the old exercises
-    affected_sets = db.query(models.ExerciseSet).filter(models.ExerciseSet.exercise_id.in_(exercise_ids)).all()
-    affected_workout_ids = set()
-
-    for es in affected_sets:
-        es.exercise_id = standard_ex.id
-        affected_workout_ids.add(es.workout_id)
-
-    # Delete old exercises (if they are not the standard one we just found/created)
-    ids_to_delete = [eid for eid in exercise_ids if eid != standard_ex.id]
-    if ids_to_delete:
-        db.query(models.Exercise).filter(models.Exercise.id.in_(ids_to_delete)).delete(synchronize_session=False)
+    # Thin wrapper over the catalog merge: it moves the sets, keeps every old name as an alias (so a
+    # Calendar event still written with an old name maps to the standard exercise) and deletes the
+    # old rows. Nothing is changed when the merge is refused.
+    try:
+        standard_ex = db.query(models.Exercise).filter(
+            models.Exercise.name == standard_name,
+            models.Exercise.muscle_id == muscle_id
+        ).first()
+        if not standard_ex:
+            first = db.get(models.Exercise, exercise_ids[0])
+            standard_ex = models.Exercise(name=standard_name, muscle_id=muscle_id)
+            if first is not None and first.tracking_type:
+                standard_ex.tracking_type = first.tracking_type
+            db.add(standard_ex)
+            db.flush()
+        report = catalog.merge(db, exercise_ids, standard_ex.id)
+    except ValueError as err:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(err))
+    affected_workout_ids = set(report.workout_ids)
 
     db.commit()
 
