@@ -196,12 +196,12 @@ async def sync_health_data(
 
     try:
         sleep_synced = _sync_sleep_range(db, provider, current_user.id, from_date, to_date)
-    except Exception as e:
+    except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         logger.error("Sleep sync failed: %s", e)
 
     try:
         days_synced = _sync_daily_range(db, provider, current_user.id, from_date, to_date)
-    except Exception as e:
+    except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         logger.error("Daily sync failed: %s", e)
 
     db.commit()

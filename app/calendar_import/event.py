@@ -134,7 +134,7 @@ def import_event(
                 workout.title,
                 workout.fitbit_data.activity_name or "Unknown",
             )
-        except Exception as cal_err:
+        except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(
                 "Calendar sync: failed to correct description for workout %s: %s",
                 workout.id,

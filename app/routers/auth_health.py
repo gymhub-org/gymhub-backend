@@ -116,7 +116,7 @@ async def health_disconnect(
         provider = get_health_provider(db, tokens, PROVIDER)
         try:
             provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
-        except Exception:
+        except Exception:  # deliberate: tokens are forgotten locally even if Google cannot be reached
             # Forget the tokens locally even if Google cannot be reached.
             logger.warning("Google Health token revocation failed", exc_info=True)
     if tokens:

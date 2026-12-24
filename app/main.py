@@ -17,6 +17,7 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.middleware import SlowAPIMiddleware  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
 from . import messages  # noqa: E402
@@ -75,7 +76,7 @@ def _add_column_if_missing(conn, table: str, column: str, col_type: str) -> None
     try:
         conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
         conn.commit()
-    except Exception:
+    except SQLAlchemyError:
         # Column already present (or otherwise non-applicable) — safe to skip.
         conn.rollback()
 
@@ -94,7 +95,7 @@ def apply_health_migrations(conn) -> None:
                 "WHERE external_id IS NULL AND fitbit_log_id IS NOT NULL"
             ))
             conn.commit()
-        except Exception:
+        except SQLAlchemyError:
             conn.rollback()
 
 
@@ -110,7 +111,7 @@ with engine.connect() as conn:
             "REFERENCES exercises(id) ON DELETE SET NULL"
         ))
         conn.commit()
-    except Exception:
+    except SQLAlchemyError:
         conn.rollback()
     # Backfill: create missing exercises for approved requests where exercise_id is NULL
     try:
@@ -148,7 +149,7 @@ with engine.connect() as conn:
                 {"ex_id": ex_id, "req_id": row.id},
             )
         conn.commit()
-    except Exception:
+    except Exception:  # deliberate: startup migration: never stop the API from starting
         conn.rollback()
 
 _rate_limits = [] if os.getenv("TESTING") == "true" else ["60/minute"]

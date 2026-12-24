@@ -350,7 +350,7 @@ async def sync_health_create_missing(
     except HealthProviderError as failure:
         db.rollback()
         _raise_sync_failure(failure, correlation_id, route, started_at)
-    except Exception as error:
+    except Exception as error:  # deliberate: mapped to a typed matching failure
         db.rollback()
         _raise_sync_failure(
             _processing_failure("HEALTH_MATCHING_FAILED"),
@@ -528,7 +528,7 @@ async def sync_gps_flags(
             if provider.has_gps(fd.fitbit_log_id):
                 fd.has_gps = True
                 updated += 1
-        except Exception as error:
+        except Exception as error:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(
                 "health provider GPS probe failed",
                 extra={"exception_type": type(error).__name__},

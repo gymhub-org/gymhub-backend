@@ -57,7 +57,7 @@ def create_missing_workouts(
             created.append({"activity_name": activity_name, "date": act_start.strftime("%Y-%m-%d %H:%M")})
         db.flush()
         db.commit()
-    except Exception as error:
+    except Exception as error:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
         db.rollback()
         raise CreateMissingFailure(type(error).__name__) from None
     return created
