@@ -10,7 +10,7 @@ from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, calendar_utils, catalog, database, models, schemas
-from ..calendar_import import import_event
+from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
 from ..health import get_health_provider
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
@@ -86,35 +86,6 @@ def _raise_calendar_sync_failure(
         retryable=retryable,
     )
     raise HTTPException(status_code=status_code, detail=detail.model_dump())
-
-
-def _calendar_event_is_gone(service, calendar_id: str, event_id: str) -> bool:
-    """Return True only when Google confirms the event no longer exists.
-
-    A 404/410 answer or a ``cancelled`` tombstone counts as gone. Any other outcome
-    (event still alive, quota/auth/server errors, timeouts) is inconclusive, so the
-    caller must keep the local data.
-    """
-    try:
-        event = service.events().get(calendarId=calendar_id, eventId=event_id).execute()
-    except HttpError as e:
-        return getattr(e.resp, "status", None) in (404, 410)
-    except Exception:
-        logger.warning("Calendar sync: could not confirm deletion of event %s", event_id)
-        return False
-    return isinstance(event, dict) and event.get("status") == "cancelled"
-
-
-def _calendar_provider_diagnostic(status_code: Optional[int]) -> tuple[str, bool]:
-    if status_code in {401, 403}:
-        return "GOOGLE_CALENDAR_REAUTH_REQUIRED", False
-    if status_code == 429:
-        return "GOOGLE_CALENDAR_API_RATE_LIMITED", True
-    if status_code in {408, 504}:
-        return "GOOGLE_CALENDAR_API_TIMEOUT", True
-    if status_code is not None and 400 <= status_code < 500:
-        return "GOOGLE_CALENDAR_API_REJECTED", False
-    return "GOOGLE_CALENDAR_API_UNAVAILABLE", True
 
 
 def _build_set_rows(db: Session, sets) -> List[dict]:
@@ -675,83 +646,25 @@ async def sync_all_from_calendar(
         )
     calendar_id = user_tokens.selected_calendar_id or "primary"
 
-    all_events = []
-    next_sync_token = None
-    is_incremental = bool(user_tokens.google_calendar_sync_token)
-    time_min_dt = None
-
-    if is_incremental:
-        try:
-            page_token = None
-            while True:
-                kwargs: dict = {
-                    "calendarId": calendar_id,
-                    "syncToken": user_tokens.google_calendar_sync_token,
-                    "singleEvents": True,
-                    "showDeleted": True,
-                }
-                if page_token:
-                    kwargs["pageToken"] = page_token
-                result = service.events().list(**kwargs).execute()
-                all_events.extend(result.get("items", []))
-                page_token = result.get("nextPageToken")
-                next_sync_token = result.get("nextSyncToken", next_sync_token)
-                if not page_token:
-                    break
-        except HttpError as e:
-            if e.resp.status == 410:
-                user_tokens.google_calendar_sync_token = None
-                is_incremental = False
-                all_events = []
-            else:
-                provider_status = getattr(e.resp, "status", None)
-                code, retryable = _calendar_provider_diagnostic(provider_status)
-                _raise_calendar_sync_failure(
-                    stage="google_calendar",
-                    code=code,
-                    status_code=500,
-                    retryable=retryable,
-                    correlation_id=correlation_id,
-                    started_at=started_at,
-                    provider_status=provider_status,
-                    exception_type=type(e).__name__,
-                )
-
-    if not is_incremental:
-        sync_days = 730
-        time_min_dt = datetime.utcnow() - timedelta(days=sync_days)
-        time_min = time_min_dt.isoformat() + "Z"
-        try:
-            page_token = None
-            while True:
-                result = service.events().list(
-                    calendarId=calendar_id,
-                    timeMin=time_min,
-                    singleEvents=True,
-                    orderBy="startTime",
-                    showDeleted=True,
-                    pageToken=page_token,
-                ).execute()
-                all_events.extend(result.get("items", []))
-                page_token = result.get("nextPageToken")
-                next_sync_token = result.get("nextSyncToken", next_sync_token)
-                if not page_token:
-                    break
-        except Exception as e:
-            provider_status = (
-                getattr(e.resp, "status", None) if isinstance(e, HttpError) else None
-            )
-            code, retryable = _calendar_provider_diagnostic(provider_status)
-            _raise_calendar_sync_failure(
-                stage="google_calendar",
-                code=code,
-                status_code=500,
-                retryable=retryable,
-                correlation_id=correlation_id,
-                started_at=started_at,
-                provider_status=provider_status,
-                exception_type=type(e).__name__,
-            )
+    try:
+        fetched = fetch_events(service, calendar_id, user_tokens.google_calendar_sync_token)
+    except CalendarFetchError as e:
+        _raise_calendar_sync_failure(
+            stage="google_calendar",
+            code=e.code,
+            status_code=500,
+            retryable=e.retryable,
+            correlation_id=correlation_id,
+            started_at=started_at,
+            provider_status=e.provider_status,
+            exception_type=e.exception_type,
+        )
+    if fetched.sync_token_expired:
+        user_tokens.google_calendar_sync_token = None
+    all_events = fetched.events
+    next_sync_token = fetched.next_sync_token
+    is_incremental = fetched.is_incremental
+    time_min_dt = fetched.window_start
 
     processed_count = 0
     kept_unchanged_count = 0
@@ -775,23 +688,9 @@ async def sync_all_from_calendar(
 
     deleted_count = 0
     if not is_incremental and time_min_dt:
-        local_workouts = (
-            db.query(models.Workout)
-            .filter(
-                models.Workout.user_id == current_user.id,
-                models.Workout.google_event_id.isnot(None),
-                models.Workout.start_time >= time_min_dt,
-            )
-            .all()
+        deleted_count = prune_missing(
+            db, service, calendar_id, current_user.id, time_min_dt, calendar_event_ids
         )
-        for lw in local_workouts:
-            if lw.google_event_id in calendar_event_ids:
-                continue
-            # Absence from the listing is not proof of deletion (empty answer, wrong
-            # calendar, partial result): only delete what Google confirms is gone.
-            if _calendar_event_is_gone(service, calendar_id, lw.google_event_id):
-                db.delete(lw)
-                deleted_count += 1
 
     if next_sync_token:
         user_tokens.google_calendar_sync_token = next_sync_token
