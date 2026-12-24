@@ -6,7 +6,7 @@ Spanish locale is the legacy vocabulary: every name stored before the library im
 """
 import uuid
 
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.orm import object_session
 
 from .. import models
@@ -114,6 +114,42 @@ def _exercise_names(mapper, connection, target):
         ensure_name(connection, "exercise_names", "exercise_id", target.id, "en", target.name, KIND_NAME)
         return
     ensure_exercise_names(connection, target.id, target.name)
+
+
+@event.listens_for(models.Exercise, "after_insert")
+def _exercise_primary_row(mapper, connection, target):
+    """One ``primary`` ``exercise_muscles`` row for the exercise's own muscle (spec 2.1)."""
+    exists = connection.execute(
+        text("SELECT 1 FROM exercise_muscles WHERE exercise_id = :e AND muscle_id = :m"),
+        {"e": target.id, "m": target.muscle_id},
+    ).first()
+    if not exists:
+        connection.execute(
+            text("INSERT INTO exercise_muscles (exercise_id, muscle_id, role) VALUES (:e, :m, 'primary')"),
+            {"e": target.id, "m": target.muscle_id},
+        )
+
+
+@event.listens_for(models.Exercise, "after_update")
+def _exercise_primary_row_moves(mapper, connection, target):
+    """A move to another muscle: the old muscle's row goes, the new one becomes ``primary``."""
+    history = inspect(target).attrs.muscle_id.history
+    if not history.has_changes():
+        return
+    for old in history.deleted:
+        connection.execute(
+            text("DELETE FROM exercise_muscles WHERE exercise_id = :e AND muscle_id = :m"),
+            {"e": target.id, "m": old},
+        )
+    updated = connection.execute(
+        text("UPDATE exercise_muscles SET role = 'primary' WHERE exercise_id = :e AND muscle_id = :m"),
+        {"e": target.id, "m": target.muscle_id},
+    )
+    if not updated.rowcount:
+        connection.execute(
+            text("INSERT INTO exercise_muscles (exercise_id, muscle_id, role) VALUES (:e, :m, 'primary')"),
+            {"e": target.id, "m": target.muscle_id},
+        )
 
 
 @event.listens_for(models.Muscle, "before_insert")
