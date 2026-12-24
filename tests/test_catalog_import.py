@@ -209,6 +209,8 @@ def test_golden_exercises_without_a_match_stay_custom_and_nothing_is_lost(owner)
 
 def test_golden_every_owner_exercise_gets_exactly_one_primary_row_for_its_muscle(owner):
     owners = owner.query(models.Exercise).count()
+    owner.query(ExerciseMuscle).delete()  # rows the insert hook made: as if the exercises predate it
+    owner.commit()
     report = run(owner)
     assert report.primary_rows_added == owners - len(GOLDEN_LINKS)  # the linked ones got theirs with the link
     for exercise in owner.query(models.Exercise):

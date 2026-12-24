@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import column_property, relationship
 import uuid
 from .crypto import EncryptedString
 from .database import Base
@@ -91,7 +91,10 @@ class Exercise(Base):
     __tablename__ = "exercises"
     id = Column(String, primary_key=True, default=generate_uuid)
     name = Column(String, unique=True, nullable=False)
-    muscle_id = Column(String, ForeignKey("muscles.id", ondelete="RESTRICT"), nullable=False)
+    # active_history: the catalog hook that keeps ``exercise_muscles`` in step needs the previous muscle.
+    muscle_id = column_property(
+        Column(String, ForeignKey("muscles.id", ondelete="RESTRICT"), nullable=False), active_history=True
+    )
     video_url_1 = Column(String, nullable=True)
     video_url_2 = Column(String, nullable=True)
     image_url = Column(String, nullable=True)

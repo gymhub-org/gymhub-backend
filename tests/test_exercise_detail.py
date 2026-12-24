@@ -20,7 +20,6 @@ def lib(db):
     db.flush()
     db.add(ExerciseName(exercise_id=full.id, locale="en", name="Bench Press", normalized="bench press", kind="name"))
     db.add_all([
-        ExerciseMuscle(exercise_id=full.id, muscle_id=pecho.id, role="primary"),
         ExerciseMuscle(exercise_id=full.id, muscle_id=hombro.id, role="secondary"),
         ExerciseMuscle(exercise_id=full.id, muscle_id=triceps.id, role="secondary"),
         ExerciseInstruction(exercise_id=full.id, locale="en", steps="Lie on the bench.\n\nLower the bar.\n  Press up.  \n"),
