@@ -4,7 +4,7 @@ import re
 
 from dotenv import load_dotenv
 
-# Must run before any router imports — routers read os.getenv() at module level
+# Must run before any router imports — routers read settings at module level
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
 from fastapi import FastAPI  # noqa: E402
@@ -151,7 +151,7 @@ with engine.connect() as conn:
     except Exception:
         conn.rollback()
 
-_rate_limits = [] if os.getenv("TESTING") == "true" else ["60/minute"]
+_rate_limits = [] if settings.TESTING else ["60/minute"]
 limiter = Limiter(key_func=get_remote_address, default_limits=_rate_limits)
 
 def _is_client_disconnect(exc: BaseException) -> bool:
@@ -212,7 +212,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # CORS configuration
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+FRONTEND_URL = settings.FRONTEND_URL
 origins = list(
     {
         "http://localhost:5173",
