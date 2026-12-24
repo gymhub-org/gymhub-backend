@@ -21,7 +21,7 @@ def event_is_gone(service, calendar_id: str, event_id: str) -> bool:
         event = service.events().get(calendarId=calendar_id, eventId=event_id).execute()
     except HttpError as e:
         return getattr(e.resp, "status", None) in (404, 410)
-    except Exception:
+    except Exception:  # deliberate: inconclusive answer: keep the local data
         logger.warning("Calendar sync: could not confirm deletion of event %s", event_id)
         return False
     return isinstance(event, dict) and event.get("status") == "cancelled"

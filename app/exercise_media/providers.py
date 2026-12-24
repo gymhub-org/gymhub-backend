@@ -35,7 +35,7 @@ async def fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple
                     ids.append(vid)
                 if len(ids) >= 2:
                     break
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning("YouTube fetch failed for '%s': %s", query, e)
     return (base + ids[0] if ids else None, base + ids[1] if len(ids) > 1 else None)
 
@@ -66,6 +66,6 @@ async def fetch_pexels_image(name: str, muscle: Optional[str] = None) -> Optiona
             logger.info("Pexels query=%r → %d results", query, len(photos))
             if photos:
                 return photos[0]["src"]["medium"]
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning("Pexels fetch failed for '%s': %s", query, e)
     return None

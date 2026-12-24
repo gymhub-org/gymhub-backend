@@ -99,6 +99,6 @@ def fetch_events(service, calendar_id: str, sync_token: Optional[str]) -> Fetche
                 result.next_sync_token = page.get("nextSyncToken", result.next_sync_token)
                 if not page_token:
                     break
-        except Exception as e:
+        except Exception as e:  # deliberate: every Google failure is mapped to a diagnostic code by _fail
             raise _fail(e) from e
     return result
