@@ -1,0 +1,42 @@
+"""Add the forearms / adductors / abductors muscle rows to the library exercises already imported.
+
+Dry run by default: everything is computed and rolled back, and the report says what would change.
+``--apply`` writes. Safe to re-run: a second run adds nothing. Reads only the vendored snapshot.
+
+    PYTHONPATH=/app python scripts/backfill_muscle_groups.py --report /tmp/muscle-backfill-dry-run.json
+    PYTHONPATH=/app python scripts/backfill_muscle_groups.py --apply --report /tmp/muscle-backfill-applied.json
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+
+def main(argv=None, session_factory=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--apply", action="store_true", help="write the changes (default: dry run, nothing is written)")
+    parser.add_argument("--dry-run", action="store_true", help="explicit dry run (the default)")
+    parser.add_argument("--snapshot", type=Path, help="snapshot file (default: app/catalog/data/free-exercise-db.json)")
+    parser.add_argument("--report", type=Path, required=True, help="where to write the JSON report")
+    args = parser.parse_args(argv)
+    if args.apply and args.dry_run:
+        parser.error("--apply and --dry-run are mutually exclusive")
+
+    from app import catalog
+
+    if session_factory is None:
+        from app.database import SessionLocal as session_factory
+    db = session_factory()
+    try:
+        report = catalog.backfill_muscle_groups(db, catalog.FreeExerciseDbSource(args.snapshot), dry_run=not args.apply).to_dict()
+    finally:
+        db.close()
+    args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(("APPLIED" if args.apply else "DRY RUN (nothing written)"), report, file=sys.stderr)
+    return 1 if report["missing_muscles"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
