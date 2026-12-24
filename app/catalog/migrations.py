@@ -59,7 +59,7 @@ _COLUMNS = [
 _CATALOG_TABLES = [
     t.__table__ for t in (MuscleName, ExerciseName, ExerciseMuscle, ExerciseInstruction)
 ]
-_COUNTED = ("users", "muscles", "exercises", "exercise_sets", "muscle_names", "exercise_names")
+_COUNTED = ("users", "muscles", "exercises", "exercise_sets", "muscle_names", "exercise_names", "exercise_muscles")
 
 
 @contextmanager
@@ -264,6 +264,24 @@ def _restrict_catalog_foreign_keys(conn) -> None:
     conn.commit()
 
 
+def _backfill_primary_muscle_rows(conn) -> None:
+    """Every exercise gets one ``primary`` ``exercise_muscles`` row for its own ``muscle_id`` (spec 2.1).
+
+    Rows that exist are kept (extra muscles of an imported exercise); a row of the exercise's own
+    muscle that is not primary becomes primary. Idempotent.
+    """
+    conn.execute(text(
+        "INSERT INTO exercise_muscles (exercise_id, muscle_id, role) "
+        "SELECT e.id, e.muscle_id, 'primary' FROM exercises e WHERE NOT EXISTS "
+        "(SELECT 1 FROM exercise_muscles m WHERE m.exercise_id = e.id AND m.muscle_id = e.muscle_id)"
+    ))
+    conn.execute(text(
+        "UPDATE exercise_muscles SET role = 'primary' WHERE role != 'primary' AND EXISTS "
+        "(SELECT 1 FROM exercises e WHERE e.id = exercise_muscles.exercise_id AND e.muscle_id = exercise_muscles.muscle_id)"
+    ))
+    conn.commit()
+
+
 def _create_unique_indexes(conn) -> None:
     for table in ("muscles", "exercises"):
         conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_slug ON {table} (slug)"))
@@ -281,6 +299,7 @@ def apply_catalog_migrations(conn) -> None:
         _backfill_set_model(conn)
         _reassign_cardio_exercise(conn)
         _restrict_catalog_foreign_keys(conn)
+        _backfill_primary_muscle_rows(conn)
         _create_unique_indexes(conn)
         after = _counts(conn)
     logger.info("catalog migration counts before=%s after=%s", before, after)
