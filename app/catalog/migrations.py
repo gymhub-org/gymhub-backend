@@ -226,6 +226,44 @@ def _reassign_cardio_exercise(conn) -> None:
     conn.commit()
 
 
+# (table, column, referenced table): the two foreign keys that must not cascade (spec 2.6)
+_RESTRICTED = (("exercises", "muscle_id", "muscles"), ("exercise_sets", "exercise_id", "exercises"))
+
+
+def _restrict_catalog_foreign_keys(conn) -> None:
+    """PostgreSQL: make ``exercises.muscle_id`` and ``exercise_sets.exercise_id`` ``ON DELETE RESTRICT``.
+
+    Guarded: the real constraint name and delete rule are read from ``pg_constraint``; a
+    constraint that already restricts is left alone and a missing one is skipped. Each change is a
+    single ``ALTER TABLE`` (drop and re-add under the same name), so it is atomic. Other databases
+    do nothing: SQLite cannot alter a constraint and does not enforce them by default.
+    """
+    if conn.dialect.name != "postgresql":
+        return
+    for table, column, referenced in _RESTRICTED:
+        found = conn.execute(
+            text(
+                "SELECT con.conname, con.confdeltype FROM pg_constraint con "
+                "JOIN pg_class rel ON rel.oid = con.conrelid "
+                "JOIN pg_class ref ON ref.oid = con.confrelid "
+                "JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1] "
+                "WHERE con.contype = 'f' AND rel.relname = :table AND ref.relname = :ref "
+                "AND att.attname = :column AND array_length(con.conkey, 1) = 1 "
+                "AND rel.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())"
+            ),
+            {"table": table, "column": column, "ref": referenced},
+        ).first()
+        if found is None or found[1] == "r":
+            continue
+        name = '"' + found[0].replace('"', '""') + '"'
+        conn.execute(text(
+            f"ALTER TABLE {table} DROP CONSTRAINT {name}, "  # identifiers are constants or read from the catalog
+            f"ADD CONSTRAINT {name} FOREIGN KEY ({column}) REFERENCES {referenced} (id) ON DELETE RESTRICT"
+        ))
+        logger.info("catalog migration: %s.%s is now ON DELETE RESTRICT", table, column)
+    conn.commit()
+
+
 def _create_unique_indexes(conn) -> None:
     for table in ("muscles", "exercises"):
         conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_slug ON {table} (slug)"))
@@ -242,6 +280,7 @@ def apply_catalog_migrations(conn) -> None:
         _backfill_exercises(conn)
         _backfill_set_model(conn)
         _reassign_cardio_exercise(conn)
+        _restrict_catalog_foreign_keys(conn)
         _create_unique_indexes(conn)
         after = _counts(conn)
     logger.info("catalog migration counts before=%s after=%s", before, after)
