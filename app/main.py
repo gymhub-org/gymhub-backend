@@ -25,7 +25,7 @@ from . import messages  # noqa: E402
 from . import indexes  # noqa: E402
 from . import startup_lock  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
-from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, users, weight, workout_health_sync, workouts  # noqa: E402
+from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -207,7 +207,7 @@ with engine.connect() as _catalog_conn:
     catalog.apply_catalog_migrations(_catalog_conn)
     indexes.ensure_indexes(_catalog_conn)
 
-# Spanish names and steps of the library exercises (idempotent; does nothing until the library is imported)
+# Translated names and steps of the library exercises (every locale folder with a catalog.json) (idempotent; does nothing until the library is imported)
 catalog.load_all_translations(SessionLocal)
 
 startup_lock.release(_startup_lock)
@@ -308,6 +308,7 @@ app.include_router(workouts.router)
 app.include_router(analytics.router)
 app.include_router(weight.router)
 app.include_router(feedback.router)
+app.include_router(locales.router)
 app.include_router(assistant.router)
 
 @app.get("/health")

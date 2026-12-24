@@ -11,11 +11,10 @@ from typing import Any, Iterable, Optional, Sequence, Union
 
 from sqlalchemy.orm import Session
 
-from .. import models
+from .. import i18n, models
 from .models import KIND_NAME, ExerciseName, MuscleName
 
-SUPPORTED_LOCALES = ("es", "en")
-DEFAULT_LOCALE = "en"
+DEFAULT_LOCALE = i18n.DEFAULT_LOCALE
 
 MATCHED = "matched"
 AMBIGUOUS = "ambiguous"
@@ -51,7 +50,7 @@ def resolve_locale(
 ) -> str:
     """Pick the request locale: ``lang`` -> user's locale -> ``Accept-Language`` -> ``en``.
 
-    A step whose value is missing or not in ``SUPPORTED_LOCALES`` is skipped.
+    A step whose value is missing or not a supported locale (a folder of ``app/i18n/locales``) is skipped.
     """
     for candidate in (lang, user_locale):
         code = _supported(candidate)
@@ -78,7 +77,7 @@ def _supported(code: Optional[str]) -> Optional[str]:
     if not code:
         return None
     code = code.strip().lower()
-    return code if code in SUPPORTED_LOCALES else None
+    return code if code in i18n.supported_locales() else None
 
 
 def _accept_language_codes(header: Optional[str]) -> list[str]:

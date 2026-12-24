@@ -63,6 +63,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/health/sleep"): ("test_health_metrics",),
     ("POST", "/health/sync"): ("test_health_metrics", "test_google_health_routers",),
     ("GET", "/health/sync-status"): ("test_health_metrics",),
+    ("GET", "/locales"): ("test_i18n_locales",),
     ("GET", "/muscles"): ("test_catalog_permissions", "test_exercises", "test_crud_lifecycle", "test_catalog_api"),
     ("POST", "/muscles"): ("test_catalog_permissions", "test_exercises", "test_crud_lifecycle"),
     ("DELETE", "/muscles/{muscle_id}"): ("test_catalog_permissions", "test_exercises", "test_crud_lifecycle"),

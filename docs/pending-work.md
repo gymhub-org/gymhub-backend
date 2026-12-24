@@ -77,7 +77,7 @@ Still open:
       rest, not removed now, because the frontend panel still calls it.
 - [ ] Catalog 4c (`feat/catalog-search`): backend `GET /exercises/search` is done; the frontend search/browse screen over it is pending
       (spec 4c is a frontend row). Decision taken without the owner: `muscle` filters the exercise's primary muscle only (not secondary roles).
-- [ ] Catalog 4b (translations, `feat/catalog-translations-es`): `app/catalog/data/translations/es.json` has the Spanish name,
+- [ ] Catalog 4b (translations, `feat/catalog-translations-es`): `app/i18n/locales/es/catalog.json` has the Spanish name,
       aliases and steps of the 713 library entries; only the 46 linked to the owner's exercises are `reviewed: true`.
       The other 667 are machine generated: review them in the PR or over time (set `reviewed` to true when checked). Pending:
       owner review of the machine-generated names (units in some steps still say "pulgadas").

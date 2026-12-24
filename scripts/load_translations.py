@@ -1,6 +1,6 @@
 """Load a translation file (catalog spec, phase 4b) into the catalog.
 
-Dry run by default; ``--apply`` writes. Reads only ``app/catalog/data/translations/<locale>.json``.
+Dry run by default; ``--apply`` writes. Reads only ``app/i18n/locales/<locale>/catalog.json``.
 
     python scripts/load_translations.py --locale es
     python scripts/load_translations.py --locale es --apply

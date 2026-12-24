@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
-from .catalog import SUPPORTED_LOCALES
+from . import i18n
 from .set_model import FIELDS
 from .set_values import expand_set_value
 
@@ -375,20 +375,27 @@ class User(UserBase):
     health_connected: bool = Field(False, description="Indicates if user has connected Google Health")
     health_reconnect_required: bool = Field(False, description="True for legacy Fitbit users who must reconnect through Google Health")
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
-    locale: Optional[str] = Field(None, description="Chosen language (es, en); null = not chosen yet")
+    locale: Optional[str] = Field(None, description="Chosen language (code of a supported locale, see GET /locales); null = not chosen yet")
 
     model_config = ConfigDict(from_attributes=True)
 
+class LocaleInfo(BaseModel):
+    """A supported language, as listed by ``GET /locales``."""
+    code: str = Field(..., description="Locale code, e.g. 'es'")
+    native_name: str = Field(..., description="Name of the language in itself, e.g. 'Español'")
+    tag: str = Field(..., description="BCP-47 tag, e.g. 'es-ES'")
+
 class UserLocaleUpdate(BaseModel):
     """Body of ``PUT /users/me/locale``."""
-    locale: str = Field(..., description="One of the supported locales (es, en)")
+    locale: str = Field(..., description="Code of a supported locale (see GET /locales)")
 
     @field_validator("locale")
     @classmethod
     def _supported(cls, value: str) -> str:
         code = value.strip().lower()
-        if code not in SUPPORTED_LOCALES:
-            raise ValueError(f"locale must be one of {', '.join(SUPPORTED_LOCALES)}")
+        supported = i18n.supported_locales()
+        if code not in supported:
+            raise ValueError(f"locale must be one of {', '.join(supported)}")
         return code
 
 class UserLocale(BaseModel):

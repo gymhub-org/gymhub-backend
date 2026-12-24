@@ -4,18 +4,21 @@ from typing import Callable, Dict, List, Optional, Set, Tuple, Union
 
 from sqlalchemy.orm import Session
 
-from . import catalog, models, set_notation
+from . import catalog, i18n, models, set_notation
 from .set_values import normalize_set_value_piece
 
 # "Legs" is a group, not a catalog muscle: it expands to these four (by slug, in this order).
-# The words are the group's names in each supported locale.
-_LEG_GROUP_WORDS = frozenset({"pierna", "piernas", "leg", "legs"})
+# The words naming it in each locale live in that locale's ``locale.json``.
 _LEG_SLUGS = ("glutes", "hamstrings", "quadriceps", "calves")
+
+
+def _leg_group_words() -> frozenset:
+    return frozenset(catalog.normalize(word) for word in i18n.leg_group_words())
 
 
 def is_leg_group(text: str) -> bool:
     """Whether ``text`` is the name of the legs group in any supported language."""
-    return catalog.normalize(text) in _LEG_GROUP_WORDS
+    return catalog.normalize(text) in _leg_group_words()
 
 
 def leg_muscles(db: Session) -> List[models.Muscle]:
@@ -79,7 +82,7 @@ def has_workout_format(db: Session, description: str) -> bool:
     lowered = description.lower()
     if any(name.lower() in lowered for (name,) in db.query(models.Muscle.name)):
         return True
-    known = catalog.muscle_vocabulary(db) | _LEG_GROUP_WORDS
+    known = catalog.muscle_vocabulary(db) | _leg_group_words()
     return any(word in known for word in catalog.normalize(description).split())
 
 
