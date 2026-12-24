@@ -18,7 +18,7 @@ ENTRIES = {e["legacy"]: e for e in MAPPING["exercises"]}
 
 @pytest.fixture
 def owner_db(db):
-    """The 12 production muscles and the 61 production exercise names (60 mapped + cardio), with sets
+    """The 12 production muscles and the 61 production exercise names (all of them mapped), with sets
     for two users over three months; every exercise has a numeric set and some a 0 placeholder."""
     muscles = {name: models.Muscle(name=name, kind="cardio" if name == "cardio" else "strength") for name in MUSCLES}
     muscles["cardio"] = models.Muscle(name="cardio", kind="cardio")
@@ -26,6 +26,8 @@ def owner_db(db):
     db.flush()
     exercises = {}
     for entry in MAPPING["exercises"]:
+        if entry["legacy"] == "cardio":
+            continue  # created below with its own tracking type
         # the legacy tracking type is the column default; rdl lives under cuadriceps
         exercises[entry["legacy"]] = models.Exercise(name=entry["legacy"], muscle_id=muscles[entry["muscle"]].id)
         db.add(exercises[entry["legacy"]])
@@ -73,14 +75,15 @@ def _tables(db):
 
 # ---- the data file -------------------------------------------------------------------------------
 
-def test_the_data_file_has_the_60_reviewed_exercises_with_unique_names_and_slugs():
+def test_the_data_file_has_the_61_reviewed_exercises_with_unique_names_and_slugs():
     exercises = MAPPING["exercises"]
-    assert len(exercises) == 60
+    assert len(exercises) == 61
     for key in ("legacy", "name_en", "slug"):
-        assert len({e[key].lower() for e in exercises}) == 60
-    assert {e["tracking_type"] for e in exercises} == {"weight_reps", "reps", "duration"}
+        assert len({e[key].lower() for e in exercises}) == 61
+    assert {e["tracking_type"] for e in exercises} == {"weight_reps", "reps", "duration", "cardio"}
     assert {e["legacy"] for e in exercises if e["tracking_type"] == "reps"} == {
-        "abdominales", "abdominales balanceo piernas", "crunch"}
+        "abdominales", "abdominales balanceo piernas"}
+    assert ENTRIES["crunch"]["tracking_type"] == "weight_reps"  # its 11 legacy sets are 5 kg: they must keep counting
     assert ENTRIES["plancha"]["tracking_type"] == "duration"
     assert ENTRIES["rdl"]["move_to_muscle"] == "femoral" and ENTRIES["rdl"]["muscle"] == "cuadriceps"
     assert ENTRIES["pecho plano"]["name_en"] == "Pec Deck Fly" and ENTRIES["press banca"]["name_en"] == "Bench Press"
@@ -90,7 +93,7 @@ def test_the_data_file_has_the_60_reviewed_exercises_with_unique_names_and_slugs
     assert [(e["legacy"], e["merge_into"], e["dedupe_identical_per_workout"]) for e in merged] == [("polea baja", "curl polea", True)]
     assert ENTRIES["curl polea"]["name_en"] == "Cable Curl" and ENTRIES["curl polea"]["tracking_type"] == "weight_reps"
     assert MAPPING["muscle_merges"] == [{"from": "gluteo", "into": "gluteos"}]
-    assert "cardio" not in ENTRIES
+    assert (ENTRIES["cardio"]["name_en"], ENTRIES["cardio"]["slug"], ENTRIES["cardio"]["tracking_type"]) == ("Cardio", "cardio", "cardio")
 
 
 # ---- dry run, apply, idempotence -----------------------------------------------------------------
@@ -99,7 +102,7 @@ def test_dry_run_reports_everything_and_changes_nothing(owner_db):
     before = _tables(owner_db)
     report = catalog.map_owner_history(owner_db, apply=False)
     assert report["applied"] is False
-    assert len(report["renamed"]) == 59 and report["not_found"] == [] and report["conflicts"] == []
+    assert len(report["renamed"]) == 60 and report["not_found"] == [] and report["conflicts"] == []
     assert [m["from"] for m in report["merged"]] == ["polea baja"]
     assert _tables(owner_db) == before
 
@@ -119,8 +122,9 @@ def test_apply_renames_sets_the_en_name_and_keeps_the_spanish_name(owner_db):
         for text, locale in ((legacy, "es"), (legacy, "en"), (entry["name_en"], "en"), (entry["name_en"], "es")):
             res = catalog.resolve_exercise(owner_db, text, locale=locale)
             assert (res.status, res.match.id) == (catalog.MATCHED, exercise.id), (text, locale)
-    cardio = owner_db.query(models.Exercise).filter_by(name="cardio").one()
-    assert cardio.tracking_type == "cardio"
+    cardio = owner_db.query(models.Exercise).filter_by(name="Cardio").one()
+    assert (cardio.tracking_type, cardio.slug) == ("cardio", "cardio")
+    assert catalog.display_name(owner_db, cardio, "en") == "Cardio" and catalog.display_name(owner_db, cardio, "es") == "cardio"
 
 
 def test_apply_moves_rdl_to_femoral_and_merges_the_gluteo_muscle_into_gluteos(owner_db):
@@ -166,7 +170,7 @@ def test_a_legacy_name_missing_from_the_database_is_reported_not_fatal(owner_db)
     owner_db.query(models.Exercise).filter_by(name="trofeo").delete()
     owner_db.commit()
     report = catalog.map_owner_history(owner_db, apply=True)
-    assert report["not_found"] == ["trofeo"] and len(report["renamed"]) == 58
+    assert report["not_found"] == ["trofeo"] and len(report["renamed"]) == 59
 
 
 def test_an_english_name_already_taken_by_another_exercise_is_a_conflict_and_changes_nothing_for_it(owner_db):
@@ -403,3 +407,17 @@ def test_a_failed_merge_does_not_drop_the_duplicates(owner_db, duplicated_logs):
     assert [c["legacy"] for c in report["conflicts"]] == ["polea baja"] and report["deduped"] == []
     assert owner_db.query(models.Exercise).filter_by(name="polea baja").count() == 1
     assert {s[0] for s in _tables(owner_db)["sets"]} == {s[0] for s in before["sets"]}
+
+
+def test_the_renamed_cardio_exercise_is_still_found_by_the_cardio_service_and_the_migration(owner_db):
+    from types import SimpleNamespace
+
+    from app.services.cardio import record_cardio_set
+
+    catalog.map_owner_history(owner_db, apply=True)
+    workout = owner_db.query(models.Workout).first()
+    owner_db.query(models.ExerciseSet).filter_by(workout_id=workout.id).delete()
+    health = SimpleNamespace(activity_name="Run", duration_ms=1_800_000, distance_km=5.2)
+    row = record_cardio_set(owner_db, workout, health)
+    owner_db.commit()
+    assert row is not None and row.exercise.name == "Cardio" and row.duration_s == 1800

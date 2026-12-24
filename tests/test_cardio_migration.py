@@ -114,3 +114,13 @@ def test_strength_rows_are_untouched(conn):
     first = [tuple(r) for r in conn.execute(text(strength))]
     assert [r[5] for r in first] == [80.0, 82.5]
     assert conn.execute(text("SELECT muscle_id FROM exercises WHERE id = 'bench'")).scalar() == "m1"
+
+
+def test_a_renamed_cardio_exercise_is_found_by_its_slug_and_not_duplicated(conn):
+    """The owner mapping renames the exercise "Cardio" (slug stays "cardio")."""
+    apply_catalog_migrations(conn)
+    conn.execute(text("UPDATE exercises SET name = 'Cardio', tracking_type = 'cardio' WHERE slug = 'cardio'"))
+    conn.commit()
+    apply_catalog_migrations(conn)
+    assert conn.execute(text("SELECT COUNT(*) FROM exercises WHERE slug = 'cardio'")).scalar() == 1
+    assert conn.execute(text("SELECT COUNT(*) FROM exercises WHERE lower(name) = 'cardio'")).scalar() == 1
