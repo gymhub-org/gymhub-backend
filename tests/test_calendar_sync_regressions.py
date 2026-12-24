@@ -392,7 +392,7 @@ async def test_sync_is_idempotent_for_the_same_event(client, auth_headers, db):
     )
     assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
     assert (
-        db.query(models.FitbitData).filter(models.FitbitData.workout_id == workout.id).count()
+        db.query(models.HealthData).filter(models.HealthData.workout_id == workout.id).count()
         <= 1
     )
 

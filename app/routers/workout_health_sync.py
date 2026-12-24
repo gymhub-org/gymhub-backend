@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import auth, database, models, schemas
 from ..health import (
     HealthActivity,
@@ -123,7 +124,7 @@ _activity_matches_any_workout = activity_matches_any_workout
 
 
 def _store_activity(
-    health_data: models.FitbitData,
+    health_data: models.HealthData,
     activity: HealthActivity,
     provider: HealthProvider,
     log_id: Optional[str],
@@ -139,19 +140,19 @@ _collect_pending_health_activities = collect_pending_health_activities
 
 def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datetime:
     if days is not None:
-        return datetime.utcnow() - timedelta(days=days)
+        return clock.utcnow() - timedelta(days=days)
     latest = (
         db.query(models.Workout.start_time)
-        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
-            models.FitbitData.fitbit_log_id.isnot(None),
-            models.FitbitData.fitbit_log_id != "",
+            models.HealthData.fitbit_log_id.isnot(None),
+            models.HealthData.fitbit_log_id != "",
         )
         .order_by(models.Workout.start_time.desc())
         .first()
     )
-    return (latest[0] - timedelta(days=2)) if latest else datetime.utcnow() - timedelta(days=30)
+    return (latest[0] - timedelta(days=2)) if latest else clock.utcnow() - timedelta(days=30)
 
 
 @router.get("/health-pending", response_model=list)
@@ -456,12 +457,12 @@ async def sync_health_to_workout(
         )
 
     health_data = (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == workout_id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == workout_id)
         .first()
     )
     if not health_data:
-        health_data = models.FitbitData(workout_id=workout_id)
+        health_data = models.HealthData(workout_id=workout_id)
         db.add(health_data)
 
     log_id_for_gps = activity.external_id or None
@@ -507,13 +508,13 @@ async def sync_gps_flags(
 
     skip_names = ("weights", "walk")
     candidates = (
-        db.query(models.FitbitData)
-        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
+        db.query(models.HealthData)
+        .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == current_user.id,
-            models.FitbitData.fitbit_log_id.isnot(None),
-            models.FitbitData.fitbit_log_id != "",
-            models.FitbitData.has_gps.is_(False),
+            models.HealthData.fitbit_log_id.isnot(None),
+            models.HealthData.fitbit_log_id != "",
+            models.HealthData.has_gps.is_(False),
         )
         .all()
     )

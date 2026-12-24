@@ -6,6 +6,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import models, set_metrics
 
 def parse_exercise_value(value_str: str) -> float:
@@ -68,9 +69,9 @@ def _compute_avg_duration(
         db.query(
             models.Workout.start_time,
             models.Workout.end_time,
-            models.FitbitData.duration_ms,
+            models.HealthData.duration_ms,
         )
-        .outerjoin(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .outerjoin(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= period_start,
@@ -129,7 +130,7 @@ def build_summary(db: Session, user_id: str, days: int, now: Optional[datetime] 
 
     Windows of a year or more have no previous period (its values are zero/empty).
     """
-    now = now or datetime.utcnow()
+    now = now or clock.utcnow()
     cutoff = now - timedelta(days=days)
 
     curr_count = _compute_workout_count(db, user_id, cutoff, now)

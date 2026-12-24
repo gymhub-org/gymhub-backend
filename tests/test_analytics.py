@@ -180,7 +180,7 @@ async def test_session_durations_fitbit_priority(client, auth_headers, db):
     db.add(workout)
     db.flush()
     db.add(
-        models.FitbitData(
+        models.HealthData(
             workout_id=workout.id,
             duration_ms=2_700_000,  # 45 min, overrides the 60 min start/end
             calories=300,
@@ -252,7 +252,7 @@ async def test_summary_with_fitbit_duration(client, auth_headers, db):
     )
     db.add(w)
     db.flush()
-    fd = models.FitbitData(workout_id=w.id, duration_ms=4800000, calories=300)  # 80 min
+    fd = models.HealthData(workout_id=w.id, duration_ms=4800000, calories=300)  # 80 min
     db.add(fd)
     db.commit()
     resp = await client.get("/analytics/summary", headers=auth_headers, params={"days": 30})
@@ -335,7 +335,7 @@ async def test_muscle_balance_zero_value_skipped(client, auth_headers, db):
 
 @pytest.mark.anyio
 async def test_session_durations_no_valid_duration(client, auth_headers, db):
-    """Workout with same start/end and no FitbitData hits the continue branch (line 416)."""
+    """Workout with same start/end and no HealthData hits the continue branch (line 416)."""
     user = db.query(models.User).filter(models.User.email == "user@test.com").first()
     now = datetime.utcnow()
     w = models.Workout(

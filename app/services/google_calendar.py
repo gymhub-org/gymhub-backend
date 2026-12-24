@@ -43,7 +43,7 @@ def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optio
 
 
 def build_workout_description(
-    db: Session, workout: models.Workout, health_data: Optional[models.FitbitData] = None
+    db: Session, workout: models.Workout, health_data: Optional[models.HealthData] = None
 ) -> str:
     """The standard Calendar description of ``workout``, in its owner's language.
 
@@ -116,7 +116,7 @@ def update_google_calendar_event(
     db: Session,
     user_tokens: models.UserTokens,
     workout: models.Workout,
-    health_data: Optional[models.FitbitData] = None,
+    health_data: Optional[models.HealthData] = None,
 ) -> Optional[str]:
     """Create or update a Google Calendar event for a workout. Returns event ID or None."""
     creds = get_google_credentials(user_tokens, db)
