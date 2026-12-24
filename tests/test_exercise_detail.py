@@ -15,7 +15,7 @@ def lib(db):
     db.add_all([pecho, triceps, hombro])
     db.flush()
     legacy = models.Exercise(name="remo", muscle_id=pecho.id)
-    full = models.Exercise(name="press banca", muscle_id=pecho.id, source="free-exercise-db", **INFO)
+    full = models.Exercise(name="press banca", muscle_id=pecho.id, source="legacy", **INFO)
     db.add_all([legacy, full])
     db.flush()
     db.add(ExerciseName(exercise_id=full.id, locale="en", name="Bench Press", normalized="bench press", kind="name"))

@@ -6,6 +6,15 @@ show names through ``display_name``.
 """
 from . import identity as _identity  # noqa: F401  registers the slug and name hooks on insert
 from .detail import ExerciseDetail, MuscleRole, get_exercise_detail
+from .free_exercise_db import SNAPSHOT_FILE as FREE_EXERCISE_DB_SNAPSHOT
+from .free_exercise_db import FreeExerciseDbSource
+from .free_exercise_db import build_snapshot as build_free_exercise_db_snapshot
+from .free_exercise_db import diff_snapshots as diff_free_exercise_db_snapshots
+from .free_exercise_db import dump_snapshot as dump_free_exercise_db_snapshot
+from .free_exercise_db import load_snapshot as load_free_exercise_db_snapshot
+from .importer import ImportReport
+from .importer import run as import_catalog
+from .library import CatalogEntry, CatalogSource
 from .merge import MergeReport, merge
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
 from .pending import approve as approve_pending
@@ -30,6 +39,11 @@ from .names import (
 
 __all__ = [
     "AMBIGUOUS",
+    "CatalogEntry",
+    "CatalogSource",
+    "FREE_EXERCISE_DB_SNAPSHOT",
+    "FreeExerciseDbSource",
+    "ImportReport",
     "DEFAULT_LOCALE",
     "MATCHED",
     "SUPPORTED_LOCALES",
@@ -40,6 +54,11 @@ __all__ = [
     "Resolution",
     "apply_catalog_migrations",
     "approve_pending",
+    "build_free_exercise_db_snapshot",
+    "diff_free_exercise_db_snapshots",
+    "dump_free_exercise_db_snapshot",
+    "import_catalog",
+    "load_free_exercise_db_snapshot",
     "display_name",
     "get_exercise_detail",
     "display_names",
