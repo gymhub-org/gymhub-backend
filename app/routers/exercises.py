@@ -369,13 +369,17 @@ def approve_pending_exercise(
 
 @router.post("/exercises/cleanup-unused")
 def cleanup_unused_exercises(
+    dry_run: bool = Query(True, description="List what would be deleted without deleting; send false to delete"),
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
+    """Root-only: deletes the ``pending`` exercises that have no sets; the catalog is never touched.
+
+    A dry run (the default) only lists them: ``{"dry_run", "deleted", "count", "exercises": [{id, name}]}``.
+    Pass ``?dry_run=false`` to delete. Library, legacy, custom and approved exercises are kept even
+    when no set uses them.
     """
-    Deletes all exercises that have no associated exercise sets (usage_count = 0).
-    """
-    return {"deleted": exercise_admin.delete_unused_exercises(db)}
+    return exercise_admin.delete_unused_exercises(db, dry_run=dry_run)
 
 
 @router.post("/exercises/reset-all", response_model=dict, **DEPRECATED_WRITE)
