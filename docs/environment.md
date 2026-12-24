@@ -20,6 +20,7 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |
 | `PEXELS_API_KEY` | Pexels image search — exercise library images |
 | `CHAT_RATE_LIMIT_COUNT` | GymChat messages allowed per window for non-root users (default `5`) |
+| `HEALTH_SYNC_MIN_INTERVAL_MINUTES` | `POST /health/sync` skips the provider when the last successful sync is younger than this (default `15`, `0` disables) |
 | `WEB_CONCURRENCY` | Uvicorn worker processes (Docker image default `2`) |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Connections kept open / extra under load, per worker (default `10` / `10`); `WEB_CONCURRENCY x (size + overflow)` must stay under the database's `max_connections` |
 | `CHAT_RATE_LIMIT_MINUTES` | Length of the fixed rate-limit window in minutes (default `120`) |

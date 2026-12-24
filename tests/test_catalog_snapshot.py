@@ -27,8 +27,8 @@ FORCES = {"push", "pull", "static"}
 EQUIPMENT = {"body only", "barbell", "other", "dumbbell", "cable", "machine", "kettlebells", "bands",
              "medicine ball", "exercise ball", "foam roll", "e-z curl bar"}
 MAPPED = {"chest", "shoulders", "triceps", "biceps", "lats", "middle back", "lower back", "traps",
-          "abdominals", "glutes", "hamstrings", "quadriceps", "calves"}
-SKIPPED = {"forearms", "adductors", "abductors", "neck"}
+          "abdominals", "glutes", "hamstrings", "quadriceps", "calves", "forearms", "adductors", "abductors"}
+SKIPPED = {"neck"}
 
 
 def entries():
@@ -77,7 +77,8 @@ def test_the_notice_credits_the_project_and_its_licence():
 def test_the_adapter_reads_every_entry_in_gymhub_terms():
     found = entries()
     assert len(found) == 713
-    slugs = {"chest", "shoulders", "triceps", "biceps", "back", "abs", "glutes", "hamstrings", "quadriceps", "calves"}
+    slugs = {"chest", "shoulders", "triceps", "biceps", "back", "abs", "glutes", "hamstrings", "quadriceps", "calves",
+             "forearms", "adductors", "abductors"}
     for entry in found.values():
         assert set(entry.primary_muscles) | set(entry.secondary_muscles) <= slugs
         assert not set(entry.primary_muscles) & set(entry.secondary_muscles)
@@ -108,13 +109,13 @@ def test_a_group_that_is_both_primary_and_secondary_is_kept_once_as_primary():
 def test_a_barbell_deadlift_style_entry_has_three_primary_groups():
     entry = entries()["Barbell_Deadlift"]
     assert set(entry.primary_muscles) == {"glutes", "hamstrings", "quadriceps"}
-    assert set(entry.secondary_muscles) == {"calves", "back"}
-    assert entry.unmapped_muscles == ("forearms",)  # reported, never stored
+    assert set(entry.secondary_muscles) == {"calves", "back", "forearms"}
+    assert "forearms" in entry.secondary_muscles and not entry.unmapped_muscles
 
 
-def test_entries_with_a_primary_muscle_outside_our_groups_are_the_33_of_the_spec():
+def test_entries_with_a_primary_muscle_outside_our_groups_are_only_the_neck_ones():
     none_mapped = [e for e in entries().values() if not e.primary_muscles]
-    assert len(none_mapped) == 33
+    assert len(none_mapped) == 5
     assert all(set(e.unmapped_muscles) & SKIPPED for e in none_mapped)
 
 

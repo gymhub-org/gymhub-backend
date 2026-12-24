@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
@@ -219,7 +219,12 @@ def get_exercises(
     Accessible only by authenticated users. ``display_name`` is in the locale of ``?lang=``,
     else the user's locale, else ``Accept-Language``, else ``en``.
     """
-    query = db.query(models.Exercise).outerjoin(models.Muscle).filter(catalog.not_pending())
+    query = (
+        db.query(models.Exercise)
+        .outerjoin(models.Muscle)
+        .options(contains_eager(models.Exercise.muscle))  # the join already fetched the muscle: no query per exercise
+        .filter(catalog.not_pending())
+    )
     if muscle_id:
         query = query.filter(models.Exercise.muscle_id == muscle_id)
     locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
