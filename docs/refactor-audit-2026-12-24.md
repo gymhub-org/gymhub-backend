@@ -125,3 +125,7 @@ Left for pass 2, by value over risk:
 4. Single clock helper for the 39 `utcnow` calls, `os.getenv` -> `settings` for the 18 reads outside `config.py` (the media providers read their keys at call time on purpose: the tests set the environment per test), and the 44 broad `except Exception`.
 5. The rest of `routers/analytics.py` (volume trend, muscle balance, max lifts query inline), `routers/exercises.py` admin/pending routes into `app/catalog`, typed responses instead of the 25 `dict` response models.
 6. Removal of `GET /workouts/test-parse` (needs the owner's OK), legacy parser/write-back cleanup after the owner's Calendar rewrite, Alembic, splitting `models.py`.
+
+## Pass 2 result
+
+Pass 2 (started 2026-12-24): each item of the list above is its own `refactor/*` PR; `GET /workouts/test-parse` is listed, not removed (owner decision).
