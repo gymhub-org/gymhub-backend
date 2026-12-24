@@ -18,6 +18,7 @@ def spanish():
 
 @pytest.fixture
 def imported(owner):  # noqa: F811
+    catalog.seed_muscles(owner)  # startup adds the groups the owner's database lacked (forearms, adductors)
     run(owner)
     return owner
 
@@ -52,12 +53,12 @@ def test_only_the_46_linked_owner_exercises_are_reviewed_and_keep_the_owner_name
 
 def test_the_loader_writes_a_spanish_name_and_steps_for_every_imported_exercise(imported):
     report = catalog.load_translations(imported, "es")
-    # 33 library entries are skipped by the import (forearms, adductors, abductors, neck), so they are not in the catalog
-    assert len(report.missing) == 33 and report.reviewed == 46
+    # 5 library entries are skipped by the import (neck only), so they are not in the catalog
+    assert len(report.missing) == 5 and report.reviewed == 46
     created = imported.query(models.Exercise).filter(models.Exercise.source == SOURCE).count()
-    assert created == 680
+    assert created == 708
     # Iron_Cross and Side_Jackknife have no steps in the library either
-    assert imported.query(ExerciseInstruction).filter_by(locale="es").count() == 678
+    assert imported.query(ExerciseInstruction).filter_by(locale="es").count() == 706
     for exercise in imported.query(models.Exercise).filter(models.Exercise.source == SOURCE):
         assert catalog.display_name(imported, exercise, "es")
 
@@ -73,7 +74,7 @@ def test_the_loader_twice_is_the_same_state(imported):
 def test_a_dry_run_writes_nothing(imported):
     before = (imported.query(ExerciseName).count(), imported.query(ExerciseInstruction).count())
     report = catalog.load_translations(imported, "es", dry_run=True)
-    assert report.instructions_added == 678
+    assert report.instructions_added == 706
     assert (imported.query(ExerciseName).count(), imported.query(ExerciseInstruction).count()) == before
 
 
@@ -140,8 +141,8 @@ def test_a_new_locale_needs_only_a_file(imported, tmp_path):
     path = tmp_path / "xx.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     report = catalog.load_translations(imported, "xx", path=path)
-    assert report.instructions_added == 678
-    assert imported.query(ExerciseInstruction).filter_by(locale="xx").count() == 678
+    assert report.instructions_added == 706
+    assert imported.query(ExerciseInstruction).filter_by(locale="xx").count() == 706
 
 
 def test_a_file_for_another_locale_is_refused(tmp_path):

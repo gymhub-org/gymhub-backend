@@ -7,7 +7,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.put("/me/locale", response_model=schemas.UserLocale)
-async def set_locale(
+def set_locale(
     update: schemas.UserLocaleUpdate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

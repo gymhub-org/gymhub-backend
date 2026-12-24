@@ -7,7 +7,7 @@ router = APIRouter(prefix="/feedback", tags=["feedback"])
 
 
 @router.post("/", status_code=201)
-async def submit_feedback(
+def submit_feedback(
     data: schemas.FeedbackCreate,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -24,7 +24,7 @@ async def submit_feedback(
 
 
 @router.get("/", response_model=list[schemas.FeedbackResponse])
-async def list_feedback(
+def list_feedback(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):

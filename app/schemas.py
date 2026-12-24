@@ -710,6 +710,13 @@ class HealthMetricsSyncResult(BaseModel):
     from_date: Optional[str] = None
     to_date: Optional[str] = None
     error: Optional[str] = None
+    # Set only when the sync was skipped because the last one was recent: nothing was fetched, and the
+    # fields below say what is stored (the same as GET /health/sync-status) and when it was last synced.
+    skipped: Optional[bool] = None
+    last_synced_at: Optional[str] = None
+    last_sleep_date: Optional[str] = None
+    last_daily_date: Optional[str] = None
+    has_data: Optional[bool] = None
 
 
 class HealthSyncStatus(BaseModel):

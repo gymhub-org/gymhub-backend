@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from .. import catalog, clock, models, set_metrics
@@ -82,74 +82,74 @@ def exercise_frequency(db: Session, user_id: str, muscle_id: Optional[str], days
     ]
 
 
+def _lifts_for_column(db: Session, user_id: str, column: str, now: datetime, since: Optional[datetime]) -> list:
+    """Best positive value of ``column`` per exercise, with the first day it was reached, aggregated in SQL.
+
+    Only the exercises that are charted in ``column`` (by tracking type) are considered. Returns
+    ``(exercise id, exercise name, muscle name, muscle id, best value, first date)`` rows.
+    """
+    value = getattr(models.ExerciseSet, column)
+    in_window = [models.Workout.user_id == user_id, models.Workout.start_time <= now]
+    if since is not None:
+        in_window.append(models.Workout.start_time >= since)
+    other_types = [t for t, (col, _) in set_metrics._METRICS.items() if col != column]
+    own_types = [t for t, (col, _) in set_metrics._METRICS.items() if col == column]
+    if column == set_metrics.metric_for(None)[0]:  # the default metric also takes unknown / missing types
+        charted = or_(models.Exercise.tracking_type.is_(None), models.Exercise.tracking_type.notin_(other_types))
+    else:
+        charted = models.Exercise.tracking_type.in_(own_types)
+    best = (
+        db.query(models.ExerciseSet.exercise_id.label("exercise_id"), func.max(value).label("best"))
+        .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
+        .filter(*in_window, value > 0)
+        .group_by(models.ExerciseSet.exercise_id)
+        .subquery()
+    )
+    return (
+        db.query(
+            models.Exercise.id, models.Exercise.name, models.Muscle.name, models.Muscle.id,
+            best.c.best, func.min(models.Workout.start_time),
+        )
+        .select_from(best)
+        .join(models.Exercise, models.Exercise.id == best.c.exercise_id)
+        .join(models.Muscle, models.Exercise.muscle_id == models.Muscle.id)
+        .join(models.ExerciseSet, (models.ExerciseSet.exercise_id == best.c.exercise_id) & (value == best.c.best))
+        .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
+        .filter(*in_window, charted)
+        .group_by(models.Exercise.id, models.Exercise.name, models.Muscle.name, models.Muscle.id, best.c.best)
+        .all()
+    )
+
+
 def max_lifts(db: Session, user_id: str, locale: str):
     """Maximum lift recorded for each exercise by the current user.
 
     Returns the max from the last 60 days; if no records exist in that window,
-    falls back to the all-time max.
+    falls back to the all-time max. The maxima are computed in SQL (one grouped query per metric column
+    and window); ``date`` is the first day the maximum was reached.
     """
     now = clock.utcnow()
     sixty_days_ago = now - timedelta(days=60)
 
-    results = (
-        db.query(
-            models.Exercise.id,
-            models.Exercise.name,
-            models.Exercise.tracking_type,
-            models.Muscle.name.label("muscle_name"),
-            models.Muscle.id.label("muscle_id"),
-            models.ExerciseSet.weight_kg,
-            models.ExerciseSet.reps,
-            models.ExerciseSet.duration_s,
-            models.Workout.start_time,
-        )
-        .join(models.ExerciseSet, models.Exercise.id == models.ExerciseSet.exercise_id)
-        .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
-        .join(models.Muscle, models.Exercise.muscle_id == models.Muscle.id)
-        .filter(models.Workout.user_id == user_id)
-        .filter(models.Workout.start_time <= now)
-        .all()
-    )
-
-    recent_max: dict = {}
-    all_time_max: dict = {}
-
-    for ex_id, ex_name, tracking_type, m_name, mu_id, weight_kg, reps, duration_s, start_time in results:
-        column, unit = set_metrics.metric_for(tracking_type)
-        current_max = {"weight_kg": weight_kg, "reps": reps, "duration_s": duration_s}[column]
-        if not current_max:
-            continue
-        current_max = float(current_max)
-
-        # Track all-time max
-        if ex_id not in all_time_max or current_max > all_time_max[ex_id]["max_value"]:
-            all_time_max[ex_id] = {
-                "exercise_id": ex_id,
-                "exercise_name": ex_name,
-                "muscle_name": m_name,
-                "muscle_id": mu_id,
-                "max_value": current_max,
-                "measurement": unit,
-                "metric": column,
-                "date": start_time,
-            }
-
-        # Track recent (last 60 days) max
-        if start_time >= sixty_days_ago:
-            if ex_id not in recent_max or current_max > recent_max[ex_id]["max_value"]:
-                recent_max[ex_id] = {
+    def lifts(since: Optional[datetime]) -> dict:
+        found: dict = {}
+        for column in sorted({col for col, _ in set_metrics._METRICS.values()}):
+            unit = next(u for col, u in set_metrics._METRICS.values() if col == column)
+            for ex_id, ex_name, m_name, mu_id, best, first in _lifts_for_column(db, user_id, column, now, since):
+                found[ex_id] = {
                     "exercise_id": ex_id,
                     "exercise_name": ex_name,
                     "muscle_name": m_name,
                     "muscle_id": mu_id,
-                    "max_value": current_max,
+                    "max_value": float(best),
                     "measurement": unit,
                     "metric": column,
-                    "date": start_time,
+                    "date": first,
                 }
+        return found
 
     # Prefer recent max; fallback to all-time if no recent records
-    max_lifts = {**all_time_max, **recent_max}
+    max_lifts = {**lifts(None), **lifts(sixty_days_ago)}
 
     names = catalog.display_names_by_id(
         db,

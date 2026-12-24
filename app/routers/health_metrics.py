@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import clock
+from ..config import settings
 from .. import auth, database, models, schemas
 from ..health import HealthProvider, SleepSession, get_health_provider
 
@@ -30,6 +31,17 @@ def _last_synced_date(db: Session, user_id: str, model) -> Optional[str]:
         .scalar()
     )
     return result  # "YYYY-MM-DD" or None
+
+
+def get_sync_status_for(db: Session, user_id: str) -> dict:
+    """The stored sync state of a user: last sleep date, last daily date and whether there is any data."""
+    last_sleep = _last_synced_date(db, user_id, models.SleepLog)
+    last_daily = _last_synced_date(db, user_id, models.DailyHealth)
+    return {
+        "last_sleep_date": last_sleep,
+        "last_daily_date": last_daily,
+        "has_data": bool(last_sleep or last_daily),
+    }
 
 
 _FULL_SYNC_DAYS = 365
@@ -169,7 +181,7 @@ def _sync_daily_range(
 
 
 @router.post("/sync", response_model=schemas.HealthMetricsSyncResult, response_model_exclude_none=True)
-async def sync_health_data(
+def sync_health_data(
     full: bool = Query(False, description="Force a full 365-day re-sync instead of incremental"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -189,22 +201,33 @@ async def sync_health_data(
     if provider is None or not provider.is_connected():
         return {"sleep_synced": 0, "days_synced": 0, "error": "Health provider not connected"}
 
+    interval = timedelta(minutes=settings.HEALTH_SYNC_MIN_INTERVAL_MINUTES)
+    last = user_tokens.health_last_synced_at
+    if not full and last is not None and interval and clock.utcnow() - last < interval:
+        status = get_sync_status_for(db, current_user.id)
+        return {"sleep_synced": 0, "days_synced": 0, "skipped": True, "last_synced_at": last.isoformat(), **status}
+
     from_date, to_date = _determine_sync_range(db, current_user.id, full=full)
     logger.info("Health sync for user %s: %s → %s", current_user.id, from_date, to_date)
 
     sleep_synced = 0
     days_synced = 0
+    failed = False
 
     try:
         sleep_synced = _sync_sleep_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
+        failed = True
         logger.error("Sleep sync failed: %s", e)
 
     try:
         days_synced = _sync_daily_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
+        failed = True
         logger.error("Daily sync failed: %s", e)
 
+    if not failed:  # a failed sync must not hold the next visit back
+        user_tokens.health_last_synced_at = clock.utcnow()
     db.commit()
     return {
         "sleep_synced": sleep_synced,
@@ -215,22 +238,16 @@ async def sync_health_data(
 
 
 @router.get("/sync-status", response_model=schemas.HealthSyncStatus)
-async def get_sync_status(
+def get_sync_status(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
 ):
     """Return the last synced date for sleep and daily data."""
-    last_sleep = _last_synced_date(db, current_user.id, models.SleepLog)
-    last_daily = _last_synced_date(db, current_user.id, models.DailyHealth)
-    return {
-        "last_sleep_date": last_sleep,
-        "last_daily_date": last_daily,
-        "has_data": bool(last_sleep or last_daily),
-    }
+    return get_sync_status_for(db, current_user.id)
 
 
 @router.get("/sleep", response_model=List[schemas.SleepLog])
-async def get_sleep_logs(
+def get_sleep_logs(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -250,7 +267,7 @@ async def get_sleep_logs(
 
 
 @router.get("/daily", response_model=List[schemas.DailyHealth])
-async def get_daily_health(
+def get_daily_health(
     days: int = Query(30, ge=1),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),

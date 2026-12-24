@@ -21,11 +21,16 @@ from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
 from . import messages  # noqa: E402
+from . import indexes  # noqa: E402
+from . import startup_lock  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Several workers run this module's startup sequence: one at a time (PostgreSQL advisory lock).
+_startup_lock = startup_lock.acquire(engine)
 
 Base.metadata.create_all(bind=engine)
 
@@ -56,6 +61,7 @@ _HEALTH_COLUMN_MIGRATIONS = [
     ("user_tokens", "health_refresh_token", "VARCHAR"),
     ("user_tokens", "health_token_expires_at", "TIMESTAMP"),
     ("user_tokens", "health_scopes", "VARCHAR"),
+    ("user_tokens", "health_last_synced_at", "TIMESTAMP"),
     ("sleep_logs", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
     ("sleep_logs", "external_id", "VARCHAR"),
     ("daily_health", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
@@ -198,6 +204,7 @@ with SessionLocal() as _seed_db:
 
 with engine.connect() as _catalog_conn:
     catalog.apply_catalog_migrations(_catalog_conn)
+    indexes.ensure_indexes(_catalog_conn)
 
 # Spanish names and steps of the library exercises (idempotent; does nothing until the library is imported)
 for _locale in catalog.SUPPORTED_LOCALES:
@@ -207,6 +214,8 @@ for _locale in catalog.SUPPORTED_LOCALES:
                 catalog.load_translations(_translation_db, _locale)
         except Exception:  # a translation problem must never keep the API from starting
             logging.getLogger(__name__).exception("could not load the %s catalog translations", _locale)
+
+startup_lock.release(_startup_lock)
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
