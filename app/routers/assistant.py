@@ -6,12 +6,13 @@ backend REST API like any other client, authenticated with the user's JWT.
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import auth, database, models, schemas
 from ..config import settings
 
@@ -52,7 +53,7 @@ async def save_message(
     db: Session = Depends(database.get_db),
 ):
     """Persist a chat message. A 'user' message also counts towards the rate limit."""
-    now = datetime.utcnow()
+    now = clock.utcnow()
     db.add(
         models.ChatMessage(
             user_id=current_user.id,
@@ -120,7 +121,7 @@ async def get_usage(
     if _is_root(current_user):
         return {"used": 0, "limit": None, "reset_at": None, "is_root": True}
 
-    now = datetime.utcnow()
+    now = clock.utcnow()
     window = timedelta(minutes=settings.CHAT_RATE_LIMIT_MINUTES)
     last = (
         db.query(models.ChatUsage)
@@ -175,7 +176,7 @@ async def save_memory(
     db: Session = Depends(database.get_db),
 ):
     """Upsert a memory fact by key for the user."""
-    now = datetime.utcnow()
+    now = clock.utcnow()
     existing = (
         db.query(models.ChatMemory)
         .filter(

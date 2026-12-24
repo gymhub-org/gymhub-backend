@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session
 
+from .. import clock
 from .. import calendar_utils, catalog, models, set_notation
 from ..set_values import normalize_set_value_piece
 from .google_calendar import build_workout_description
@@ -190,14 +191,14 @@ def _plan(db: Session, user: models.User, events: List[dict]) -> List[dict]:
 # ---- operations ---------------------------------------------------------------------------------------
 
 def backup(db: Session, service, user: models.User, calendar_id: str, directory, now: Optional[datetime] = None) -> Path:
-    now = now or datetime.utcnow()
+    now = now or clock.utcnow()
     events = _managed(_list_events(service, calendar_id), _workouts_by_event(db, user))
     saved = [{k: e.get(k) for k in ("id", "etag", "updated", "summary", "description")} for e in events]
     return _write(directory, BACKUP_PREFIX, now, {"calendar_id": calendar_id, "user_id": user.id, "events": saved})
 
 
 def dry_run(db: Session, service, user: models.User, calendar_id: str, directory, now: Optional[datetime] = None) -> dict:
-    now = now or datetime.utcnow()
+    now = now or clock.utcnow()
     plan = _plan(db, user, _list_events(service, calendar_id))
     report = {
         "calendar_id": calendar_id, "user_id": user.id, "events": plan,
@@ -215,7 +216,7 @@ def _is_http(err: Exception, status: int) -> bool:
 def apply(db: Session, service, user: models.User, calendar_id: str, directory, *, batch: int,
           now: Optional[datetime] = None) -> dict:
     """Write the standard description of up to ``batch`` changed events. See the module docstring."""
-    now = now or datetime.utcnow()
+    now = now or clock.utcnow()
     dry = _latest(directory, DRYRUN_PREFIX)
     if dry is None:
         raise RewriteRefused("no dry run found: run --dry-run first")

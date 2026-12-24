@@ -8,6 +8,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
+from .. import clock
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
 from ..health import get_health_provider
@@ -524,7 +525,7 @@ async def test_parse_calendar_events(
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     calendar_id = user_tokens.selected_calendar_id or "primary"
-    time_min = (datetime.utcnow() - timedelta(days=90)).isoformat() + "Z"
+    time_min = (clock.utcnow() - timedelta(days=90)).isoformat() + "Z"
 
     try:
         events = (
