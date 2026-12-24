@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import auth, catalog, database, models, schemas
+from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
 
 logger = logging.getLogger(__name__)
@@ -504,6 +504,7 @@ async def get_exercise_media(
 @router.post("/exercises/standardize")
 async def standardize_exercises(
     data: Dict[str, Any] = Body(...),
+    accept_language: Optional[str] = Header(None),
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db)
 ):
@@ -558,4 +559,11 @@ async def standardize_exercises(
                 print(f"Error updating calendar for workout {w.id}: {e}")
         db.commit()
 
-    return {"message": f"Successfully merged {len(exercise_ids)} exercises into '{standard_name}'. Updated {len(affected_workout_ids)} workouts."}
+    locale = messages.stated_locale(current_user.locale, accept_language)
+    return messages.message_fields(
+        "EXERCISES_MERGED",
+        locale,
+        merged=len(exercise_ids),
+        standard_name=standard_name,
+        workouts=len(affected_workout_ids),
+    )

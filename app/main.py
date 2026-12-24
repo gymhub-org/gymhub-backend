@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
 from fastapi import FastAPI  # noqa: E402
+from fastapi.exception_handlers import http_exception_handler  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse, Response  # noqa: E402
 from slowapi import Limiter, _rate_limit_exceeded_handler  # noqa: E402
@@ -17,6 +19,7 @@ from slowapi.util import get_remote_address  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
+from . import messages  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, users, weight, workout_health_sync, workouts  # noqa: E402
 
@@ -230,6 +233,24 @@ app.add_middleware(
 # disconnects propagating from the inner layers before they reach the error
 # middleware and uvicorn.
 app.add_middleware(SuppressClientDisconnectMiddleware)
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_with_code(request, exc):
+    """Add a stable ``code`` to the errors whose text is in ``app.messages``, in the request locale.
+
+    The ``detail`` field stays; it is rendered in the locale the request states (user's, else
+    ``Accept-Language``) and left as raised when it states none.
+    """
+    if isinstance(exc.detail, str):
+        code = messages.code_for_text(exc.detail)
+        if code:
+            locale = messages.request_locale(request)
+            detail = messages.render(code, locale) if locale else exc.detail
+            return JSONResponse(
+                status_code=exc.status_code, content={"detail": detail, "code": code}, headers=exc.headers
+            )
+    return await http_exception_handler(request, exc)
+
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
