@@ -58,6 +58,17 @@ class Exercise(ExerciseBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+class MuscleNamed(Muscle):
+    """A muscle inside a workout: ``name`` stays the stored name, ``display_name`` is in the request locale."""
+    display_name: Optional[str] = Field(None, description="Name in the request locale")
+
+
+class ExerciseNamed(Exercise):
+    """An exercise inside a workout, with names in the request locale next to the stored ones."""
+    display_name: Optional[str] = Field(None, description="Name in the request locale")
+    muscle: Optional[MuscleNamed] = Field(None, description="Details of the associated muscle group")
+
+
 class ExerciseEntry(Exercise):
     """An exercise as listed by ``GET /exercises``: the old fields plus its catalog identity."""
     slug: Optional[str] = Field(None, description="Stable identifier, never shown")
@@ -160,7 +171,7 @@ class ExerciseSet(ExerciseSetBase):
     weight_kg: Optional[float] = None
     duration_s: Optional[float] = None
     distance_m: Optional[float] = None
-    exercise: Optional[Exercise] = Field(None, description="Details of the associated exercise")
+    exercise: Optional[ExerciseNamed] = Field(None, description="Details of the associated exercise")
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -406,12 +417,16 @@ class ExerciseFrequency(BaseModel):
     exercise_name: str = Field(..., description="Name of the exercise")
     count: int = Field(..., description="Number of times the exercise was performed")
     muscle_name: str = Field(..., description="Name of the muscle group targeted")
+    exercise_display_name: Optional[str] = Field(None, description="Exercise name in the request locale")
+    muscle_display_name: Optional[str] = Field(None, description="Muscle name in the request locale")
 
 class MaxLift(BaseModel):
     """Schema for maximum lift records."""
     exercise_id: str
     exercise_name: str
     muscle_name: str
+    exercise_display_name: Optional[str] = Field(None, description="Exercise name in the request locale")
+    muscle_display_name: Optional[str] = Field(None, description="Muscle name in the request locale")
     max_value: float
     measurement: str
     metric: str = "weight_kg"
@@ -499,6 +514,7 @@ class MuscleBalancePoint(BaseModel):
     """Volume (kg) for a muscle group in a given ISO week."""
     week: str
     muscle: str
+    muscle_display_name: Optional[str] = Field(None, description="Muscle name in the request locale")
     volume: float
     sets: int = 0
 

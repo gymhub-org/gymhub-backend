@@ -35,7 +35,7 @@ Still open:
 - [x] Rename `routers/fitbit_sync.py` and `routers/fitbit_health.py` to
       `workout_health_sync.py` and `health_metrics.py` (URLs unchanged).
 - [ ] DB-level rename in a migration (the API already maps them): table `fitbit_data`
-      and model `FitbitData`, relationship `Workout.fitbit_data`, columns
+      and model `HealthData` (table `fitbit_data`), relationship `Workout.fitbit_data`, columns
       `fitbit_data.fitbit_log_id` and `sleep_logs.fitbit_log_id`, `user_tokens.fitbit_id` /
       `fitbit_access_token` / `fitbit_refresh_token`, and the `fitbit_legacy` provider value.
 

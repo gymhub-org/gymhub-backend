@@ -124,7 +124,7 @@ _activity_matches_any_workout = activity_matches_any_workout
 
 
 def _store_activity(
-    health_data: models.FitbitData,
+    health_data: models.HealthData,
     activity: HealthActivity,
     provider: HealthProvider,
     log_id: Optional[str],
@@ -143,11 +143,11 @@ def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
         return clock.utcnow() - timedelta(days=days)
     latest = (
         db.query(models.Workout.start_time)
-        .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
-            models.FitbitData.fitbit_log_id.isnot(None),
-            models.FitbitData.fitbit_log_id != "",
+            models.HealthData.fitbit_log_id.isnot(None),
+            models.HealthData.fitbit_log_id != "",
         )
         .order_by(models.Workout.start_time.desc())
         .first()
@@ -457,12 +457,12 @@ async def sync_health_to_workout(
         )
 
     health_data = (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == workout_id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == workout_id)
         .first()
     )
     if not health_data:
-        health_data = models.FitbitData(workout_id=workout_id)
+        health_data = models.HealthData(workout_id=workout_id)
         db.add(health_data)
 
     log_id_for_gps = activity.external_id or None
@@ -508,13 +508,13 @@ async def sync_gps_flags(
 
     skip_names = ("weights", "walk")
     candidates = (
-        db.query(models.FitbitData)
-        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
+        db.query(models.HealthData)
+        .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == current_user.id,
-            models.FitbitData.fitbit_log_id.isnot(None),
-            models.FitbitData.fitbit_log_id != "",
-            models.FitbitData.has_gps.is_(False),
+            models.HealthData.fitbit_log_id.isnot(None),
+            models.HealthData.fitbit_log_id != "",
+            models.HealthData.has_gps.is_(False),
         )
         .all()
     )

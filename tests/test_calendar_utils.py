@@ -330,7 +330,7 @@ def test_generate_calendar_description_with_fitbit():
     )
     db.add(workout)
     db.flush()
-    fitbit = models.FitbitData(
+    fitbit = models.HealthData(
         workout_id=workout.id,
         calories=400,
         heart_rate_avg=145,

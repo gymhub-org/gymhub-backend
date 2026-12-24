@@ -6,12 +6,12 @@ from .dto import HealthActivity
 
 
 def store_activity(
-    health_data: models.FitbitData,
+    health_data: models.HealthData,
     activity: HealthActivity,
     provider_name: str,
     log_id: Optional[str],
 ) -> None:
-    """Copy a provider activity into a ``FitbitData`` row (the table name is kept).
+    """Copy a provider activity into a ``HealthData`` row (the table name is kept).
 
     ``fitbit_log_id`` keeps holding the provider's activity id so existing dedup
     queries still work; ``external_id`` and ``provider`` are the neutral columns.

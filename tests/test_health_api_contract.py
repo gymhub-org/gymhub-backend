@@ -12,7 +12,7 @@ def _workout_with_health_data(db):
     db.add(workout)
     db.flush()
     db.add(
-        models.FitbitData(
+        models.HealthData(
             workout_id=workout.id,
             fitbit_log_id="LOG-1",
             external_id="LOG-1",

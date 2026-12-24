@@ -25,7 +25,7 @@ from ..health.workouts import is_weights_workout
 
 logger = logging.getLogger(__name__)
 
-CalendarPush = Callable[[Session, models.UserTokens, models.Workout, models.FitbitData], object]
+CalendarPush = Callable[[Session, models.UserTokens, models.Workout, models.HealthData], object]
 
 
 class BulkSyncFailure(Exception):
@@ -56,9 +56,9 @@ def resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool:
 
 
 def _unsynced_workouts(db: Session, user_id: str, cutoff: datetime) -> list[models.Workout]:
-    synced_with_logid = db.query(models.FitbitData.workout_id).filter(
-        models.FitbitData.fitbit_log_id.isnot(None),
-        models.FitbitData.fitbit_log_id != "",
+    synced_with_logid = db.query(models.HealthData.workout_id).filter(
+        models.HealthData.fitbit_log_id.isnot(None),
+        models.HealthData.fitbit_log_id != "",
     )
     return (
         db.query(models.Workout)
@@ -124,8 +124,8 @@ class _BulkRun:
         db = self.db
         existing_log_ids = {
             row[0]
-            for row in db.query(models.FitbitData.fitbit_log_id)
-            .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
+            for row in db.query(models.HealthData.fitbit_log_id)
+            .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
             .filter(models.Workout.user_id == self.user_id)
             .all()
             if row[0]
@@ -189,7 +189,7 @@ class _BulkRun:
             for workout, activity, _azm, log_id, has_gps in self.prepared:
                 health_data = workout.fitbit_data
                 if health_data is None:
-                    health_data = models.FitbitData(workout_id=workout.id)
+                    health_data = models.HealthData(workout_id=workout.id)
                     db.add(health_data)
                     workout.fitbit_data = health_data
                 store_activity(health_data, activity, self.provider.name, log_id)
@@ -238,13 +238,13 @@ class _BulkRun:
             .filter(
                 models.Workout.user_id == self.user_id,
                 models.Workout.google_event_id.isnot(None),
-                models.FitbitData.fitbit_log_id.isnot(None),
-                models.FitbitData.fitbit_log_id != "",
+                models.HealthData.fitbit_log_id.isnot(None),
+                models.HealthData.fitbit_log_id != "",
                 # Only Weights workouts were affected by the "Walk" bug
-                models.FitbitData.activity_name == "Weights",
-                models.FitbitData.calendar_fix_applied.is_(False),  # one-time guard
+                models.HealthData.activity_name == "Weights",
+                models.HealthData.calendar_fix_applied.is_(False),  # one-time guard
             )
-            .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+            .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         )
         if exclude_ids:
             query = query.filter(models.Workout.id.notin_(exclude_ids))
@@ -274,13 +274,13 @@ class _BulkRun:
             .options(joinedload(models.Workout.fitbit_data))
             .filter(
                 models.Workout.user_id == self.user_id,
-                models.FitbitData.fitbit_log_id.isnot(None),
-                models.FitbitData.fitbit_log_id != "",
-                models.FitbitData.activity_name.in_(["Walk", "Weights"]),
-                models.FitbitData.calories < 10,  # skip already-correct entries
+                models.HealthData.fitbit_log_id.isnot(None),
+                models.HealthData.fitbit_log_id != "",
+                models.HealthData.activity_name.in_(["Walk", "Weights"]),
+                models.HealthData.calories < 10,  # skip already-correct entries
                 models.Workout.start_time >= self.cutoff,
             )
-            .join(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+            .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
             .order_by(models.Workout.start_time.desc())
         )
         if exclude_ids:
