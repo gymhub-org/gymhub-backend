@@ -1,7 +1,6 @@
 import dataclasses
 import logging
 import time
-import uuid
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -17,10 +16,23 @@ from ..health import (
     get_health_provider,
 )
 from ..health.storage import store_activity
-from ..health_sync import BulkSyncFailure, resolve_has_gps, run_bulk_sync
+from ..health_sync import (
+    BulkSyncFailure,
+    CreateMissingFailure,
+    activity_matches_any_workout,
+    collect_pending_health_activities,
+    create_missing_workouts,
+    is_gym_activity,
+    resolve_activity_name,
+    resolve_has_gps,
+    run_bulk_sync,
+    should_skip_activity,
+)
 from ..health.workouts import is_weights_workout
 from ..services.cardio import record_cardio_set
 from ..services.google_calendar import update_google_calendar_event
+
+from ..sync_diagnostics import canonical_correlation_id
 
 logger = logging.getLogger(__name__)
 
@@ -46,17 +58,6 @@ _DEFAULT_SYNC_ERROR_MESSAGE = "The health provider request failed."
 
 def _sync_error_message(code: str) -> str:
     return _SYNC_ERROR_MESSAGES.get(code, _DEFAULT_SYNC_ERROR_MESSAGE)
-
-
-def _canonical_correlation_id(value: Optional[str]) -> str:
-    if value:
-        try:
-            parsed = uuid.UUID(value)
-            if parsed.version == 4 and str(parsed) == value:
-                return value
-        except (ValueError, AttributeError):
-            pass
-    return str(uuid.uuid4())
 
 
 def _sync_log(event: str, correlation_id: str, route: str, **fields) -> None:
@@ -115,68 +116,10 @@ def _persistence_failure() -> HealthProviderError:
     return HealthProviderError("database_persistence", "HEALTH_PERSISTENCE_FAILED", 500, True)
 
 
-def _is_gym_activity(activity: HealthActivity) -> bool:
-    """Returns True for Weights activities that map to a Calendar gym session."""
-    return "weights" in activity.name.lower()
-
-
-_RUN_ACTIVITY_TYPE_IDS = {90009, 90013}  # Run, Treadmill Run
-_RUN_NAMES = {"run", "running", "outdoor run", "treadmill", "jogging"}
-
-
-def _resolve_activity_name(activity: HealthActivity) -> str:
-    """Return a display name, resolving generic health provider types via heuristics.
-
-    Pixel Watch records outdoor runs as 'Workout' (activityTypeId 90013) with
-    hasGps=false when using Connected GPS (phone GPS). We detect it by activityTypeId
-    or by hasGps being True, so the name stored in DB is 'Run' not 'Workout'.
-    """
-    name = activity.name or "Actividad de salud"
-    type_id = activity.activity_type_id
-
-    if name.lower() in _RUN_NAMES:
-        return "Run"
-    if name.lower() == "workout" and (activity.has_gps or type_id in _RUN_ACTIVITY_TYPE_IDS):
-        return "Run"
-    return name
-
-
-def _should_skip_activity(activity: HealthActivity) -> bool:
-    """Returns True for activities that should not generate standalone workouts.
-
-    Walk: auto-tracked steps. Weights: synced from Calendar via bulk sync.
-    """
-    return activity.name.lower() in ("walk", "weights")
-
-
-def _activity_matches_any_workout(activity: HealthActivity, workouts: list) -> bool:
-    """Returns True if a health provider activity overlaps an existing DB workout by time.
-
-    Gym (weights): ±3 h window. Cardio: ±2 h window matched by activity name.
-    """
-    act_name = activity.name
-    act_start = activity.start_time
-    act_end = act_start + timedelta(milliseconds=activity.duration_ms)
-
-    if _is_gym_activity(activity):
-        for w in workouts:
-            if abs((act_start - w.start_time).total_seconds()) < 10800:
-                return True
-            mid = w.start_time + (w.end_time - w.start_time) / 2
-            if act_start <= mid <= act_end:
-                return True
-    else:
-        resolved_name = _resolve_activity_name(activity)
-        for w in workouts:
-            if abs((act_start - w.start_time).total_seconds()) < 7200:
-                fd = w.fitbit_data
-                if fd and fd.activity_name:
-                    stored = fd.activity_name.lower()
-                    if stored in (act_name.lower(), resolved_name.lower()):
-                        return True
-                elif w.title.lower() in (act_name.lower(), resolved_name.lower()):
-                    return True
-    return False
+_is_gym_activity = is_gym_activity
+_resolve_activity_name = resolve_activity_name
+_should_skip_activity = should_skip_activity
+_activity_matches_any_workout = activity_matches_any_workout
 
 
 def _store_activity(
@@ -191,64 +134,7 @@ def _store_activity(
 _resolve_has_gps = resolve_has_gps
 
 
-def _collect_pending_health_activities(
-    db: Session,
-    provider: HealthProvider,
-    user_id: str,
-    days: int,
-    *,
-    strict: bool = False,
-    correlation_id: Optional[str] = None,
-    processing_failures: Optional[list] = None,
-    cutoff: Optional[datetime] = None,
-) -> list:
-    """Return health provider activities from the last `days` with no matching GymHub workout.
-
-    Mirrors the detection used by sync-health-create-missing but performs no
-    writes, so it backs both the create endpoint and a read-only preview.
-    """
-    activities = provider.list_activities(
-        days,
-        strict=strict,
-        correlation_id=correlation_id,
-        processing_failures=processing_failures,
-        after=cutoff,
-    )
-    if not activities:
-        return []
-
-    now = datetime.utcnow()
-    cutoff = cutoff or now - timedelta(days=days)
-
-    existing_log_ids = {
-        fd[0]
-        for fd in db.query(models.FitbitData.fitbit_log_id)
-        .join(models.Workout, models.FitbitData.workout_id == models.Workout.id)
-        .filter(models.Workout.user_id == user_id)
-        .all()
-        if fd[0]
-    }
-    existing = (
-        db.query(models.Workout)
-        .options(joinedload(models.Workout.fitbit_data))
-        .filter(
-            models.Workout.user_id == user_id,
-            models.Workout.start_time >= cutoff,
-            models.Workout.start_time <= now,
-        )
-        .all()
-    )
-
-    pending = []
-    for activity in activities:
-        if _should_skip_activity(activity):
-            continue
-        if activity.external_id in existing_log_ids:
-            continue
-        if _activity_matches_any_workout(activity, existing):
-            continue
-        pending.append(activity)
-    return pending
+_collect_pending_health_activities = collect_pending_health_activities
 
 
 def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datetime:
@@ -330,7 +216,7 @@ async def sync_health_bulk(
     db: Session = Depends(database.get_db),
 ):
     """Sync health provider data for past workouts with safe stage-aware diagnostics."""
-    correlation_id = _canonical_correlation_id(x_correlation_id)
+    correlation_id = canonical_correlation_id(x_correlation_id)
     route = "sync_health_bulk"
     started_at = time.monotonic()
     _sync_log("health_sync.started", correlation_id, route)
@@ -421,7 +307,7 @@ async def sync_health_create_missing(
     db: Session = Depends(database.get_db),
 ):
     """Fetch recent health provider activities and create workouts for any without a DB match."""
-    correlation_id = _canonical_correlation_id(x_correlation_id)
+    correlation_id = canonical_correlation_id(x_correlation_id)
     route = "sync_health_create_missing"
     started_at = time.monotonic()
     _sync_log("health_sync.started", correlation_id, route)
@@ -466,72 +352,21 @@ async def sync_health_create_missing(
         _raise_sync_failure(failure, correlation_id, route, started_at)
     except Exception as error:
         db.rollback()
-        failure = _processing_failure("HEALTH_MATCHING_FAILED")
-        _sync_log(
-            "health_sync.failed",
-            correlation_id,
-            route,
-            stage=failure.stage,
-            code=failure.code,
-            http_status=500,
-            retryable=False,
-            exception_type=type(error).__name__,
-            duration_ms=round((time.monotonic() - started_at) * 1000),
-        )
-        detail = schemas.SyncErrorDetail(
-            stage=failure.stage,
-            code=failure.code,
-            message=_sync_error_message(failure.code),
-            correlation_id=correlation_id,
-            retryable=False,
-        )
-        raise HTTPException(status_code=500, detail=detail.model_dump()) from None
-
-    prepared = []
-    for activity in pending:
-        act_start = activity.start_time
-        act_end = act_start + timedelta(milliseconds=activity.duration_ms)
-        activity_name = _resolve_activity_name(activity)
-        new_log_id = activity.external_id
-        azm = activity.zone_minutes
-        try:
-            has_gps = _resolve_has_gps(provider, activity)
-        except HealthProviderError:
-            has_gps = False
-        prepared.append((activity, activity_name, act_start, act_end, new_log_id, azm, has_gps))
-
-    created_activities = []
-    try:
-        for activity, activity_name, act_start, act_end, new_log_id, azm, has_gps in prepared:
-            workout = models.Workout(
-                user_id=current_user.id,
-                start_time=act_start,
-                end_time=act_end,
-                title=activity_name,
-            )
-            db.add(workout)
-            db.flush()
-            health_data = models.FitbitData(workout_id=workout.id)
-            _store_activity(health_data, activity, provider, new_log_id)
-            health_data.activity_name = activity_name
-            health_data.has_gps = has_gps
-            db.add(health_data)
-            workout.fitbit_data = health_data
-            record_cardio_set(db, workout, health_data)
-            created_activities.append(
-                {"activity_name": activity_name, "date": act_start.strftime("%Y-%m-%d %H:%M")}
-            )
-        db.flush()
-        db.commit()
-    except Exception as error:
-        db.rollback()
         _raise_sync_failure(
-            _persistence_failure(),
+            _processing_failure("HEALTH_MATCHING_FAILED"),
             correlation_id,
             route,
             started_at,
             type(error).__name__,
         )
+
+    try:
+        created_activities = create_missing_workouts(db, current_user.id, provider, pending)
+    except CreateMissingFailure as failure:
+        _raise_sync_failure(
+            _persistence_failure(), correlation_id, route, started_at, failure.exception_type
+        )
+    prepared = created_activities
 
     failed = len(processing_failures)
     outcome = (
