@@ -51,6 +51,7 @@ class UserTokens(Base):
     health_refresh_token = Column(EncryptedString, nullable=True)
     health_token_expires_at = Column(DateTime, nullable=True)
     health_scopes = Column(String, nullable=True)
+    health_last_synced_at = Column(DateTime, nullable=True)  # last fully successful POST /health/sync (naive UTC)
 
     google_calendar_sync_token = Column(String, nullable=True)
 

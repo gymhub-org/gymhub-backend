@@ -57,6 +57,7 @@ _HEALTH_COLUMN_MIGRATIONS = [
     ("user_tokens", "health_refresh_token", "VARCHAR"),
     ("user_tokens", "health_token_expires_at", "TIMESTAMP"),
     ("user_tokens", "health_scopes", "VARCHAR"),
+    ("user_tokens", "health_last_synced_at", "TIMESTAMP"),
     ("sleep_logs", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
     ("sleep_logs", "external_id", "VARCHAR"),
     ("daily_health", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
