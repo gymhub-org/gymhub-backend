@@ -66,3 +66,29 @@ def test_other_users_workouts_do_not_count(db, lifter):
     db.commit()
     add_workout(db, other, ex, days_ago=3, kg=80)
     assert build_summary(db, user.id, 30, NOW)["workout_count"] == 0
+
+
+def test_every_chart_function_answers_for_a_user_without_workouts(db, lifter):
+    from app.analytics import charts
+
+    user, ex = lifter
+    assert charts.weight_progress(db, user.id, ex.id, 30) == []
+    assert charts.exercise_frequency(db, user.id, None, 30, "en") == []
+    assert charts.max_lifts(db, user.id, "en") == []
+    assert charts.volume_trend(db, user.id, 30) == []
+    assert charts.muscle_balance(db, user.id, 30, "en") == []
+    assert charts.session_durations(db, user.id, 30) == []
+    assert charts.exercise_history(db, user.id, ex.id) == []
+    weeks = charts.workout_frequency(db, user.id, 30)
+    assert weeks and all(w["count"] == 0 for w in weeks)
+
+
+def test_max_lifts_and_history_see_the_users_sets(db, lifter):
+    from app.analytics import charts
+
+    user, ex = lifter
+    add_workout(db, user, ex, days_ago=2, kg=60)
+    add_workout(db, user, ex, days_ago=1, kg=70)
+    lift = charts.max_lifts(db, user.id, "en")[0]
+    assert (lift["exercise_id"], lift["max_value"]) == (ex.id, 70.0)
+    assert [h["weight_kg"] for h in charts.exercise_history(db, user.id, ex.id)] == [70, 60]
