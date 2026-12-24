@@ -1,4 +1,5 @@
 """Fetch and cache the media of an exercise, protecting the API quota."""
+import asyncio
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -14,8 +15,12 @@ MEDIA_RETRY_WINDOW = timedelta(days=14)
 async def _fetch_and_store_media(exercise: models.Exercise, db: Session, now: datetime) -> None:
     """Look the media up and store it. A field changes only when the API returns a value."""
     muscle_name = exercise.muscle.name if exercise.muscle else None
-    v1, v2 = await fetch_youtube_videos(exercise.name, muscle_name)
-    img = await fetch_pexels_image(exercise.name, muscle_name)
+    # Independent APIs, each with its own timeout: ask both at once so the request waits for the slower
+    # one instead of for the sum of them.
+    (v1, v2), img = await asyncio.gather(
+        fetch_youtube_videos(exercise.name, muscle_name),
+        fetch_pexels_image(exercise.name, muscle_name),
+    )
     if v1:
         exercise.video_url_1 = v1
     if v2:
