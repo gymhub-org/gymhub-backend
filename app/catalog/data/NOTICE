@@ -1,0 +1,19 @@
+free-exercise-db.json
+=====================
+
+The exercise data in free-exercise-db.json comes from free-exercise-db:
+
+    https://github.com/yuhonas/free-exercise-db
+    (adapted by its author from wrkout/exercises.json, https://github.com/wrkout/exercises.json)
+
+Both projects release the exercise data under the Unlicense, a public-domain dedication
+("free and unencumbered software released into the public domain"). No attribution is legally
+required; it is given here as a courtesy. GymHub did not verify the upstream provenance of the
+texts independently.
+
+The file is a filtered copy pinned to one upstream commit (see its "header": commit, SHA-256 of the
+upstream file and of the filtered content). It keeps the categories strength, powerlifting,
+olympic weightlifting, strongman and cardio, and only the fields the catalog uses. Images and image
+paths are NOT included: the upstream README does not grant that the pictures are public domain.
+
+Refresh it only through scripts/refresh_free_exercise_db.py, in a reviewed pull request.

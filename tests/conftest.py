@@ -26,6 +26,25 @@ def fake_health_provider(monkeypatch):
     monkeypatch.setenv("HEALTH_PROVIDER", FakeHealthProvider.name)
 
 
+NO_NETWORK_MODULES = ("test_catalog", "test_free_exercise_db", "test_exercise_detail", "test_owner_mapping")
+
+
+@pytest.fixture(autouse=True)
+def catalog_tests_never_use_the_network(request, monkeypatch):
+    """The catalog works offline (spec 2.10): any attempt to open a connection fails these tests."""
+    if not request.module.__name__.startswith(NO_NETWORK_MODULES):
+        return
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the catalog tests must not use the network")
+
+    import socket
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+
+
 @pytest.fixture(params=["asyncio"])
 def anyio_backend(request):
     return request.param

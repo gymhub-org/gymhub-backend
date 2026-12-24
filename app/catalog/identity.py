@@ -109,6 +109,10 @@ def _exercise_slug(mapper, connection, target):
 
 @event.listens_for(models.Exercise, "after_insert")
 def _exercise_names(mapper, connection, target):
+    if target.source == "free-exercise-db":
+        # A library name is English: the Spanish name arrives with the translations (spec 2.4).
+        ensure_name(connection, "exercise_names", "exercise_id", target.id, "en", target.name, KIND_NAME)
+        return
     ensure_exercise_names(connection, target.id, target.name)
 
 
