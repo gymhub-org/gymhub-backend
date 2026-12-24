@@ -110,6 +110,38 @@ def test_max_lifts_use_the_recent_maximum_and_fall_back_to_the_all_time_one(db):
     assert got == {"old only": 100.0, "both": 80.0}
 
 
+def test_max_lifts_with_days_list_only_the_exercises_trained_in_that_window(db):
+    user = models.User(email="p@test.com", name="P")
+    muscle = models.Muscle(name="pecho")
+    db.add_all([user, muscle])
+    db.flush()
+    old_only = models.Exercise(name="old only", muscle_id=muscle.id, tracking_type="weight_reps")
+    both = models.Exercise(name="both", muscle_id=muscle.id, tracking_type="weight_reps")
+    db.add_all([old_only, both])
+    db.flush()
+    now = clock.utcnow()
+
+    def add(ex, days, kg):
+        w = models.Workout(user_id=user.id, title="w", start_time=now - timedelta(days=days),
+                           end_time=now - timedelta(days=days))
+        db.add(w)
+        db.flush()
+        db.add(models.ExerciseSet(workout_id=w.id, exercise_id=ex.id, value=str(kg), measurement="kg",
+                                  weight_kg=kg, reps=5, set_number=1))
+
+    add(old_only, 200, 100)
+    add(both, 200, 120)
+    add(both, 10, 80)
+    db.commit()
+
+    def listed(days):
+        return {r["exercise_name"]: r["max_value"] for r in charts.max_lifts(db, user.id, "en", days)}
+
+    assert listed(30) == {"both": 80.0}  # no all-time fallback: the picker offers what has sessions
+    assert listed(365) == {"old only": 100.0, "both": 120.0}  # the max inside the window
+    assert listed(5) == {}
+
+
 def reference_prs(db, user_id, start, end):
     def maxima(query):
         out = {}

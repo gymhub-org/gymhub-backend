@@ -121,11 +121,12 @@ def _lifts_for_column(db: Session, user_id: str, column: str, now: datetime, sin
     )
 
 
-def max_lifts(db: Session, user_id: str, locale: str):
+def max_lifts(db: Session, user_id: str, locale: str, days: Optional[int] = None):
     """Maximum lift recorded for each exercise by the current user.
 
-    Returns the max from the last 60 days; if no records exist in that window,
-    falls back to the all-time max. The maxima are computed in SQL (one grouped query per metric column
+    With ``days``, only the exercises trained in the last ``days`` days are listed, each with its max in
+    that window (what a picker of the selected period needs). Without it, the max from the last 60 days;
+    if no records exist in that window, falls back to the all-time max. The maxima are computed in SQL (one grouped query per metric column
     and window); ``date`` is the first day the maximum was reached.
     """
     now = clock.utcnow()
@@ -149,7 +150,10 @@ def max_lifts(db: Session, user_id: str, locale: str):
         return found
 
     # Prefer recent max; fallback to all-time if no recent records
-    max_lifts = {**lifts(None), **lifts(sixty_days_ago)}
+    if days is not None:
+        max_lifts = lifts(now - timedelta(days=days))
+    else:
+        max_lifts = {**lifts(None), **lifts(sixty_days_ago)}
 
     names = catalog.display_names_by_id(
         db,
