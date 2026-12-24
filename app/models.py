@@ -70,7 +70,7 @@ class Workout(Base):
 
     user = relationship("User", back_populates="workouts")
     exercise_sets = relationship("ExerciseSet", back_populates="workout", cascade="all, delete-orphan")
-    fitbit_data = relationship("FitbitData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
+    fitbit_data = relationship("HealthData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
 
 class Muscle(Base):
     """
@@ -188,9 +188,9 @@ class DailyHealth(Base):
     user = relationship("User")
 
 
-class FitbitData(Base):
+class HealthData(Base):
     """
-    SQLAlchemy model for storing Fitbit activity data associated with a workout.
+    SQLAlchemy model for the health provider activity data of a workout (the table keeps its legacy name, `fitbit_data`).
     """
     __tablename__ = "fitbit_data"
     id = Column(String, primary_key=True, default=generate_uuid)

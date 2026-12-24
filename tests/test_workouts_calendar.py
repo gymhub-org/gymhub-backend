@@ -252,8 +252,8 @@ async def test_update_workout_fitbit_weights(client, auth_headers, db):
     assert resp.status_code == 200
     db.expire_all()
     fitbit = (
-        db.query(models.FitbitData)
-        .filter(models.FitbitData.workout_id == workout.id)
+        db.query(models.HealthData)
+        .filter(models.HealthData.workout_id == workout.id)
         .first()
     )
     assert fitbit is not None
@@ -308,7 +308,7 @@ async def test_update_workout_fitbit_run_activity(client, auth_headers, db):
 
 @pytest.mark.anyio
 async def test_update_workout_fitbit_no_activity(client, auth_headers, db):
-    """When get_fitbit_activity returns None, update still succeeds without FitbitData."""
+    """When get_fitbit_activity returns None, update still succeeds without HealthData."""
     user = _get_user(db)
     _add_tokens(db, user.id, fitbit=True, google=False)
 
@@ -824,7 +824,7 @@ async def test_sync_all_cancelled_event_deletes_workout(client, auth_headers, db
 
 @pytest.mark.anyio
 async def test_sync_all_gymhub_event_creates_workout(client, auth_headers, db):
-    """A [GymHub]-tagged event with Fitbit data creates a workout and FitbitData record."""
+    """A [GymHub]-tagged event with Fitbit data creates a workout and HealthData record."""
     user = _get_user(db)
     _add_tokens(db, user.id, google=True)
 
@@ -954,7 +954,7 @@ async def test_cardio_pending_returns_workouts(client, auth_headers, db):
     )
     db.add(workout)
     db.flush()
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=workout.id,
         activity_name="Run",
         calories=450,
@@ -1033,7 +1033,7 @@ async def test_sync_cardio_to_calendar_already_synced(client, auth_headers, db):
     )
     db.add(workout)
     db.flush()
-    fd = models.FitbitData(workout_id=workout.id, activity_name="Run", calories=400, duration_ms=3600000)
+    fd = models.HealthData(workout_id=workout.id, activity_name="Run", calories=400, duration_ms=3600000)
     db.add(fd)
     db.commit()
 
@@ -1062,7 +1062,7 @@ async def test_sync_cardio_to_calendar_success(client, auth_headers, db):
     )
     db.add(workout)
     db.flush()
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=workout.id,
         activity_name="Run",
         calories=400,
@@ -1267,7 +1267,7 @@ async def test_sync_all_updates_existing_workout(client, auth_headers, db):
 
 
 # ---------------------------------------------------------------------------
-# sync_all — updates existing FitbitData (lines 738-760)
+# sync_all — updates existing HealthData (lines 738-760)
 # ---------------------------------------------------------------------------
 
 
@@ -1285,7 +1285,7 @@ async def test_sync_all_updates_existing_fitbit_data(client, auth_headers, db):
     )
     db.add(workout)
     db.flush()
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=workout.id, calories=100, heart_rate_avg=120, duration_ms=1800000
     )
     db.add(fd)
@@ -1332,7 +1332,7 @@ async def test_sync_all_updates_existing_fitbit_data(client, auth_headers, db):
     assert resp.status_code == 200
     db.expire_all()
     updated_fd = (
-        db.query(models.FitbitData).filter(models.FitbitData.workout_id == workout.id).first()
+        db.query(models.HealthData).filter(models.HealthData.workout_id == workout.id).first()
     )
     assert updated_fd.calories == 500
 
@@ -1438,7 +1438,7 @@ async def test_sync_cardio_to_calendar_insert_fails(client, auth_headers, db):
     )
     db.add(workout)
     db.flush()
-    fd = models.FitbitData(
+    fd = models.HealthData(
         workout_id=workout.id, activity_name="Run", calories=300, duration_ms=3600000
     )
     db.add(fd)

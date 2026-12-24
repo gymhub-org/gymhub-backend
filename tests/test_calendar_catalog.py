@@ -179,7 +179,7 @@ async def test_names_follow_the_locale_but_the_fixed_words_do_not(db, user, seed
     db.add(models.ExerciseSet(workout_id=workout.id, exercise_id=seeded["press banca"].id, value="80", measurement="kg", is_completed=True))
     db.commit()
     db.refresh(workout)
-    fitbit = models.FitbitData(workout_id=workout.id, calories=300, heart_rate_avg=120, duration_ms=3_600_000, activity_name="Weights", fitbit_log_id="1")
+    fitbit = models.HealthData(workout_id=workout.id, calories=300, heart_rate_avg=120, duration_ms=3_600_000, activity_name="Weights", fitbit_log_id="1")
     by_muscle = {"pecho": [seeded["press banca"]]}
     es = calendar_utils.generate_calendar_description(workout, fitbit, by_muscle, {}, display=_names(db, "es"))
     en = calendar_utils.generate_calendar_description(workout, fitbit, by_muscle, {}, display=_names(db, "en"))

@@ -68,9 +68,9 @@ def _compute_avg_duration(
         db.query(
             models.Workout.start_time,
             models.Workout.end_time,
-            models.FitbitData.duration_ms,
+            models.HealthData.duration_ms,
         )
-        .outerjoin(models.FitbitData, models.FitbitData.workout_id == models.Workout.id)
+        .outerjoin(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= period_start,
