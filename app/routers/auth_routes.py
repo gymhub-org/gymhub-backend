@@ -2,12 +2,12 @@ import logging
 from typing import Optional
 
 import requests
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from sqlalchemy.orm import Session
 
-from .. import auth, catalog, database, models, schemas
+from .. import auth, catalog, database, messages, models, schemas
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ async def google_auth(
         )
         raise HTTPException(
             status_code=400,
-            detail=f"Failed to exchange Google code: {google_response.text}",
+            detail="Could not exchange the Google code",
         )
 
     tokens = google_response.json()
@@ -148,10 +148,12 @@ async def refresh_access_token(
 
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(request: Request, response: Response):
     """Clear the refresh-token cookie to end the session."""
     auth.clear_refresh_cookie(response)
-    return {"message": "Sesión cerrada"}
+    return messages.message_fields(
+        "SESSION_CLOSED", messages.request_locale(request), "Sesión cerrada"
+    )
 
 
 @router.get("/me", response_model=schemas.User)

@@ -45,7 +45,9 @@ class BulkSyncResult:
     failed: int
     outcome: schemas.SyncOutcome
     issues: list[schemas.SyncIssue] = field(default_factory=list)
-    message: str = ""
+    calendar_updated: int = 0
+    repaired: int = 0
+    remaining: int = 0
 
 
 def resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool:
@@ -377,24 +379,16 @@ def _summarize(run: _BulkRun, total: int, cal_updated: int, repaired: int) -> Bu
         outcome = schemas.SyncOutcome.NO_DATA
 
     remaining = max(0, total - processed_total)
-    parts: list[str] = []
-    if prepared > 0:
-        parts.append(f"{prepared} emparejado(s)")
-        if cal_updated > 0:
-            parts.append(f"{cal_updated} actualizado(s) en Calendar")
-    if repaired > 0:
-        parts.append(f"{repaired} re-matcher(s) (nuevos datos)")
-    if not_found > 0:
-        parts.append(f"{not_found} sin match")
-    if failed > 0:
-        parts.append(f"{failed} con error")
-    if remaining > 0:
-        parts.append(f"{remaining} pendientes (rate limit)")
-    message = (
-        f"Sincronización de salud: {', '.join(parts)}." if parts else "Sincronización de salud completada."
-    )
     return BulkSyncResult(
-        synced=prepared, not_found=not_found, total=total, failed=failed, outcome=outcome, issues=issues, message=message
+        synced=prepared,
+        not_found=not_found,
+        total=total,
+        failed=failed,
+        outcome=outcome,
+        issues=issues,
+        calendar_updated=cal_updated,
+        repaired=repaired,
+        remaining=remaining,
     )
 
 

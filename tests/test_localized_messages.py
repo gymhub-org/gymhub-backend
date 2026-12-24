@@ -88,3 +88,71 @@ def test_a_text_is_matched_to_one_code_only():
     assert messages.code_for_text("Exercise with this name already exists") == "EXERCISE_NAME_TAKEN"
     assert messages.code_for_text("Usuario no encontrado") == "AUTH_USER_NOT_FOUND"
     assert messages.code_for_text("something else") is None
+
+
+async def test_the_rate_limit_answers_a_code_in_the_request_locale(client):
+    from app.main import app
+    from slowapi.errors import RateLimitExceeded
+    from slowapi.wrappers import Limit
+    from limits import parse
+    from starlette.requests import Request
+
+    handler = app.exception_handlers[RateLimitExceeded]
+    limit = Limit(parse("1/minute"), lambda *_: "k", None, False, None, None, None, 1, False)
+    app.state.limiter._inject_headers = lambda response, _limit: response  # no window state in this unit
+    for lang, text in (("es", "Demasiadas solicitudes"), ("en", "Too many requests")):
+        scope = {"type": "http", "headers": [(b"accept-language", lang.encode())], "state": {"view_rate_limit": None}, "app": app}
+        resp = handler(Request(scope), RateLimitExceeded(limit))
+        body = __import__("json").loads(resp.body)
+        assert resp.status_code == 429 and body["code"] == "RATE_LIMITED" and body["detail"].startswith(text)
+
+
+async def test_fixed_texts_that_the_ui_shows_are_translated(client, auth_headers):
+    es = {**auth_headers, "Accept-Language": "es"}
+    resp = await client.delete("/workouts/nope", headers=es)
+    assert resp.json() == {"detail": "Entrenamiento no encontrado", "code": "WORKOUT_NOT_FOUND"}
+    resp = await client.post("/auth/refresh", headers={"Accept-Language": "es"}, cookies={"refresh_token": "junk"})
+    assert resp.json() == {"detail": "Token inválido", "code": "AUTH_INVALID_TOKEN"}
+    resp = await client.post("/auth/refresh", headers={"Accept-Language": "en"}, cookies={"refresh_token": "junk"})
+    assert resp.json() == {"detail": "Invalid token", "code": "AUTH_INVALID_TOKEN"}
+
+
+async def test_logout_and_delete_answers_follow_the_locale(client, auth_headers, root_headers, db, sample_muscle):
+    out = (await client.post("/auth/logout", headers={"Accept-Language": "en"})).json()
+    assert out == {"message": "Signed out", "code": "SESSION_CLOSED"}
+    out = (await client.post("/auth/logout", headers={"Accept-Language": "es"})).json()
+    assert out["message"] == "Sesión cerrada"
+    resp = await client.delete(f"/muscles/{sample_muscle.id}", headers={**root_headers, "Accept-Language": "es"})
+    body = resp.json()
+    assert body["code"] == "MUSCLE_DELETED" and body["params"] == {"name": sample_muscle.name}
+    assert body["message"] == f"Grupo muscular '{sample_muscle.name}' eliminado"
+
+
+def test_summaries_are_built_from_counts_in_the_locale():
+    es = messages.health_sync_summary("es", 2, 1, 0, 1, 0, 0)
+    en = messages.health_sync_summary("en", 2, 1, 0, 1, 0, 0)
+    assert es["message"] == "Sincronización de salud: 2 emparejado(s), 1 actualizado(s) en Calendar, 1 sin coincidencia."
+    assert en["message"] == "Health sync: 2 matched, 1 updated in Calendar, 1 without a match."
+    assert messages.health_sync_summary("en", 0, 0, 0, 0, 0, 0)["code"] == "HEALTH_SYNC_NONE"
+    assert messages.health_create_summary("es", 3, 1)["message"] == (
+        "Sincronización de actividades de salud: 3 actividad(es) añadida(s) al calendario, 1 con error."
+    )
+    assert messages.health_create_summary("en", 0, 0)["message"] == "No new health activities found."
+    cal = messages.calendar_sync_summary("es", "incremental", 4, 1, 2)
+    assert cal["code"] == "CALENDAR_SYNC_INCREMENTAL" and "(1 entrenamientos huérfanos eliminados)" in cal["message"]
+    assert messages.calendar_sync_summary(None, "full", 4, 0, 0)["message"] == (
+        "Successfully synced 4 workouts from Google Calendar (full)"
+    )
+
+
+async def test_the_in_use_error_has_a_code_params_and_the_locale_text(client, root_headers, db, sample_muscle, sample_exercise, auth_headers):
+    from datetime import datetime
+    w = models.Workout(user_id=db.query(models.User).filter_by(email="user@test.com").one().id, start_time=datetime(2026, 1, 1), end_time=datetime(2026, 1, 1, 1), title="Push")
+    db.add(w)
+    db.flush()
+    db.add(models.ExerciseSet(workout_id=w.id, exercise_id=sample_exercise.id, value="50", measurement="kg"))
+    db.commit()
+    resp = await client.delete(f"/exercises/{sample_exercise.id}", headers={**root_headers, "Accept-Language": "es"})
+    body = resp.json()
+    assert resp.status_code == 409 and body["code"] == "EXERCISE_IN_USE"
+    assert body["detail"].startswith("El ejercicio ") and body["params"]["sets"] == 1

@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -212,7 +213,19 @@ for _locale in catalog.SUPPORTED_LOCALES:
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def _rate_limited(request, exc):
+    """The 429 of ``slowapi`` with a stable code and a text in the request locale."""
+    response = _rate_limit_exceeded_handler(request, exc)
+    text = messages.render("RATE_LIMITED", messages.request_locale(request) or "en")
+    body = {"detail": text, "code": "RATE_LIMITED"}
+    response.body = json.dumps(body).encode()
+    response.headers["content-length"] = str(len(response.body))
+    return response
+
+
+app.add_exception_handler(RateLimitExceeded, _rate_limited)
 
 # CORS configuration
 FRONTEND_URL = settings.FRONTEND_URL
@@ -244,6 +257,11 @@ async def http_exception_with_code(request, exc):
     The ``detail`` field stays; it is rendered in the locale the request states (user's, else
     ``Accept-Language``) and left as raised when it states none.
     """
+    if isinstance(exc, messages.CodedHTTPException):
+        locale = messages.request_locale(request)
+        content = messages.message_fields(exc.code, locale, exc.detail, **exc.params)
+        content = {"detail": content["message"], "code": exc.code, **({"params": exc.params} if exc.params else {})}
+        return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
     if isinstance(exc.detail, str):
         code = messages.code_for_text(exc.detail)
         if code:

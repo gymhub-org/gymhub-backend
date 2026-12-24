@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session, joinedload
 from .. import clock
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
-from ..locale import request_locale
+from .. import messages
+from ..locale import request_locale, stated_locale
 from .. import workouts as workout_domain
 from ..workouts import WorkoutRequestError
 from ..sync_diagnostics import canonical_correlation_id
@@ -102,7 +103,8 @@ async def create_calendar(
         new_cal = service.calendars().insert(body={"summary": name.strip()}).execute()
         return {"id": new_cal["id"], "summary": new_cal["summary"]}
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        raise HTTPException(status_code=500, detail=f"Failed to create calendar: {str(e)}")
+        logger.error("Could not create the Google Calendar: %s", e)
+        raise HTTPException(status_code=500, detail="Failed to create calendar")
 
 
 @router.get("/calendars", response_model=List[schemas.CalendarOption])
@@ -147,10 +149,10 @@ async def list_calendars(
                 status_code=401, detail="Google Calendar access denied — please re-authenticate"
             )
         logger.error("Google Calendar API error for %s: %s", current_user.email, e)
-        raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to fetch calendars")
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         logger.error("Error fetching calendars from Google API: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to fetch calendars")
 
 
 @router.post("/set-calendar", response_model=schemas.CalendarSelected)
@@ -158,6 +160,7 @@ async def set_calendar(
     calendar_id: str = Query(...),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Set the primary Google Calendar for syncing workouts."""
     user_tokens = (
@@ -172,7 +175,10 @@ async def set_calendar(
     user_tokens.selected_calendar_id = calendar_id
     db.commit()
     db.refresh(user_tokens)
-    return {"message": "Calendar updated", "selected_calendar_id": user_tokens.selected_calendar_id}
+    return {
+        **messages.message_fields("CALENDAR_UPDATED", locale, "Calendar updated"),
+        "selected_calendar_id": user_tokens.selected_calendar_id,
+    }
 
 
 @router.get("", response_model=List[schemas.Workout])
@@ -343,6 +349,7 @@ async def delete_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Delete a workout and its corresponding Google Calendar event."""
     db_workout = (
@@ -380,7 +387,7 @@ async def delete_workout(
 
     db.delete(db_workout)
     db.commit()
-    return {"message": "Workout deleted"}
+    return messages.message_fields("WORKOUT_DELETED", locale, "Workout deleted")
 
 
 @router.get("/test-parse", response_model=List[dict])
@@ -419,7 +426,8 @@ async def test_parse_calendar_events(
             .get("items", [])
         )
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        raise HTTPException(status_code=500, detail=f"Failed to fetch calendar events: {str(e)}")
+        logger.error("Error fetching calendar events: %s", e)
+        raise HTTPException(status_code=500, detail="Failed to fetch calendar events")
 
     results = []
     for event in events:
@@ -455,6 +463,7 @@ async def sync_all_from_calendar(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    stated: Optional[str] = Depends(stated_locale),
 ):
     """Synchronize all relevant workouts from Google Calendar for the current user."""
     correlation_id = canonical_correlation_id(x_correlation_id)
@@ -571,14 +580,9 @@ async def sync_all_from_calendar(
 
     db.commit()
     sync_type = "incremental" if is_incremental else "full"
-    msg = f"Successfully synced {processed_count} workouts from Google Calendar ({sync_type})"
-    if deleted_count > 0:
-        msg += f" (deleted {deleted_count} orphaned workouts)"
-    if kept_unchanged_count > 0:
-        msg += (
-            f" ({kept_unchanged_count} kept unchanged: "
-            "unrecognised exercise lines in the event)"
-        )
+    summary = messages.calendar_sync_summary(
+        stated, sync_type, processed_count, deleted_count, kept_unchanged_count
+    )
     _calendar_sync_log(
         "calendar_sync.completed",
         correlation_id,
@@ -587,7 +591,14 @@ async def sync_all_from_calendar(
         processed=processed_count,
         deleted=deleted_count,
     )
-    return {"message": msg, "correlation_id": correlation_id}
+    return {
+        **summary,
+        "correlation_id": correlation_id,
+        "sync_type": sync_type,
+        "processed": processed_count,
+        "deleted": deleted_count,
+        "kept_unchanged": kept_unchanged_count,
+    }
 
 
 @router.get("/cardio-pending", response_model=List[schemas.CardioPendingWorkout])

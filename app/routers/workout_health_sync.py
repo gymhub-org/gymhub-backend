@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from .. import clock
-from .. import auth, database, models, schemas
+from .. import auth, database, messages, models, schemas
+from ..locale import stated_locale
 from ..health import (
     HealthActivity,
     HealthProcessingError,
@@ -215,6 +216,7 @@ async def sync_health_bulk(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Sync health provider data for past workouts with safe stage-aware diagnostics."""
     correlation_id = canonical_correlation_id(x_correlation_id)
@@ -280,7 +282,18 @@ async def sync_health_bulk(
         outcome=summary.outcome,
         correlation_id=correlation_id,
         issues=summary.issues,
-        message=summary.message,
+        calendar_updated=summary.calendar_updated,
+        repaired=summary.repaired,
+        remaining=summary.remaining,
+        **messages.health_sync_summary(
+            locale,
+            summary.synced,
+            summary.calendar_updated,
+            summary.repaired,
+            summary.not_found,
+            summary.failed,
+            summary.remaining,
+        ),
     )
     _sync_log(
         "health_sync.completed",
@@ -306,6 +319,7 @@ async def sync_health_create_missing(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
 ):
     """Fetch recent health provider activities and create workouts for any without a DB match."""
     correlation_id = canonical_correlation_id(x_correlation_id)
@@ -389,12 +403,6 @@ async def sync_health_create_missing(
         if failed
         else []
     )
-    msg_parts: list[str] = []
-    if len(prepared) > 0:
-        msg_parts.append(f"{len(prepared)} actividad(es) añadida(s) al calendario")
-    if failed > 0:
-        msg_parts.append(f"{failed} con error")
-    message = f"Sincronización de actividades de salud: {', '.join(msg_parts)}." if msg_parts else "No se encontraron actividades de salud nuevas."
     result = schemas.HealthCreateMissingResponse(
         created=len(prepared),
         created_activities=created_activities,
@@ -402,7 +410,7 @@ async def sync_health_create_missing(
         outcome=outcome,
         correlation_id=correlation_id,
         issues=issues,
-        message=message,
+        **messages.health_create_summary(locale, len(prepared), failed),
     )
     _sync_log(
         "health_sync.completed",

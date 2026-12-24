@@ -64,7 +64,7 @@ def test_a_matched_workout_is_stored_and_pushed_to_the_calendar(db, user):
     db.refresh(w)
     assert (result.synced, result.outcome) == (1, schemas.SyncOutcome.SUCCESS)
     assert w.fitbit_data.fitbit_log_id == "L1" and w.fitbit_data.activity_name == "Weights" and w.fitbit_data.calories == 250
-    assert push.call_count == 1 and "1 emparejado(s)" in result.message and "1 actualizado(s) en Calendar" in result.message
+    assert push.call_count == 1 and result.synced == 1 and result.calendar_updated == 1
 
 
 def test_no_activity_found_counts_not_found_and_resets_a_stale_walk(db, user):
@@ -92,7 +92,7 @@ def test_a_rate_limit_stops_the_run_and_reports_a_retryable_issue(db, user):
     result, _ = run(db, user, provider(find=lambda *a, **k: (_ for _ in ()).throw(err)))
     assert result.outcome == schemas.SyncOutcome.PARTIAL
     assert [(i.code, i.retryable) for i in result.issues] == [("GOOGLE_HEALTH_RATE_LIMITED", True)]
-    assert "2 pendientes (rate limit)" in result.message
+    assert result.remaining == 2
 
 
 def test_a_processing_error_counts_as_failed_without_stopping(db, user):
@@ -135,7 +135,7 @@ def test_no_calendar_calls_without_a_selected_calendar(db, user):
     tokens(db, user, calendar=False)
     workout(db, user)
     result, push = run(db, user, provider(activity()))
-    assert result.synced == 1 and push.call_count == 0 and "Calendar" not in result.message
+    assert result.synced == 1 and push.call_count == 0 and result.calendar_updated == 0
 
 
 def test_a_stale_walk_with_no_calories_is_rematched_to_the_right_activity(db, user):
@@ -144,7 +144,7 @@ def test_a_stale_walk_with_no_calories_is_rematched_to_the_right_activity(db, us
     result, push = run(db, user, provider(activity("RIGHT", "Weights", 280)))
     db.refresh(w)
     assert w.fitbit_data.fitbit_log_id == "RIGHT" and w.fitbit_data.activity_name == "Weights" and w.fitbit_data.calories == 280
-    assert "1 re-matcher(s) (nuevos datos)" in result.message and push.call_count >= 1
+    assert result.repaired == 1 and push.call_count >= 1
 
 
 def test_a_rematch_to_the_same_activity_changes_nothing(db, user):
@@ -152,7 +152,7 @@ def test_a_rematch_to_the_same_activity_changes_nothing(db, user):
     w = workout(db, user, hours_ago=40, log_id="SAME", name="Walk", calories=0, event="old")
     result, _ = run(db, user, provider(activity("SAME", "Weights", 280)))
     db.refresh(w)
-    assert w.fitbit_data.activity_name == "Walk" and "re-matcher" not in result.message
+    assert w.fitbit_data.activity_name == "Walk" and result.repaired == 0
 
 
 # --- create missing + shared diagnostics --------------------------------------------------------
