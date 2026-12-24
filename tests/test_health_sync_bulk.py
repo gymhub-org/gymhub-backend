@@ -153,3 +153,58 @@ def test_a_rematch_to_the_same_activity_changes_nothing(db, user):
     result, _ = run(db, user, provider(activity("SAME", "Weights", 280)))
     db.refresh(w)
     assert w.fitbit_data.activity_name == "Walk" and "re-matcher" not in result.message
+
+
+# --- create missing + shared diagnostics --------------------------------------------------------
+
+import uuid  # noqa: E402
+
+from app.health_sync import CreateMissingFailure, create_missing_workouts  # noqa: E402
+from app.sync_diagnostics import canonical_correlation_id  # noqa: E402
+
+
+def test_the_correlation_id_is_kept_only_when_it_is_a_canonical_uuid4():
+    good = str(uuid.uuid4())
+    assert canonical_correlation_id(good) == good
+    for bad in (None, "", "abc", str(uuid.uuid1()), good.upper()):
+        replaced = canonical_correlation_id(bad)
+        assert replaced != bad and uuid.UUID(replaced).version == 4
+
+
+def test_create_missing_creates_workout_health_data_and_cardio_set(db, user):
+    muscle = models.Muscle(name="cardio", kind="cardio")
+    db.add(muscle)
+    db.flush()
+    db.add(models.Exercise(name="cardio", muscle_id=muscle.id, tracking_type="cardio"))
+    db.commit()
+    run_ = HealthActivity("R1", "Run", datetime(2026, 6, 1, 8, 0), duration_ms=1800000, calories=300, distance_km=5.0)
+    created = create_missing_workouts(db, user.id, provider(None), [run_])
+    w = db.query(models.Workout).filter_by(user_id=user.id).one()
+    assert created == [{"activity_name": "Run", "date": "2026-06-01 08:00"}]
+    assert w.title == "Run" and w.end_time == datetime(2026, 6, 1, 8, 30)
+    assert w.fitbit_data.fitbit_log_id == "R1" and w.fitbit_data.provider == "google_health"
+    assert db.query(models.ExerciseSet).filter_by(workout_id=w.id).count() == 1
+
+
+def test_a_failing_gps_probe_only_clears_the_gps_flag(db, user):
+    prov = provider(None)
+    prov.reports_gps_in_listing = False
+    prov.has_gps.side_effect = HealthProviderError("health_api", "GOOGLE_HEALTH_UNAVAILABLE", 503, True)
+    create_missing_workouts(db, user.id, prov, [HealthActivity("R2", "Run", datetime(2026, 6, 2, 8, 0), duration_ms=60000)])
+    assert db.query(models.Workout).one().fitbit_data.has_gps is False
+
+
+def test_a_save_failure_rolls_back_and_raises(db, user):
+    db.commit()
+    bad = HealthActivity("R3", "Run", datetime(2026, 6, 3, 8, 0), duration_ms=60000)
+    with patch_flush(db):
+        with pytest.raises(CreateMissingFailure) as err:
+            create_missing_workouts(db, user.id, provider(None), [bad])
+    assert err.value.exception_type == "RuntimeError"
+    assert db.query(models.Workout).count() == 0
+
+
+def patch_flush(db):
+    from unittest.mock import patch
+
+    return patch.object(db, "flush", side_effect=RuntimeError("boom"))
