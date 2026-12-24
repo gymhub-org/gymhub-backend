@@ -2,7 +2,7 @@ import pytest
 from datetime import datetime, timedelta
 
 from app import models
-from app.routers.analytics import _parse_exercise_value
+from app.analytics import parse_exercise_value as _parse_exercise_value
 
 
 # ---------------------------------------------------------------------------
