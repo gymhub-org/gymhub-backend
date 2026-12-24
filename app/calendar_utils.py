@@ -79,8 +79,8 @@ def has_workout_format(db: Session, description: str) -> bool:
     """
     if " - " not in description:
         return False
-    lowered = description.lower()
-    if any(name.lower() in lowered for (name,) in db.query(models.Muscle.name)):
+    lowered = catalog.fold(description)
+    if any(catalog.fold(name) in lowered for (name,) in db.query(models.Muscle.name)):
         return True
     known = catalog.muscle_vocabulary(db) | _leg_group_words()
     return any(word in known for word in catalog.normalize(description).split())
