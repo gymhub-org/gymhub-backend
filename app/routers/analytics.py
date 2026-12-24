@@ -39,6 +39,9 @@ def get_exercise_frequency(
 
 @router.get("/max-lifts", response_model=List[schemas.MaxLift])
 def get_max_lifts(
+    days: Optional[int] = Query(
+        None, ge=1, le=MAX_DAYS, description="Only list exercises trained in the last N days"
+    ),
     current_user: models.User = Depends(auth.get_current_user),
     locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
@@ -46,9 +49,10 @@ def get_max_lifts(
     """Maximum lift recorded for each exercise by the current user.
 
     Returns the max from the last 60 days; if no records exist in that window,
-    falls back to the all-time max.
+    falls back to the all-time max. With ``days``, only exercises trained in that window are returned,
+    each with its max inside it.
     """
-    return charts.max_lifts(db, current_user.id, locale)
+    return charts.max_lifts(db, current_user.id, locale, days)
 
 
 @router.get("/summary", response_model=schemas.AnalyticsSummary)
