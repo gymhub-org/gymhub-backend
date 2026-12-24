@@ -43,7 +43,7 @@ def _exercise_entries(
 
 
 @router.get("/muscles", response_model=List[schemas.MuscleEntry])
-async def get_muscles(
+def get_muscles(
     lang: Optional[str] = None,
     accept_language: Optional[str] = Header(None),
     db: Session = Depends(database.get_db),
@@ -62,7 +62,7 @@ async def get_muscles(
 
 
 @router.post("/muscles", response_model=schemas.Muscle, **DEPRECATED_WRITE)
-async def create_muscle(
+def create_muscle(
     muscle: schemas.MuscleCreate,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
@@ -86,7 +86,7 @@ async def create_muscle(
 
 
 @router.put("/muscles/{muscle_id}", response_model=schemas.Muscle, **DEPRECATED_WRITE)
-async def update_muscle(
+def update_muscle(
     muscle_id: str,
     data: schemas.MuscleUpdate,
     current_user: models.User = Depends(auth.get_current_root_user),
@@ -140,7 +140,7 @@ def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], label: st
 
 
 @router.delete("/muscles/{muscle_id}", **DEPRECATED_WRITE)
-async def delete_muscle(
+def delete_muscle(
     muscle_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
@@ -162,7 +162,7 @@ async def delete_muscle(
 
 
 @router.put("/exercises/{exercise_id}", response_model=schemas.Exercise, **DEPRECATED_WRITE)
-async def update_exercise(
+def update_exercise(
     exercise_id: str,
     data: schemas.ExerciseUpdate,
     current_user: models.User = Depends(auth.get_current_root_user),
@@ -191,7 +191,7 @@ async def update_exercise(
 
 
 @router.delete("/exercises/{exercise_id}", **DEPRECATED_WRITE)
-async def delete_exercise(
+def delete_exercise(
     exercise_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
@@ -207,7 +207,7 @@ async def delete_exercise(
 
 
 @router.get("/exercises", response_model=List[schemas.ExerciseEntry])
-async def get_exercises(
+def get_exercises(
     muscle_id: Optional[str] = None,
     lang: Optional[str] = None,
     accept_language: Optional[str] = Header(None),
@@ -227,7 +227,7 @@ async def get_exercises(
 
 
 @router.get("/exercises/search", response_model=schemas.ExerciseSearchPage)
-async def search_exercises(
+def search_exercises(
     q: str = Query("", max_length=200, description="Words of a name or alias, any language; empty browses"),
     muscle: Optional[str] = Query(None, description="Muscle id or name"),
     equipment: Optional[str] = Query(None, max_length=50, description="Library equipment code, e.g. barbell"),
@@ -266,7 +266,7 @@ async def search_exercises(
 
 
 @router.get("/exercises/resolve", response_model=schemas.ExerciseResolution, response_model_exclude_none=True)
-async def resolve_exercise(
+def resolve_exercise(
     text: str = Query(..., min_length=1, max_length=200),
     muscle: Optional[str] = Query(None, description="Muscle id or name that narrows several matches"),
     lang: Optional[str] = None,
@@ -297,7 +297,7 @@ async def resolve_exercise(
     return {"status": result.status}
 
 @router.post("/exercises", response_model=schemas.Exercise, **DEPRECATED_WRITE)
-async def create_exercise(
+def create_exercise(
     exercise: schemas.ExerciseCreate,
     current_user: models.User = Depends(auth.get_current_root_user), # Restricted to root users
     db: Session = Depends(database.get_db)
@@ -322,7 +322,7 @@ async def create_exercise(
     return db_exercise
 
 @router.get("/exercises/unique", response_model=List[dict])
-async def get_unique_exercises(
+def get_unique_exercises(
     current_user: models.User = Depends(auth.get_current_user),
     locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db)
@@ -334,7 +334,7 @@ async def get_unique_exercises(
     return exercise_admin.list_unique_exercises(db, include_pending, locale)
 
 @router.get("/exercises/pending", response_model=List[schemas.PendingExercise])
-async def list_pending_exercises(
+def list_pending_exercises(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
@@ -346,7 +346,7 @@ async def list_pending_exercises(
     return exercise_admin.list_pending(db)
 
 @router.post("/exercises/{exercise_id}/approve", response_model=schemas.Exercise)
-async def approve_pending_exercise(
+def approve_pending_exercise(
     exercise_id: str,
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
@@ -363,7 +363,7 @@ async def approve_pending_exercise(
 
 
 @router.post("/exercises/cleanup-unused")
-async def cleanup_unused_exercises(
+def cleanup_unused_exercises(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
@@ -374,7 +374,7 @@ async def cleanup_unused_exercises(
 
 
 @router.post("/exercises/reset-all", response_model=dict, **DEPRECATED_WRITE)
-async def reset_all_data(
+def reset_all_data(
     current_user: models.User = Depends(auth.get_current_root_user),
     db: Session = Depends(database.get_db),
 ):
@@ -385,7 +385,7 @@ async def reset_all_data(
 
 
 @router.get("/exercises/{exercise_id}", response_model=schemas.ExerciseDetail)
-async def get_exercise_detail(
+def get_exercise_detail(
     exercise_id: str,
     lang: Optional[str] = None,
     accept_language: Optional[str] = Header(None),
@@ -431,7 +431,7 @@ async def get_exercise_media(
 
 
 @router.post("/exercises/standardize")
-async def standardize_exercises(
+def standardize_exercises(
     data: Dict[str, Any] = Body(...),
     accept_language: Optional[str] = Header(None),
     current_user: models.User = Depends(auth.get_current_root_user),

@@ -47,6 +47,11 @@ class Settings:
         self.CHAT_RATE_LIMIT_MINUTES: int = _env_int("CHAT_RATE_LIMIT_MINUTES", 2 * 60)
         # Number of recent messages returned as chat history.
         self.CHAT_HISTORY_LIMIT: int = _env_int("CHAT_HISTORY_LIMIT", 10)
+        # Connections each worker process may hold: DB_POOL_SIZE kept open plus DB_MAX_OVERFLOW extra
+        # under load. Total across workers = WEB_CONCURRENCY x (size + overflow); keep it under the
+        # server's max_connections (PostgreSQL default 100).
+        self.DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
+        self.DB_MAX_OVERFLOW: int = _env_int("DB_MAX_OVERFLOW", 10)
 
         # --- Root / admin ---
         # Emails always treated as root (exempt from the chat rate limit).
