@@ -310,7 +310,7 @@ async def get_exercises(
     Accessible only by authenticated users. ``display_name`` is in the locale of ``?lang=``,
     else the user's locale, else ``Accept-Language``, else ``en``.
     """
-    query = db.query(models.Exercise).outerjoin(models.Muscle)
+    query = db.query(models.Exercise).outerjoin(models.Muscle).filter(catalog.not_pending())
     if muscle_id:
         query = query.filter(models.Exercise.muscle_id == muscle_id)
     locale = catalog.resolve_locale(lang, current_user.locale, accept_language)
@@ -388,8 +388,10 @@ async def get_unique_exercises(
         )
         .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
         .group_by(models.Exercise.id)
-        .all()
     )
+    if not (current_user.is_root == 1 or current_user.email in os.getenv("ROOT_EMAILS", "").split(",")):
+        rows = rows.filter(catalog.not_pending())  # other users' raw Calendar text is root's to see
+    rows = rows.all()
     return [
         {
             "id": ex.id,
@@ -400,6 +402,55 @@ async def get_unique_exercises(
         }
         for ex, count in rows
     ]
+
+@router.get("/exercises/pending", response_model=List[schemas.PendingExercise])
+async def list_pending_exercises(
+    current_user: models.User = Depends(auth.get_current_root_user),
+    db: Session = Depends(database.get_db),
+):
+    """Root-only: the unknown exercise names Calendar syncs met, with how much they are used.
+
+    Root approves one (``POST /exercises/{id}/approve``) or merges it into a library exercise
+    (``POST /exercises/standardize``).
+    """
+    rows = (
+        db.query(
+            models.Exercise,
+            func.count(models.ExerciseSet.id),
+            func.count(func.distinct(models.Workout.user_id)),
+        )
+        .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
+        .outerjoin(models.Workout, models.Workout.id == models.ExerciseSet.workout_id)
+        .filter(models.Exercise.status == "pending")
+        .group_by(models.Exercise.id)
+        .order_by(models.Exercise.name)
+        .all()
+    )
+    return [
+        schemas.PendingExercise(
+            id=ex.id, name=ex.name, muscle_id=ex.muscle_id,
+            muscle_name=ex.muscle.name if ex.muscle else None, sets=sets, users=users,
+        )
+        for ex, sets, users in rows
+    ]
+
+
+@router.post("/exercises/{exercise_id}/approve", response_model=schemas.Exercise)
+async def approve_pending_exercise(
+    exercise_id: str,
+    current_user: models.User = Depends(auth.get_current_root_user),
+    db: Session = Depends(database.get_db),
+):
+    """Root-only: a pending exercise becomes an active custom one (its sets are untouched)."""
+    exercise = db.get(models.Exercise, exercise_id)
+    if exercise is None:
+        raise HTTPException(status_code=404, detail="Exercise not found")
+    if not catalog.approve_pending(db, exercise):
+        raise HTTPException(status_code=409, detail="Exercise is not pending")
+    db.commit()
+    db.refresh(exercise)
+    return exercise
+
 
 @router.post("/exercises/cleanup-unused")
 async def cleanup_unused_exercises(

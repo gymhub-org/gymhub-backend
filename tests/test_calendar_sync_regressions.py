@@ -10,6 +10,7 @@ import pytest
 from googleapiclient.errors import HttpError as GHttpError
 
 from app import models
+from app.catalog.models import ExerciseName
 
 
 def _user(db):
@@ -291,10 +292,10 @@ async def _resync(client, headers, event):
 
 
 @pytest.mark.anyio
-async def test_resync_with_unknown_exercise_line_keeps_existing_sets(
+async def test_resync_with_unknown_exercise_lines_attaches_them_to_pending_exercises(
     client, auth_headers, db
 ):
-    """Non-root: an unrecognised line must not make the sync drop stored sets."""
+    """An unknown exercise name is never lost: its sets go to a pending exercise (catalog 3a)."""
     user = _user(db)
     _connect_calendar(db, user.id)
     bench, fly = _catalog(db)
@@ -304,7 +305,9 @@ async def test_resync_with_unknown_exercise_line_keeps_existing_sets(
     resp = await _resync(client, auth_headers, _event("evt-1", description))
 
     assert resp.status_code == 200
-    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+    assert _sets_of(db, workout.id) == [("aperturass", "20"), ("cruces", "15"), ("press banca", "80")]
+    pending = db.query(models.Exercise).filter(models.Exercise.status == "pending").all()
+    assert sorted(e.name for e in pending) == ["aperturass", "cruces"]
 
 
 @pytest.mark.anyio
@@ -356,6 +359,15 @@ async def test_resync_reports_workouts_kept_unchanged_because_of_unrecognised_li
     _connect_calendar(db, user.id)
     bench, _ = _catalog(db)
     _workout_with_sets(db, user.id, "evt-1", [(bench, "80")])
+    # an exercise name that matches two exercises of the muscle cannot be placed: the line is
+    # skipped and the stored sets are kept
+    pecho = db.query(models.Muscle).filter(models.Muscle.name == "pecho").one()
+    for n in (1, 2):
+        twin = models.Exercise(name=f"cruces {n}", muscle_id=pecho.id)
+        db.add(twin)
+        db.flush()
+        db.add(ExerciseName(exercise_id=twin.id, locale="es", name="Cruces", normalized="cruces", kind="alias"))
+    db.commit()
     description = "[GymHub]\nPecho - Press banca 80kg\nPecho - Cruces 15kg"
 
     resp = await _resync(client, auth_headers, _event("evt-1", description))

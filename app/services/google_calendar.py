@@ -84,7 +84,7 @@ def build_workout_description(
         for ex in (
             db.query(models.Exercise)
             .options(joinedload(models.Exercise.muscle))
-            .filter(models.Exercise.muscle_id.in_(muscle_ids))
+            .filter(models.Exercise.muscle_id.in_(muscle_ids), catalog.not_pending())
             .all()
         ):
             exercises_by_muscle.setdefault(ex.muscle.name.lower(), []).append(ex)
