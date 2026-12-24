@@ -51,6 +51,7 @@ _COLUMN_MIGRATIONS = [
     ("exercises", "media_fetched_at", "TIMESTAMP"),
     ("users", "height_cm", "FLOAT"),
     ("chat_usage", "window_start", "TIMESTAMP"),
+    ("chat_messages", "cards", "JSON"),
     ("fitbit_data", "calendar_fix_applied", "BOOLEAN"),
 ]
 

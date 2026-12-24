@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, text
+from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, text
 from sqlalchemy.orm import column_property, relationship
 import uuid
 from . import clock
@@ -274,6 +274,8 @@ class ChatMessage(Base):
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     role = Column(String, nullable=False)
     content = Column(String, nullable=False)
+    # Opaque card envelopes of an assistant message (nullable; the AI server owns their schema).
+    cards = Column(JSON, nullable=True)
     created_at = Column(DateTime, nullable=False, default=clock.utcnow)
     __table_args__ = (Index("ix_chat_messages_user_created", "user_id", "created_at"),)
 
