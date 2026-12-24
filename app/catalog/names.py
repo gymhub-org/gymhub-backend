@@ -180,3 +180,42 @@ def display_names(db: Session, items: Iterable[Item], locale: str) -> dict[str, 
 def display_name(db: Session, item: Item, locale: str) -> str:
     """Name of one exercise or muscle for ``locale``, falling back to ``en`` and then ``name``."""
     return display_names(db, [item], locale)[item.id]
+
+
+def annotate_display_names(db: Session, items: Iterable[Item], locale: str) -> None:
+    """Set ``display_name`` on each exercise or muscle (an attribute of the instance, not a column).
+
+    Response schemas read it, so a route can return ORM objects and still answer names in the request
+    locale.
+    """
+    items = list(items)
+    names = display_names(db, items, locale)
+    for item in items:
+        item.display_name = names[item.id]
+
+
+def annotate_workouts(db: Session, workouts: Iterable[models.Workout], locale: str) -> None:
+    """``annotate_display_names`` for every exercise and muscle used by the sets of ``workouts``."""
+    found: dict[str, Item] = {}
+    for workout in workouts:
+        for exercise_set in workout.exercise_sets:
+            exercise = exercise_set.exercise
+            if exercise is None:
+                continue
+            found[exercise.id] = exercise
+            if exercise.muscle is not None:
+                found[exercise.muscle.id] = exercise.muscle
+    annotate_display_names(db, found.values(), locale)
+
+
+def display_names_by_id(
+    db: Session, locale: str, *, exercise_ids: Iterable[str] = (), muscle_ids: Iterable[str] = ()
+) -> dict[str, str]:
+    """``{id: display name}`` for the given exercise and muscle ids (ids of both kinds never collide)."""
+    items: list[Item] = []
+    ex_ids, mu_ids = set(exercise_ids), set(muscle_ids)
+    if ex_ids:
+        items += db.query(models.Exercise).filter(models.Exercise.id.in_(ex_ids)).all()
+    if mu_ids:
+        items += db.query(models.Muscle).filter(models.Muscle.id.in_(mu_ids)).all()
+    return display_names(db, items, locale)
