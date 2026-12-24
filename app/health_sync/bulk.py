@@ -20,7 +20,7 @@ from ..health import (
     HealthProviderError,
     HealthRateLimitedError,
 )
-from ..health.storage import store_activity
+from ..health.storage import attach_health_data, store_activity
 from ..health.workouts import is_weights_workout
 
 logger = logging.getLogger(__name__)
@@ -178,7 +178,7 @@ class _BulkRun:
                     failure.code,
                 )
                 break
-            except Exception as error:
+            except Exception as error:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
                 db.rollback()
                 raise BulkSyncFailure("HEALTH_MATCHING_FAILED", type(error).__name__) from None
 
@@ -187,11 +187,7 @@ class _BulkRun:
         db = self.db
         try:
             for workout, activity, _azm, log_id, has_gps in self.prepared:
-                health_data = workout.fitbit_data
-                if health_data is None:
-                    health_data = models.HealthData(workout_id=workout.id)
-                    db.add(health_data)
-                    workout.fitbit_data = health_data
+                health_data = attach_health_data(db, workout)
                 store_activity(health_data, activity, self.provider.name, log_id)
                 health_data.activity_name = activity.name or "Unknown"
                 health_data.has_gps = has_gps
@@ -204,7 +200,7 @@ class _BulkRun:
                 )
             db.flush()
             db.commit()
-        except Exception as error:
+        except Exception as error:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
             db.rollback()
             raise BulkSyncFailure("HEALTH_PERSISTENCE_FAILED", type(error).__name__) from None
 
@@ -217,7 +213,7 @@ class _BulkRun:
                 try:
                     self.push_calendar(self.db, self.user_tokens, workout, workout.fitbit_data)
                     updated += 1
-                except Exception as cal_err:
+                except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning(
                         "Calendar update failed for workout %s (%s): %s",
                         workout.id,
@@ -254,7 +250,7 @@ class _BulkRun:
                 self.push_calendar(db, self.user_tokens, rw, rw.fitbit_data)
                 rw.fitbit_data.calendar_fix_applied = True
                 fixed += 1
-            except Exception as cal_err:
+            except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                 logger.warning(
                     "Retroactive Calendar fix failed for workout %s (%s): %s",
                     rw.id,
@@ -322,7 +318,7 @@ class _BulkRun:
                     failure.code,
                 )
                 continue
-            except Exception as error:
+            except Exception as error:  # deliberate: a failed re-match is logged and the next workout is tried
                 logger.warning("Re-match exception for workout %s (%s): %s", sc.id, sc.title, error)
                 continue
 
@@ -331,7 +327,7 @@ class _BulkRun:
             for rw in repaired:
                 try:
                     self.push_calendar(db, self.user_tokens, rw, rw.fitbit_data)
-                except Exception as cal_err:
+                except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning("Calendar update after re-match failed for workout %s: %s", rw.id, cal_err)
             db.commit()
             logger.info(

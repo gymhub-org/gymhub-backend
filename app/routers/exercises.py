@@ -1,15 +1,16 @@
 import logging
-import os
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, messages, models, schemas
 from ..exercise_media import ensure_media
+from .. import exercise_admin
 from ..locale import request_locale
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ async def create_muscle(
     try:
         db.commit()
         db.refresh(db_muscle)
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         raise HTTPException(status_code=400, detail="Could not create muscle group")
     return db_muscle
@@ -315,7 +316,7 @@ async def create_exercise(
     try:
         db.commit()
         db.refresh(db_exercise)
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         raise HTTPException(status_code=400, detail="Exercise with this name already exists")
     return db_exercise
@@ -329,32 +330,8 @@ async def get_unique_exercises(
     """
     Get all unique exercises with their set usage count, grouped by muscle.
     """
-    rows = (
-        db.query(
-            models.Exercise,
-            func.count(models.ExerciseSet.id).label("usage_count"),
-        )
-        .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
-        .group_by(models.Exercise.id)
-    )
-    if not (current_user.is_root == 1 or current_user.email in os.getenv("ROOT_EMAILS", "").split(",")):
-        rows = rows.filter(catalog.not_pending())  # other users' raw Calendar text is root's to see
-    rows = rows.all()
-    names = catalog.display_names_by_id(
-        db, locale, exercise_ids=[ex.id for ex, _ in rows], muscle_ids=[ex.muscle_id for ex, _ in rows]
-    )
-    return [
-        {
-            "id": ex.id,
-            "name": ex.name,
-            "display_name": names[ex.id],
-            "muscle_id": ex.muscle_id,
-            "muscle_name": ex.muscle.name if ex.muscle else "Desconocido",
-            "muscle_display_name": names.get(ex.muscle_id, "Desconocido"),
-            "usage_count": count,
-        }
-        for ex, count in rows
-    ]
+    include_pending = current_user.is_root == 1 or current_user.email in settings.root_emails()
+    return exercise_admin.list_unique_exercises(db, include_pending, locale)
 
 @router.get("/exercises/pending", response_model=List[schemas.PendingExercise])
 async def list_pending_exercises(
@@ -366,27 +343,7 @@ async def list_pending_exercises(
     Root approves one (``POST /exercises/{id}/approve``) or merges it into a library exercise
     (``POST /exercises/standardize``).
     """
-    rows = (
-        db.query(
-            models.Exercise,
-            func.count(models.ExerciseSet.id),
-            func.count(func.distinct(models.Workout.user_id)),
-        )
-        .outerjoin(models.ExerciseSet, models.ExerciseSet.exercise_id == models.Exercise.id)
-        .outerjoin(models.Workout, models.Workout.id == models.ExerciseSet.workout_id)
-        .filter(models.Exercise.status == "pending")
-        .group_by(models.Exercise.id)
-        .order_by(models.Exercise.name)
-        .all()
-    )
-    return [
-        schemas.PendingExercise(
-            id=ex.id, name=ex.name, muscle_id=ex.muscle_id,
-            muscle_name=ex.muscle.name if ex.muscle else None, sets=sets, users=users,
-        )
-        for ex, sets, users in rows
-    ]
-
+    return exercise_admin.list_pending(db)
 
 @router.post("/exercises/{exercise_id}/approve", response_model=schemas.Exercise)
 async def approve_pending_exercise(
@@ -413,13 +370,7 @@ async def cleanup_unused_exercises(
     """
     Deletes all exercises that have no associated exercise sets (usage_count = 0).
     """
-    used_ids = db.query(models.ExerciseSet.exercise_id).distinct()
-    unused = db.query(models.Exercise).filter(~models.Exercise.id.in_(used_ids)).all()
-    count = len(unused)
-    for ex in unused:
-        db.delete(ex)
-    db.commit()
-    return {"deleted": count}
+    return {"deleted": exercise_admin.delete_unused_exercises(db)}
 
 
 @router.post("/exercises/reset-all", response_model=dict, **DEPRECATED_WRITE)
@@ -429,36 +380,7 @@ async def reset_all_data(
 ):
     """Root-only: wipes the catalog (and every set that uses it) plus the root user's own
     workouts; other users keep their workouts but lose their sets. Resets the sync token."""
-    user_workout_ids = (
-        db.query(models.Workout.id)
-        .filter(models.Workout.user_id == current_user.id)
-        .subquery()
-    )
-    # Every exercise is about to be deleted with a bulk statement that bypasses the ORM
-    # cascade, so remove ALL sets (any user's) explicitly. Otherwise other users keep
-    # orphan sets pointing at deleted exercises on databases that do not enforce FKs.
-    db.query(models.ExerciseSet).delete(synchronize_session=False)
-    db.query(models.HealthData).filter(
-        models.HealthData.workout_id.in_(user_workout_ids)
-    ).delete(synchronize_session=False)
-    db.query(models.Workout).filter(
-        models.Workout.user_id == current_user.id
-    ).delete(synchronize_session=False)
-    # Mirror the FK `ON DELETE SET NULL` of exercise requests for the same reason.
-    db.query(models.ExerciseRequest).update(
-        {"muscle_id": None, "exercise_id": None}, synchronize_session=False
-    )
-    db.query(models.Exercise).delete(synchronize_session=False)
-    db.query(models.Muscle).delete(synchronize_session=False)
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    if user_tokens:
-        user_tokens.google_calendar_sync_token = None
-        user_tokens.selected_calendar_id = None
-    db.commit()
+    exercise_admin.reset_all(db, current_user)
     return {"message": "Base de datos limpiada correctamente"}
 
 
@@ -530,28 +452,11 @@ async def standardize_exercises(
     if not standard_name or not exercise_ids or not muscle_id:
         raise HTTPException(status_code=400, detail="Missing required fields")
 
-    # Thin wrapper over the catalog merge: it moves the sets, keeps every old name as an alias (so a
-    # Calendar event still written with an old name maps to the standard exercise) and deletes the
-    # old rows. Nothing is changed when the merge is refused.
     try:
-        standard_ex = db.query(models.Exercise).filter(
-            models.Exercise.name == standard_name,
-            models.Exercise.muscle_id == muscle_id
-        ).first()
-        if not standard_ex:
-            first = db.get(models.Exercise, exercise_ids[0])
-            standard_ex = models.Exercise(name=standard_name, muscle_id=muscle_id)
-            if first is not None and first.tracking_type:
-                standard_ex.tracking_type = first.tracking_type
-            db.add(standard_ex)
-            db.flush()
-        report = catalog.merge(db, exercise_ids, standard_ex.id)
+        report = exercise_admin.standardize(db, standard_name, exercise_ids, muscle_id)
     except ValueError as err:
-        db.rollback()
         raise HTTPException(status_code=400, detail=str(err))
     affected_workout_ids = set(report.workout_ids)
-
-    db.commit()
 
     # Now, re-sync affected workouts to Google Calendar to update the descriptions
     user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
@@ -562,7 +467,7 @@ async def standardize_exercises(
         for w in workouts:
             try:
                 update_google_calendar_event(db, user_tokens, w, w.fitbit_data)
-            except Exception as e:
+            except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
                 print(f"Error updating calendar for workout {w.id}: {e}")
         db.commit()
 

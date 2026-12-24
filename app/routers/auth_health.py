@@ -4,7 +4,6 @@ The provider is always ``google`` here. Tokens are stored encrypted in the neutr
 columns of ``UserTokens``.
 """
 import logging
-import os
 from datetime import timedelta
 from typing import Optional
 from urllib.parse import quote
@@ -17,10 +16,11 @@ from .. import clock
 from .. import auth, database, models
 from ..health import HealthProviderError, get_health_provider
 from ..health.google_health import SCOPES
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+FRONTEND_URL = settings.FRONTEND_URL
 PROVIDER = "google"
 # The location scope is optional (routes only); losing any other scope breaks the sync.
 CORE_SCOPES = SCOPES[:3]
@@ -117,7 +117,7 @@ async def health_disconnect(
         provider = get_health_provider(db, tokens, PROVIDER)
         try:
             provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
-        except Exception:
+        except Exception:  # deliberate: tokens are forgotten locally even if Google cannot be reached
             # Forget the tokens locally even if Google cannot be reached.
             logger.warning("Google Health token revocation failed", exc_info=True)
     if tokens:

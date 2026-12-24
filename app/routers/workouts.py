@@ -11,12 +11,9 @@ from sqlalchemy.orm import Session, joinedload
 from .. import clock
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
-from ..health import get_health_provider
 from ..locale import request_locale
-from ..health.workouts import is_weights_workout
-from ..health.storage import store_activity
-from ..set_model import set_rows
-from ..services.cardio import record_cardio_set
+from .. import workouts as workout_domain
+from ..workouts import WorkoutRequestError
 from ..sync_diagnostics import canonical_correlation_id
 from ..services.google_calendar import get_google_credentials, update_google_calendar_event
 
@@ -79,45 +76,8 @@ def _raise_calendar_sync_failure(
     raise HTTPException(status_code=status_code, detail=detail.model_dump())
 
 
-def _build_set_rows(db: Session, sets) -> List[dict]:
-    """Rows to store for the sets of a request, validated against each exercise's tracking type.
-
-    Raises 404 for an unknown exercise and 422 for a set that does not fit its exercise. Nothing is
-    written here, so a failing request leaves the stored sets untouched. ``set_number`` counts
-    from 1 per exercise in payload order.
-    """
-    exercises = _require_existing_exercises(db, sets)
-    rows: List[dict] = []
-    counters: dict = {}
-    for index, es in enumerate(sets):
-        try:
-            made = set_rows(es, exercises[es.exercise_id].tracking_type)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=f"Set {index + 1}: {exc}")
-        for row in made:
-            counters[es.exercise_id] = counters.get(es.exercise_id, 0) + 1
-            rows.append({**row, "set_number": counters[es.exercise_id]})
-    return rows
-
-
-def _require_existing_exercises(db: Session, sets) -> dict:
-    """404 when any set references an exercise that is not in the catalog.
-
-    Without this check SQLite stores dangling references and PostgreSQL answers with an
-    IntegrityError (500) after the workout row was already flushed.
-    """
-    wanted = {es.exercise_id for es in sets}
-    if not wanted:
-        return {}
-    found = {
-        e.id: e for e in db.query(models.Exercise).filter(models.Exercise.id.in_(wanted)).all()
-    }
-    missing = sorted(wanted - set(found))
-    if missing:
-        raise HTTPException(
-            status_code=404, detail=f"Exercise not found: {', '.join(missing)}"
-        )
-    return found
+def _http(error: WorkoutRequestError) -> HTTPException:
+    return HTTPException(status_code=error.status_code, detail=error.detail)
 
 
 @router.post("/create-calendar", response_model=schemas.CalendarCreated)
@@ -141,7 +101,7 @@ async def create_calendar(
     try:
         new_cal = service.calendars().insert(body={"summary": name.strip()}).execute()
         return {"id": new_cal["id"], "summary": new_cal["summary"]}
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         raise HTTPException(status_code=500, detail=f"Failed to create calendar: {str(e)}")
 
 
@@ -188,7 +148,7 @@ async def list_calendars(
             )
         logger.error("Google Calendar API error for %s: %s", current_user.email, e)
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         logger.error("Error fetching calendars from Google API: %s", e)
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendars: {str(e)}")
 
@@ -224,21 +184,7 @@ async def list_workouts(
     db: Session = Depends(database.get_db),
 ):
     """List workouts for the current user, optionally filtered by date range."""
-    query = (
-        db.query(models.Workout)
-        .options(
-            joinedload(models.Workout.exercise_sets)
-            .joinedload(models.ExerciseSet.exercise)
-            .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
-        )
-        .filter(models.Workout.user_id == current_user.id)
-    )
-    if start_date:
-        query = query.filter(models.Workout.start_time >= start_date)
-    if end_date:
-        query = query.filter(models.Workout.start_time <= end_date)
-    workouts = query.order_by(models.Workout.start_time.desc()).all()
+    workouts = workout_domain.list_workouts(db, current_user.id, start_date, end_date)
     catalog.annotate_workouts(db, workouts, locale)
     return workouts
 
@@ -251,21 +197,10 @@ async def create_workout(
     db: Session = Depends(database.get_db),
 ):
     """Create a new workout and sync it to Google Calendar if connected."""
-    rows = _build_set_rows(db, workout.exercise_sets)
-    db_workout = models.Workout(
-        user_id=current_user.id,
-        start_time=workout.start_time,
-        end_time=workout.end_time,
-        title=workout.title,
-    )
-    db.add(db_workout)
-    db.flush()
-
-    for row in rows:
-        db.add(models.ExerciseSet(workout_id=db_workout.id, **row))
-
-    db.commit()
-    db.refresh(db_workout)
+    try:
+        db_workout = workout_domain.create_workout(db, current_user.id, workout)
+    except WorkoutRequestError as error:
+        raise _http(error)
 
     user_tokens = (
         db.query(models.UserTokens)
@@ -380,73 +315,16 @@ async def update_workout(
     db: Session = Depends(database.get_db),
 ):
     """Update an existing workout, auto-sync health data, and update the Calendar event."""
-    db_workout = (
-        db.query(models.Workout)
-        .filter(
-            models.Workout.id == workout_id,
-            models.Workout.user_id == current_user.id,
+    try:
+        db_workout = workout_domain.find_workout(db, current_user.id, workout_id)
+        user_tokens = (
+            db.query(models.UserTokens)
+            .filter(models.UserTokens.user_id == current_user.id)
+            .first()
         )
-        .first()
-    )
-    if not db_workout:
-        raise HTTPException(status_code=404, detail="Workout not found")
-    rows = _build_set_rows(db, workout_update.exercise_sets)
-
-    db_workout.start_time = workout_update.start_time
-    db_workout.end_time = workout_update.end_time
-    db_workout.title = workout_update.title
-
-    db.query(models.ExerciseSet).filter(
-        models.ExerciseSet.workout_id == workout_id
-    ).delete(synchronize_session=False)
-    db.flush()
-
-    for row in rows:
-        db.add(models.ExerciseSet(workout_id=db_workout.id, **row))
-
-    db.flush()
-    db.refresh(db_workout)
-    
-    requires_weights_activity = is_weights_workout(db_workout)
-
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    provider = get_health_provider(db, user_tokens) if user_tokens else None
-    if provider is not None and provider.is_connected():
-        try:
-            activity = provider.find_activity(
-                db_workout.start_time,
-                db_workout.end_time,
-                required_activity_name="weights"
-                if requires_weights_activity
-                else None,
-            )
-            if activity:
-                health_data = (
-                    db.query(models.HealthData)
-                    .filter(models.HealthData.workout_id == workout_id)
-                    .first()
-                )
-                if not health_data:
-                    health_data = models.HealthData(workout_id=db_workout.id)
-                    db.add(health_data)
-
-                log_id = activity.external_id or None
-                store_activity(health_data, activity, provider.name, log_id)
-                health_data.activity_name = activity.name or "Unknown"
-                # Probe the route for GPS positions — the list `hasGps` flag is
-                # unreliable for Connected GPS (phone-paired) run activities.
-                health_data.has_gps = provider.has_gps(log_id) if log_id else False
-
-                db.flush()
-                db_workout.fitbit_data = health_data
-
-                record_cardio_set(db, db_workout, health_data)
-        except Exception as e:
-            logger.warning("Auto-sync health error: %s", e)
+        workout_domain.replace_workout(db, db_workout, workout_update, user_tokens)
+    except WorkoutRequestError as error:
+        raise _http(error)
 
     db.commit()
     db.refresh(db_workout)
@@ -493,7 +371,7 @@ async def delete_workout(
                     service.events().delete(
                         calendarId=calendar_id, eventId=db_workout.google_event_id
                     ).execute()
-                except Exception as e:
+                except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.error(
                         "Failed to delete Google Calendar event %s: %s",
                         db_workout.google_event_id,
@@ -540,7 +418,7 @@ async def test_parse_calendar_events(
             .execute()
             .get("items", [])
         )
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
         raise HTTPException(status_code=500, detail=f"Failed to fetch calendar events: {str(e)}")
 
     results = []
@@ -608,7 +486,7 @@ async def sync_all_from_calendar(
 
     try:
         creds = get_google_credentials(user_tokens, db)
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
         _raise_calendar_sync_failure(
             stage="google_calendar",
             code="GOOGLE_CALENDAR_API_UNAVAILABLE",
@@ -630,7 +508,7 @@ async def sync_all_from_calendar(
 
     try:
         service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    except Exception as e:
+    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
         _raise_calendar_sync_failure(
             stage="google_calendar",
             code="GOOGLE_CALENDAR_API_UNAVAILABLE",
@@ -814,7 +692,7 @@ async def sync_cardio_to_calendar(
             workout.google_event_id = event["id"]
             db.commit()
             synced += 1
-        except Exception as e:
+        except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.error("Failed to create calendar event for workout %s: %s", workout_id, e)
             failed += 1
 

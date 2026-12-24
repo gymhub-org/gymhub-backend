@@ -1,15 +1,15 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.ext.declarative import declarative_base
-import os
 from dotenv import load_dotenv
+from .config import settings
 
 load_dotenv()
 
 Base = declarative_base()
 
 # Render exposes postgres:// but SQLAlchemy 2.x requires postgresql://
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost/gymhub")
+DATABASE_URL = settings.DATABASE_URL
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 

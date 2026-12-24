@@ -1,4 +1,3 @@
-import os
 from datetime import timedelta
 from typing import Optional
 
@@ -14,11 +13,11 @@ from .config import settings
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = settings.SECRET_KEY
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY environment variable is not set")
 
-REFRESH_SECRET_KEY = os.getenv("REFRESH_SECRET_KEY") or SECRET_KEY
+REFRESH_SECRET_KEY = settings.REFRESH_SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 REFRESH_TOKEN_EXPIRE_DAYS = 30
@@ -149,7 +148,7 @@ async def get_current_user(
 async def get_current_root_user(
     current_user: models.User = Depends(get_current_user),
 ) -> models.User:
-    root_emails = os.getenv("ROOT_EMAILS", "").split(",")
+    root_emails = settings.root_emails()
     if current_user.email not in root_emails and current_user.is_root == 0:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

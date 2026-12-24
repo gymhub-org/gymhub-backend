@@ -278,7 +278,7 @@ def run(db: Session, source: CatalogSource, *, dry_run: bool = True) -> ImportRe
             report.low_link_rate = report.link_rate < LOW_LINK_RATE
         db.flush()
         db.commit() if not dry_run else db.rollback()
-    except Exception:
+    except Exception:  # deliberate: rollback, then re-raise or map to a typed failure: any error must leave the session clean
         db.rollback()
         raise
     return report
