@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from .. import auth, database, models, schemas, set_metrics
+from .. import auth, catalog, database, models, schemas, set_metrics
 from ..analytics import build_summary, iso_weeks_in_range
+from ..locale import request_locale
 
 # Upper bound for every `days` window (10 years). Larger values overflow `timedelta`.
 MAX_DAYS = 3650
@@ -59,6 +60,7 @@ async def get_exercise_frequency(
     ),
     days: int = Query(730, ge=1, le=MAX_DAYS, description="Number of past days to consider"),
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Frequency of exercises performed within a date range, optionally by muscle."""
@@ -69,6 +71,8 @@ async def get_exercise_frequency(
             models.Exercise.name,
             models.Muscle.name.label("muscle_name"),
             func.count(models.ExerciseSet.id).label("count"),
+            models.Exercise.id,
+            models.Muscle.id,
         )
         .join(models.ExerciseSet, models.Exercise.id == models.ExerciseSet.exercise_id)
         .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
@@ -82,15 +86,25 @@ async def get_exercise_frequency(
 
     results = query.group_by(models.Exercise.id, models.Muscle.id).order_by(desc("count")).all()
 
+    names = catalog.display_names_by_id(
+        db, locale, exercise_ids=[r[3] for r in results], muscle_ids=[r[4] for r in results]
+    )
     return [
-        {"exercise_name": name, "muscle_name": m_name, "count": count}
-        for name, m_name, count in results
+        {
+            "exercise_name": name,
+            "muscle_name": m_name,
+            "count": count,
+            "exercise_display_name": names[ex_id],
+            "muscle_display_name": names[mu_id],
+        }
+        for name, m_name, count, ex_id, mu_id in results
     ]
 
 
 @router.get("/max-lifts", response_model=List[schemas.MaxLift])
 async def get_max_lifts(
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Maximum lift recorded for each exercise by the current user.
@@ -107,6 +121,7 @@ async def get_max_lifts(
             models.Exercise.name,
             models.Exercise.tracking_type,
             models.Muscle.name.label("muscle_name"),
+            models.Muscle.id.label("muscle_id"),
             models.ExerciseSet.weight_kg,
             models.ExerciseSet.reps,
             models.ExerciseSet.duration_s,
@@ -123,7 +138,7 @@ async def get_max_lifts(
     recent_max: dict = {}
     all_time_max: dict = {}
 
-    for ex_id, ex_name, tracking_type, m_name, weight_kg, reps, duration_s, start_time in results:
+    for ex_id, ex_name, tracking_type, m_name, mu_id, weight_kg, reps, duration_s, start_time in results:
         column, unit = set_metrics.metric_for(tracking_type)
         current_max = {"weight_kg": weight_kg, "reps": reps, "duration_s": duration_s}[column]
         if not current_max:
@@ -136,6 +151,7 @@ async def get_max_lifts(
                 "exercise_id": ex_id,
                 "exercise_name": ex_name,
                 "muscle_name": m_name,
+                "muscle_id": mu_id,
                 "max_value": current_max,
                 "measurement": unit,
                 "metric": column,
@@ -149,6 +165,7 @@ async def get_max_lifts(
                     "exercise_id": ex_id,
                     "exercise_name": ex_name,
                     "muscle_name": m_name,
+                    "muscle_id": mu_id,
                     "max_value": current_max,
                     "measurement": unit,
                     "metric": column,
@@ -158,6 +175,15 @@ async def get_max_lifts(
     # Prefer recent max; fallback to all-time if no recent records
     max_lifts = {**all_time_max, **recent_max}
 
+    names = catalog.display_names_by_id(
+        db,
+        locale,
+        exercise_ids=[m["exercise_id"] for m in max_lifts.values()],
+        muscle_ids=[m["muscle_id"] for m in max_lifts.values()],
+    )
+    for lift in max_lifts.values():
+        lift["exercise_display_name"] = names[lift["exercise_id"]]
+        lift["muscle_display_name"] = names[lift.pop("muscle_id")]
     return sorted(max_lifts.values(), key=lambda x: x["muscle_name"])
 
 
@@ -251,6 +277,7 @@ async def get_volume_trend(
 async def get_muscle_balance(
     days: int = Query(90, ge=1, le=MAX_DAYS, description="Number of past days to include"),
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Volume (kg) and completed sets per strength muscle per ISO week.
@@ -262,6 +289,7 @@ async def get_muscle_balance(
         db.query(
             models.Workout.start_time,
             models.Muscle.name,
+            models.Muscle.id,
             models.ExerciseSet.is_completed,
             models.ExerciseSet.reps,
             models.ExerciseSet.weight_kg,
@@ -279,7 +307,9 @@ async def get_muscle_balance(
     )
     volume_map: dict = {}
     sets_map: dict = {}
-    for start_time, muscle_name, done, reps, weight, duration in rows:
+    muscle_ids: dict = {}
+    for start_time, muscle_name, muscle_id, done, reps, weight, duration in rows:
+        muscle_ids[muscle_name] = muscle_id
         key = (start_time.strftime("%G-W%V"), muscle_name)
         row = set_metrics.SetRow(key, bool(done), reps, weight, duration)
         kind = set_metrics.classify(row)
@@ -290,9 +320,10 @@ async def get_muscle_balance(
         if done:
             sets_map[key] = sets_map.get(key, 0) + 1
     keys = sorted(set(volume_map) | set(sets_map))
+    names = catalog.display_names_by_id(db, locale, muscle_ids=muscle_ids.values())
     return [
         {"week": week, "muscle": muscle, "volume": round(volume_map.get((week, muscle), 0.0), 1),
-         "sets": sets_map.get((week, muscle), 0)}
+         "sets": sets_map.get((week, muscle), 0), "muscle_display_name": names[muscle_ids[muscle]]}
         for week, muscle in keys
     ]
 

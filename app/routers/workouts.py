@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from .. import auth, calendar_utils, catalog, database, models, schemas
 from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
 from ..health import get_health_provider
+from ..locale import request_locale
 from ..health.workouts import is_weights_workout
 from ..health.storage import store_activity
 from ..set_model import set_rows
@@ -218,6 +219,7 @@ async def list_workouts(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """List workouts for the current user, optionally filtered by date range."""
@@ -235,13 +237,16 @@ async def list_workouts(
         query = query.filter(models.Workout.start_time >= start_date)
     if end_date:
         query = query.filter(models.Workout.start_time <= end_date)
-    return query.order_by(models.Workout.start_time.desc()).all()
+    workouts = query.order_by(models.Workout.start_time.desc()).all()
+    catalog.annotate_workouts(db, workouts, locale)
+    return workouts
 
 
 @router.post("", response_model=schemas.Workout)
 async def create_workout(
     workout: schemas.WorkoutCreate,
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Create a new workout and sync it to Google Calendar if connected."""
@@ -271,6 +276,7 @@ async def create_workout(
         db.commit()
 
     db.refresh(db_workout)
+    catalog.annotate_workouts(db, [db_workout], locale)
     return db_workout
 
 
@@ -369,6 +375,7 @@ async def update_workout(
     workout_id: str,
     workout_update: schemas.WorkoutUpdate,
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Update an existing workout, auto-sync health data, and update the Calendar event."""
@@ -448,6 +455,7 @@ async def update_workout(
         db.commit()
 
     db.refresh(db_workout)
+    catalog.annotate_workouts(db, [db_workout], locale)
     return db_workout
 
 
@@ -816,6 +824,7 @@ async def sync_cardio_to_calendar(
 async def get_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
     db: Session = Depends(database.get_db),
 ):
     """Get a single workout by ID (must belong to current user)."""
@@ -826,4 +835,5 @@ async def get_workout(
     )
     if not workout:
         raise HTTPException(status_code=404, detail="Workout not found")
+    catalog.annotate_workouts(db, [workout], locale)
     return workout
