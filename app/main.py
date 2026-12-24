@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
 from . import messages  # noqa: E402
+from . import indexes  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, users, weight, workout_health_sync, workouts  # noqa: E402
 
@@ -199,6 +200,7 @@ with SessionLocal() as _seed_db:
 
 with engine.connect() as _catalog_conn:
     catalog.apply_catalog_migrations(_catalog_conn)
+    indexes.ensure_indexes(_catalog_conn)
 
 # Spanish names and steps of the library exercises (idempotent; does nothing until the library is imported)
 for _locale in catalog.SUPPORTED_LOCALES:
