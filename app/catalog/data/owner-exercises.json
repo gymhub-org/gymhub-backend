@@ -1,0 +1,552 @@
+{
+  "_comment": "Owner-reviewed mapping of the legacy exercise names (reviewed 2026-12-24). Applied by scripts/map_owner_history.py. 'legacy' is matched case- and accent-insensitively; 'merge_into' (legacy name of another entry) folds duplicates through catalog.merge; 'move_to_muscle' reassigns the muscle (not a merge). 'cardio' and 'abductores' are intentionally absent.",
+  "muscle_merges": [
+    {
+      "from": "gluteo",
+      "into": "gluteos"
+    }
+  ],
+  "exercises": [
+    {
+      "legacy": "abdominales",
+      "muscle": "abdomen",
+      "slug": "sit-up",
+      "name_en": "Sit-Up",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "reps"
+    },
+    {
+      "legacy": "abdominales balanceo piernas",
+      "muscle": "abdomen",
+      "slug": "leg-raise",
+      "name_en": "Leg Raise",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "reps"
+    },
+    {
+      "legacy": "abdominales en la maquina",
+      "muscle": "abdomen",
+      "slug": "machine-crunch",
+      "name_en": "Machine Crunch",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "abdominales rusos",
+      "muscle": "abdomen",
+      "slug": "russian-twist",
+      "name_en": "Russian Twist",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "crunch",
+      "muscle": "abdomen",
+      "slug": "crunch",
+      "name_en": "Crunch",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "reps"
+    },
+    {
+      "legacy": "plancha",
+      "muscle": "abdomen",
+      "slug": "plank",
+      "name_en": "Plank",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "duration"
+    },
+    {
+      "legacy": "barra z",
+      "muscle": "biceps",
+      "slug": "ez-bar-curl",
+      "name_en": "EZ-Bar Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "curl banco scott",
+      "muscle": "biceps",
+      "slug": "preacher-curl",
+      "name_en": "Preacher Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "curl polea",
+      "muscle": "biceps",
+      "slug": "cable-curl",
+      "name_en": "Cable Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "mancuernas",
+      "muscle": "biceps",
+      "slug": "dumbbell-curl",
+      "name_en": "Dumbbell Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "martillo",
+      "muscle": "biceps",
+      "slug": "hammer-curl",
+      "name_en": "Hammer Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "polea baja",
+      "muscle": "biceps",
+      "slug": "low-cable-curl",
+      "name_en": "Low Cable Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "extension de cuadriceps",
+      "muscle": "cuadriceps",
+      "slug": "leg-extension",
+      "name_en": "Leg Extension",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "hacka",
+      "muscle": "cuadriceps",
+      "slug": "hack-squat",
+      "name_en": "Hack Squat",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "multipower",
+      "muscle": "cuadriceps",
+      "slug": "smith-machine-squat",
+      "name_en": "Smith Machine Squat",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "prensa",
+      "muscle": "cuadriceps",
+      "slug": "leg-press",
+      "name_en": "Leg Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "sentadilla libre",
+      "muscle": "cuadriceps",
+      "slug": "barbell-squat",
+      "name_en": "Barbell Squat",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "zancadas",
+      "muscle": "cuadriceps",
+      "slug": "lunge",
+      "name_en": "Lunge",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "rdl",
+      "muscle": "cuadriceps",
+      "slug": "romanian-deadlift",
+      "name_en": "Romanian Deadlift",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps",
+      "move_to_muscle": "femoral"
+    },
+    {
+      "legacy": "jalon agarre corto",
+      "muscle": "espalda",
+      "slug": "lat-pulldown-close-grip",
+      "name_en": "Lat Pulldown (Close Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "jalon agarre largo",
+      "muscle": "espalda",
+      "slug": "lat-pulldown-wide-grip",
+      "name_en": "Lat Pulldown (Wide Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "jalon agarre neutro",
+      "muscle": "espalda",
+      "slug": "lat-pulldown-neutral-grip",
+      "name_en": "Lat Pulldown (Neutral Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "remo agarre corto",
+      "muscle": "espalda",
+      "slug": "seated-cable-row-close-grip",
+      "name_en": "Seated Cable Row (Close Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "remo agarre largo",
+      "muscle": "espalda",
+      "slug": "seated-cable-row-wide-grip",
+      "name_en": "Seated Cable Row (Wide Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "remo agarre neutro",
+      "muscle": "espalda",
+      "slug": "seated-cable-row-neutral-grip",
+      "name_en": "Seated Cable Row (Neutral Grip)",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "remo discos agarre corto",
+      "muscle": "espalda",
+      "slug": "plate-loaded-row",
+      "name_en": "Plate-Loaded Row",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "remo unilateral",
+      "muscle": "espalda",
+      "slug": "one-arm-dumbbell-row",
+      "name_en": "One-Arm Dumbbell Row",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "unilateral maquina con discos",
+      "muscle": "espalda",
+      "slug": "plate-loaded-one-arm-row",
+      "name_en": "Plate-Loaded One-Arm Row",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "lumbares",
+      "muscle": "espalda",
+      "slug": "back-extension",
+      "name_en": "Back Extension",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "peso muerto",
+      "muscle": "espalda",
+      "slug": "deadlift",
+      "name_en": "Deadlift",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "curl de femoral",
+      "muscle": "femoral",
+      "slug": "lying-leg-curl",
+      "name_en": "Lying Leg Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "curl de femoral sentado",
+      "muscle": "femoral",
+      "slug": "seated-leg-curl",
+      "name_en": "Seated Leg Curl",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "gemelos en maquina",
+      "muscle": "gemelos",
+      "slug": "machine-calf-raise",
+      "name_en": "Machine Calf Raise",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "gemelos en multipower",
+      "muscle": "gemelos",
+      "slug": "smith-machine-calf-raise",
+      "name_en": "Smith Machine Calf Raise",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "bulgaras",
+      "muscle": "gluteo",
+      "slug": "bulgarian-split-squat",
+      "name_en": "Bulgarian Split Squat",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "hiptrust",
+      "muscle": "gluteo",
+      "slug": "hip-thrust",
+      "name_en": "Hip Thrust",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "Patada de gluteos",
+      "muscle": "gluteo",
+      "slug": "glute-kickback",
+      "name_en": "Glute Kickback",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "Step Up mancuernas",
+      "muscle": "gluteo",
+      "slug": "dumbbell-step-up",
+      "name_en": "Dumbbell Step-Up",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "Step Up polea",
+      "muscle": "gluteo",
+      "slug": "cable-step-up",
+      "name_en": "Cable Step-Up",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "elevaciones laterales",
+      "muscle": "hombro",
+      "slug": "lateral-raise",
+      "name_en": "Lateral Raise",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "press militar",
+      "muscle": "hombro",
+      "slug": "overhead-press",
+      "name_en": "Overhead Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "press militar maquina",
+      "muscle": "hombro",
+      "slug": "machine-shoulder-press",
+      "name_en": "Machine Shoulder Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "rueda",
+      "muscle": "hombro",
+      "slug": "ab-wheel-rollout",
+      "name_en": "Ab Wheel Rollout",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho alto",
+      "muscle": "pecho",
+      "slug": "incline-bench-press",
+      "name_en": "Incline Bench Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho alto maquina",
+      "muscle": "pecho",
+      "slug": "incline-machine-press",
+      "name_en": "Incline Machine Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "Pecho alto Hummer",
+      "muscle": "pecho",
+      "slug": "hammer-strength-incline-press",
+      "name_en": "Hammer Strength Incline Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho inclinado con mancuernas",
+      "muscle": "pecho",
+      "slug": "incline-dumbbell-press",
+      "name_en": "Incline Dumbbell Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho plano",
+      "muscle": "pecho",
+      "slug": "pec-deck-fly",
+      "name_en": "Pec Deck Fly",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "press banca",
+      "muscle": "pecho",
+      "slug": "bench-press",
+      "name_en": "Bench Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "press banca mancuernas",
+      "muscle": "pecho",
+      "slug": "dumbbell-bench-press",
+      "name_en": "Dumbbell Bench Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho plano hummer",
+      "muscle": "pecho",
+      "slug": "hammer-strength-chest-press",
+      "name_en": "Hammer Strength Chest Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho multi power",
+      "muscle": "pecho",
+      "slug": "smith-machine-bench-press",
+      "name_en": "Smith Machine Bench Press",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho bajo doble polea",
+      "muscle": "pecho",
+      "slug": "low-cable-crossover",
+      "name_en": "Low Cable Crossover",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "pecho bajo unilateral polea",
+      "muscle": "pecho",
+      "slug": "single-arm-low-cable-fly",
+      "name_en": "Single-Arm Low Cable Fly",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "polea",
+      "muscle": "triceps",
+      "slug": "cable-pushdown",
+      "name_en": "Cable Pushdown",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "polea barra",
+      "muscle": "triceps",
+      "slug": "straight-bar-pushdown",
+      "name_en": "Straight-Bar Pushdown",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "polea barra z",
+      "muscle": "triceps",
+      "slug": "ez-bar-pushdown",
+      "name_en": "EZ-Bar Pushdown",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "press frances",
+      "muscle": "triceps",
+      "slug": "skull-crusher",
+      "name_en": "Skull Crusher",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "trofeo",
+      "muscle": "triceps",
+      "slug": "overhead-dumbbell-triceps-extension",
+      "name_en": "Overhead Dumbbell Triceps Extension",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    },
+    {
+      "legacy": "trofeo en polea",
+      "muscle": "triceps",
+      "slug": "overhead-cable-triceps-extension",
+      "name_en": "Overhead Cable Triceps Extension",
+      "aliases_es": [],
+      "aliases_en": [],
+      "tracking_type": "weight_reps"
+    }
+  ]
+}

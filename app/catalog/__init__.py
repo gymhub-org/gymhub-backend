@@ -7,6 +7,7 @@ show names through ``display_name``.
 from . import identity as _identity  # noqa: F401  registers the slug and name hooks on insert
 from .merge import MergeReport, merge
 from .migrations import apply_catalog_migrations, ensure_catalog_schema
+from .owner_mapping import load_owner_mapping, map_owner_history
 from .names import (
     AMBIGUOUS,
     DEFAULT_LOCALE,
@@ -35,7 +36,9 @@ __all__ = [
     "apply_catalog_migrations",
     "display_name",
     "display_names",
+    "load_owner_mapping",
     "locale_from_tag",
+    "map_owner_history",
     "merge",
     "muscle_vocabulary",
     "ensure_catalog_schema",
