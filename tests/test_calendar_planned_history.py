@@ -119,3 +119,46 @@ def test_the_description_stays_under_googles_limit(db, pecho, owner, monkeypatch
     assert len(trimmed) <= len(full) - 1
     assert 0 < len(_lines(trimmed)) < CAP
     assert trimmed.startswith("[GymHub]")
+
+
+
+
+def _parsed_back(db, workout):
+    """The sets the sync would read from the description written for ``workout``."""
+    description = build_workout_description(db, workout)
+    return description, calendar_utils.parse_calendar_description(description, db, title=workout.title)["sets"]
+
+
+def test_planned_own_sets_keep_their_count_when_the_text_is_parsed_back(db, pecho, owner):
+    ex = _exercise(db, pecho, "press banca")
+    _workout(db, owner, NOW - timedelta(days=7), sets=[(ex, "80", True)] * 4)  # gives a PR to print
+    planned = _workout(db, owner, NOW, sets=[(ex, "80", False)] * 4)
+
+    description, parsed = _parsed_back(db, planned)
+    assert _lines(description) == ["Press banca 80-80-80-80kg"]
+    assert [(p["value"], p["is_completed"]) for p in parsed] == [("80", False)] * 4
+
+
+def test_completed_zero_value_sets_keep_their_count_when_the_text_is_parsed_back(db, pecho, owner):
+    ex = _exercise(db, pecho, "dominadas")
+    done = _workout(db, owner, NOW, sets=[(ex, "0", True)] * 4)
+
+    _, parsed = _parsed_back(db, done)
+    assert len(parsed) == 4
+
+
+def test_a_zero_between_values_is_not_dropped(db, pecho, owner):
+    ex = _exercise(db, pecho, "press banca")
+    done = _workout(db, owner, NOW, sets=[(ex, "80", True), (ex, "0", True), (ex, "80", True)])
+
+    _, parsed = _parsed_back(db, done)
+    assert [p["value"] for p in parsed] == ["80", "0", "80"]
+
+
+def test_a_single_zero_set_still_prints_a_bare_exercise_line(db, pecho, owner):
+    ex = _exercise(db, pecho, "dominadas")
+    done = _workout(db, owner, NOW, sets=[(ex, "0", True)])
+
+    description, parsed = _parsed_back(db, done)
+    assert _lines(description) == ["Dominadas"]
+    assert len(parsed) == 1

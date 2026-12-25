@@ -366,6 +366,27 @@ def get_done_exercises_by_muscle(
     return by_muscle
 
 
+_ZERO_VALUES = ("0", "0.0", "")
+
+
+def _legacy_values(sets: List) -> str:
+    """Legacy text of the sets of one exercise, one value per set (``80-80-75kg``).
+
+    Zero values are printed too when the exercise has several sets, because dropping them would
+    lose the set count when the text is parsed back. A lone zero prints nothing: a line without a
+    weight already means one set of 0.
+    """
+    by_measure: Dict[str, List[str]] = {}
+    for s in sets:
+        by_measure.setdefault(s.measurement, []).append(s.value)
+    parts = []
+    for meas, vals in by_measure.items():
+        if len(vals) == 1 and vals[0] in _ZERO_VALUES:
+            continue
+        parts.append(f"{'-'.join(v or '0' for v in vals)}{meas}")
+    return " ".join(parts)
+
+
 def _shown(show, objects: Dict, stored_name: str) -> str:
     """Capitalized printed name of the muscle or exercise stored as ``stored_name``."""
     obj = objects.get(stored_name)
@@ -436,31 +457,27 @@ def generate_calendar_description(
             sets = session_sets_by_muscle.get(m_name, {}).get(e_name, [])
             is_completed = bool(sets) and any(s.is_completed for s in sets)
 
-            if is_completed:
-                # Exercise done and marked complete: show actual session values with ✅
-                by_measure: Dict[str, List[str]] = {}
-                for s in sets:
-                    by_measure.setdefault(s.measurement, []).append(s.value)
-
-                parts = [
-                    f"{'-'.join(v for v in vals if v not in ('0', '0.0'))}{meas}"
-                    for meas, vals in by_measure.items()
-                    if any(v not in ("0", "0.0") for v in vals)
-                ]
-                line_text = f"✅ {_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
+            ex_id = name_to_id.get(e_name)
+            pr = (prs or {}).get(ex_id) if ex_id else None
+            prefix = f"{_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
+            if sets:
+                # The workout's own sets (done or planned): print every one, so parsing the text
+                # back gives the same number of sets.
+                line_text = f"✅ {prefix}" if is_completed else prefix
                 # Sets that legacy text cannot hold (reps with a weight) print in the new notation;
                 # legacy rows, which have no reps, keep their legacy text.
                 exercise = exercise_objects.get(e_name)
                 notation = set_notation.format_sets(sets, exercise.tracking_type if exercise else None)
+                legacy = _legacy_values(sets)
                 if notation:
                     line_text += f" {notation}"
-                elif parts:
-                    line_text += f" {' '.join(parts)}"
+                elif legacy:
+                    line_text += f" {legacy}"
+                elif pr and pr[0] not in _ZERO_VALUES and not is_completed:
+                    line_text += f" {pr[0]}{pr[1]}"
             else:
-                # Not completed (or no sets): show historical PR as the reference weight
-                ex_id = name_to_id.get(e_name)
-                pr = (prs or {}).get(ex_id) if ex_id else None
-                line_text = f"{_shown(show, muscle_objects, m_name)} - {_shown(show, exercise_objects, e_name)}"
+                # Not in this workout: the historical PR is the reference weight
+                line_text = prefix
                 if pr and pr[0] not in ("0", "0.0", ""):
                     line_text += f" {pr[0]}{pr[1]}"
 
