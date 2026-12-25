@@ -185,7 +185,7 @@ async def test_health_sync_stores_google_sleep_and_daily(client, db, auth_header
         FakeResponse(200, {"dataPoints": fixture("11_sleep_list_page1")["body"]["dataPoints"]}),
     )
     http.on("POST", "steps/dataPoints:dailyRollUp", FakeResponse(200, fixture("13_rollup_steps")["body"]))
-    for name in ("distance", "total-calories", "floors", "active-minutes"):
+    for name in ("distance", "total-calories", "floors", "active-minutes", "sedentary-period"):
         http.on("POST", f"{name}/dataPoints:dailyRollUp", FakeResponse(200, {}))
     http.on("GET", "daily-resting-heart-rate/dataPoints", FakeResponse(200, {}))
 

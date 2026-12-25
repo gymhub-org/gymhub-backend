@@ -1,6 +1,6 @@
 """GoogleHealthProvider against mocked HTTP built from the anonymized fixtures."""
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -386,12 +386,21 @@ def test_get_sleep_for_date_filters_one_day(provider, http):
 # -- Daily metrics -----------------------------------------------------------
 
 
+def _sedentary(duration):
+    point = {
+        "civilStartTime": {"date": {"year": 2026, "month": 1, "day": 30}},
+        "sedentaryPeriod": {"durationSum": duration},
+    }
+    return FakeResponse(200, {"rollupDataPoints": [point]})
+
+
 def test_daily_metrics_compose_rollups(provider, http):
     http.on("POST", "steps/dataPoints:dailyRollUp", body("13_rollup_steps"))
     http.on("POST", "distance/dataPoints:dailyRollUp", body("14_rollup_distance"))
     http.on("POST", "total-calories/dataPoints:dailyRollUp", body("15_rollup_total-calories"))
     http.on("POST", "floors/dataPoints:dailyRollUp", body("16_rollup_floors"))
     http.on("POST", "active-minutes/dataPoints:dailyRollUp", body("18_rollup_active-minutes"))
+    http.on("POST", "sedentary-period/dataPoints:dailyRollUp", _sedentary("36030s"))
     http.on(
         "GET",
         "daily-resting-heart-rate/dataPoints",
@@ -414,7 +423,7 @@ def test_daily_metrics_compose_rollups(provider, http):
     assert day.calories_out == 2701
     assert day.minutes_lightly_active == 99
     assert day.resting_heart_rate == 58
-    assert day.minutes_sedentary is None
+    assert day.minutes_sedentary == 600
     request = http.urls("steps/dataPoints:dailyRollUp")[0][2]["json"]
     assert request["range"]["start"]["date"] == {"year": 2026, "month": 1, "day": 24}
     assert request["range"]["end"]["date"] == {"year": 2026, "month": 1, "day": 31}
@@ -423,7 +432,7 @@ def test_daily_metrics_compose_rollups(provider, http):
 
 def test_daily_metrics_survive_one_failing_type(provider, http):
     http.on("POST", "steps/dataPoints:dailyRollUp", body("13_rollup_steps"))
-    for name in ("distance", "total-calories", "floors", "active-minutes"):
+    for name in ("distance", "total-calories", "floors", "active-minutes", "sedentary-period"):
         http.on("POST", f"{name}/dataPoints:dailyRollUp", FakeResponse(500, {}))
     http.on("GET", "daily-resting-heart-rate/dataPoints", FakeResponse(500, {}))
     metrics = provider.get_daily_metrics("2026-01-24", "2026-01-30")
@@ -489,3 +498,46 @@ def test_helpers_parse_google_units():
     assert google_health.parse_duration_seconds("2344.161s") == pytest.approx(2344.161)
     assert google_health.parse_duration_seconds(None) == 0
     assert google_health.parse_offset_seconds("3600s") == 3600
+
+
+@pytest.mark.parametrize(
+    "data_type,max_days",
+    [
+        ("steps", 90),
+        ("floors", 90),
+        ("distance", 90),
+        ("sedentary-period", 90),
+        ("total-calories", 14),
+        ("active-minutes", 14),
+    ],
+)
+def test_daily_rollups_split_long_ranges_at_the_api_limit(provider, http, data_type, max_days):
+    http.on("POST", "dataPoints:dailyRollUp", FakeResponse(200, {}))
+    http.on("GET", "daily-resting-heart-rate/dataPoints", FakeResponse(200, {}))
+
+    provider.get_daily_metrics("2026-01-01", "2026-12-31")
+
+    ranges = [
+        tuple(date(**kwargs["json"]["range"][edge]["date"]) for edge in ("start", "end"))
+        for _, _, kwargs in http.urls(f"/{data_type}/dataPoints:dailyRollUp")
+    ]
+    assert ranges[0][0] == date(2026, 1, 1)
+    assert ranges[-1][1] == date(2027, 1, 1)
+    assert all((end - start).days <= max_days for start, end in ranges)
+    assert all(previous[1] == following[0] for previous, following in zip(ranges, ranges[1:]))
+    assert len(ranges) == -(-365 // max_days)
+
+
+def test_a_failing_window_keeps_the_other_windows(provider, http):
+    def sedentary(kwargs):
+        if kwargs["json"]["range"]["start"]["date"]["month"] == 1:
+            return FakeResponse(500, {})
+        return _sedentary("120s")
+
+    http.on("POST", "dataPoints:dailyRollUp", FakeResponse(200, {}))
+    http.on("POST", "sedentary-period/dataPoints:dailyRollUp", sedentary)
+    http.on("GET", "daily-resting-heart-rate/dataPoints", FakeResponse(200, {}))
+
+    metrics = provider.get_daily_metrics("2026-01-01", "2026-06-30")
+
+    assert [m.minutes_sedentary for m in metrics] == [2]
