@@ -189,7 +189,7 @@ def sync_health_data(
     """Smart incremental sync of health provider sleep and daily activity.
 
     First call (or ``full=True``): fetches up to 365 days of history using batch
-    APIs (~10 API calls). Subsequent calls: re-fetch a rolling overlap window so
+    APIs (split at the provider's range limits). Subsequent calls: re-fetch a rolling overlap window so
     late-arriving wearable data corrects previously stored days.
     """
     user_tokens = (

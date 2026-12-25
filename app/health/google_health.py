@@ -6,7 +6,8 @@ neutral DTOs. Field names come from the captured fixtures (see
 ``tests/fixtures/google_health``). Known differences from Fitbit:
 
 * ``sleep`` has no ``efficiency``: it is derived as ``minutesAsleep / minutesInSleepPeriod``.
-* There is no sedentary-minutes roll-up, so ``minutes_sedentary`` is left unreported.
+* Sedentary time comes from the ``sedentary-period`` roll-up, as a duration (``"3600s"``).
+* ``dailyRollUp`` caps the range of one request (see ``_rollup_windows``).
 * ``daily-resting-heart-rate`` does not support ``dailyRollUp``: it is read with ``list``.
 * A 200 TCX export does not imply GPS; routes are checked for real positions.
 """
@@ -73,6 +74,25 @@ def parse_duration_seconds(value: Optional[str]) -> float:
 def parse_offset_seconds(value: Optional[str]) -> int:
     """Parse a UTC offset duration such as ``"3600s"`` (0 when absent)."""
     return int(parse_duration_seconds(value))
+
+
+# Longest range one ``dailyRollUp`` request accepts, per data type.
+_ROLLUP_MAX_DAYS = 90
+_SHORT_ROLLUP_MAX_DAYS = {"active-minutes": 14, "total-calories": 14}
+
+
+def _rollup_windows(data_type: str, start: date, end: date) -> Iterator[tuple[date, date]]:
+    """Split ``[start, end)`` into consecutive ranges the API accepts for ``data_type``."""
+    step = timedelta(days=_SHORT_ROLLUP_MAX_DAYS.get(data_type, _ROLLUP_MAX_DAYS))
+    while start < end:
+        window_end = min(start + step, end)
+        yield start, window_end
+        start = window_end
+
+
+def _seconds_to_minutes(duration: str) -> int:
+    """``"3600s"`` (the API's duration format) as whole minutes."""
+    return round(float(duration.removesuffix("s")) / 60)
 
 
 def _to_int(value) -> int:
@@ -470,23 +490,26 @@ class GoogleHealthProvider(HealthProvider):
             by_date.setdefault(day, {})[field] = value
 
         def rollup(data_type: str, reader: Callable[[dict, str], None]) -> None:
-            body = {
-                "range": {"start": _date_param(start), "end": _date_param(end)},
-                "windowSizeDays": 1,
-            }
-            try:
-                while True:
-                    payload = self._json(
-                        "POST", f"/dataTypes/{data_type}/dataPoints:dailyRollUp",
-                        stage=http.STAGE_API, json=body,
+            for window_start, window_end in _rollup_windows(data_type, start, end):
+                body = {
+                    "range": {"start": _date_param(window_start), "end": _date_param(window_end)},
+                    "windowSizeDays": 1,
+                }
+                try:
+                    while True:
+                        payload = self._json(
+                            "POST", f"/dataTypes/{data_type}/dataPoints:dailyRollUp",
+                            stage=http.STAGE_API, json=body,
+                        )
+                        for point in payload.get("rollupDataPoints", []):
+                            reader(point, _civil_date(point["civilStartTime"]))
+                        if not payload.get("nextPageToken"):
+                            break
+                        body = {**body, "pageToken": payload["nextPageToken"]}
+                except (HealthProviderError, KeyError, TypeError, ValueError) as error:
+                    logger.warning(
+                        "Google Health %s roll-up from %s failed: %s", data_type, window_start, error
                     )
-                    for point in payload.get("rollupDataPoints", []):
-                        reader(point, _civil_date(point["civilStartTime"]))
-                    if not payload.get("nextPageToken"):
-                        return
-                    body = {**body, "pageToken": payload["nextPageToken"]}
-            except (HealthProviderError, KeyError, TypeError) as error:
-                logger.warning("Google Health %s roll-up failed: %s", data_type, error)
 
         rollup("steps", lambda p, d: put(d, "steps", _to_int(p["steps"]["countSum"])))
         rollup("floors", lambda p, d: put(d, "floors", _to_int(p["floors"]["countSum"])))
@@ -508,6 +531,10 @@ class GoogleHealthProvider(HealthProvider):
                     put(day, field, _to_int(entry.get("activeMinutesSum")))
 
         rollup("active-minutes", active_minutes)
+        rollup(
+            "sedentary-period",
+            lambda p, d: put(d, "minutes_sedentary", _seconds_to_minutes(p["sedentaryPeriod"]["durationSum"])),
+        )
         self._resting_heart_rate(start, end, put)
         return [DailyMetrics(date=day, **values) for day, values in sorted(by_date.items())]
 
