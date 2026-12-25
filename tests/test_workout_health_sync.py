@@ -53,7 +53,7 @@ def _make_workout(db, user_id, *, title="Test", start=None, end=None, fitbit_log
     db.flush()
     if fitbit_log_id is not None:
         fd = models.HealthData(
-            workout_id=w.id, fitbit_log_id=fitbit_log_id, activity_name="Run"
+            workout_id=w.id, provider_log_id=fitbit_log_id, activity_name="Run"
         )
         db.add(fd)
     db.commit()
@@ -88,7 +88,7 @@ def test_activity_matches_cardio_by_fd_activity_name():
     w.title = "Other"
     fd = MagicMock()
     fd.activity_name = "Run"
-    w.fitbit_data = fd
+    w.health_data = fd
     activity = {
         "activityName": "Run",
         "startTime": "2026-06-02T10:05:00Z",
@@ -103,7 +103,7 @@ def test_activity_matches_cardio_by_title():
     w.start_time = datetime(2026, 6, 2, 10, 0)
     w.end_time = datetime(2026, 6, 2, 11, 0)
     w.title = "run"
-    w.fitbit_data = None
+    w.health_data = None
     activity = {
         "activityName": "Run",
         "startTime": "2026-06-02T10:05:00Z",
@@ -118,7 +118,7 @@ def test_activity_matches_cardio_no_match():
     w.start_time = datetime(2026, 6, 2, 10, 0)
     w.end_time = datetime(2026, 6, 2, 11, 0)
     w.title = "Pecho"
-    w.fitbit_data = None
+    w.health_data = None
     activity = {
         "activityName": "Run",
         "startTime": "2026-06-02T10:05:00Z",
@@ -135,7 +135,7 @@ def test_activity_matches_cardio_fd_name_mismatch():
     w.title = "Pecho"
     fd = MagicMock()
     fd.activity_name = "Swim"
-    w.fitbit_data = fd
+    w.health_data = fd
     activity = {
         "activityName": "Run",
         "startTime": "2026-06-02T10:05:00Z",
@@ -211,7 +211,7 @@ async def test_sync_fitbit_bulk_creates_fitbit_data(client, auth_headers, db):
         .filter(models.HealthData.workout_id == workout.id)
         .one()
     )
-    assert stored.fitbit_log_id == "111222"
+    assert stored.provider_log_id == "111222"
     assert stored.activity_name == "Weights"
 
 
@@ -353,7 +353,7 @@ async def test_sync_fitbit_bulk_partial_processing_persists_valid_data(
         db.query(models.HealthData)
         .filter(models.HealthData.workout_id == valid_workout.id)
         .one()
-        .fitbit_log_id
+        .provider_log_id
         == "123"
     )
 
@@ -626,7 +626,7 @@ async def test_sync_fitbit_create_missing_partial_persists_valid_activity(
     assert resp.json()["failed"] == 1
     assert resp.json()["outcome"] == "partial"
     db.expire_all()
-    assert db.query(models.HealthData).filter(models.HealthData.fitbit_log_id == "2").count() == 1
+    assert db.query(models.HealthData).filter(models.HealthData.provider_log_id == "2").count() == 1
 
 
 @pytest.mark.anyio
@@ -679,7 +679,7 @@ async def test_sync_fitbit_create_missing_rolls_back_all_rows(client, auth_heade
     assert resp.json()["detail"]["code"] == "HEALTH_PERSISTENCE_FAILED"
     assert "private SQL" not in resp.text
     db.expire_all()
-    assert db.query(models.HealthData).filter(models.HealthData.fitbit_log_id == "3").count() == 0
+    assert db.query(models.HealthData).filter(models.HealthData.provider_log_id == "3").count() == 0
 
 
 # ---------------------------------------------------------------------------
@@ -971,7 +971,7 @@ async def test_sync_gps_flags_updates_record(client, auth_headers, db):
     w = _make_workout(db, user.id)
     fd = models.HealthData(
         workout_id=w.id,
-        fitbit_log_id="log-gps-1",
+        provider_log_id="log-gps-1",
         has_gps=False,
         activity_name="Run",
     )
@@ -995,7 +995,7 @@ async def test_sync_gps_flags_skips_weights(client, auth_headers, db):
     w = _make_workout(db, user.id)
     fd = models.HealthData(
         workout_id=w.id,
-        fitbit_log_id="log-weights-1",
+        provider_log_id="log-weights-1",
         has_gps=False,
         activity_name="Weights",
     )

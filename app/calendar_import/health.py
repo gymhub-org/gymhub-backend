@@ -20,7 +20,7 @@ def apply_parsed_health(db: Session, workout: models.Workout, parsed: dict, has_
             stale_walk_detected = True
             parsed.pop("activity_name", None)
 
-    existing_fd = workout.fitbit_data
+    existing_fd = workout.health_data
     if existing_fd:
         existing_fd.calories = parsed.get("calories", existing_fd.calories)
         existing_fd.heart_rate_avg = parsed.get("heart_rate_avg", existing_fd.heart_rate_avg)

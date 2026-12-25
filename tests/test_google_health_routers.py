@@ -116,7 +116,7 @@ async def test_create_missing_imports_google_activities(client, db, auth_headers
     assert resp.status_code == 200
     assert resp.json()["created"] == 1
     data = db.query(models.HealthData).one()
-    assert (data.provider, data.external_id, data.fitbit_log_id) == ("google", "555", "555")
+    assert (data.provider, data.external_id, data.provider_log_id) == ("google", "555", "555")
     assert data.calories == 400 and data.distance_km == 8.0
     assert data.has_gps is True
     assert db.query(models.Workout).one().title == "Run"

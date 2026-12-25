@@ -239,7 +239,7 @@ def update_workout(
     db.refresh(db_workout)
 
     if user_tokens and user_tokens.selected_calendar_id:
-        update_google_calendar_event(db, user_tokens, db_workout, db_workout.fitbit_data)
+        update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
         db.commit()
 
     db.refresh(db_workout)
@@ -271,7 +271,7 @@ def reschedule_workout(
     db.refresh(db_workout)
 
     if user_tokens and user_tokens.selected_calendar_id:
-        update_google_calendar_event(db, user_tokens, db_workout, db_workout.fitbit_data)
+        update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
         db.commit()
 
     db.refresh(db_workout)
@@ -413,7 +413,7 @@ def list_cardio_pending(
             models.HealthData.activity_name.isnot(None),
             models.HealthData.activity_name != "Weights",
         )
-        .options(joinedload(models.Workout.fitbit_data))
+        .options(joinedload(models.Workout.health_data))
         .order_by(models.Workout.start_time.desc())
         .all()
     )
@@ -423,11 +423,11 @@ def list_cardio_pending(
             "title": w.title,
             "start_time": w.start_time.isoformat(),
             "end_time": w.end_time.isoformat(),
-            "activity_name": w.fitbit_data.activity_name,
-            "duration_ms": w.fitbit_data.duration_ms,
-            "calories": w.fitbit_data.calories,
-            "heart_rate_avg": w.fitbit_data.heart_rate_avg,
-            "distance_km": w.fitbit_data.distance_km,
+            "activity_name": w.health_data.activity_name,
+            "duration_ms": w.health_data.duration_ms,
+            "calories": w.health_data.calories,
+            "heart_rate_avg": w.health_data.heart_rate_avg,
+            "distance_km": w.health_data.distance_km,
         }
         for w in workouts_q
     ]
@@ -460,14 +460,14 @@ def sync_cardio_to_calendar(
     for workout_id in body.workout_ids:
         workout = (
             db.query(models.Workout)
-            .options(joinedload(models.Workout.fitbit_data))
+            .options(joinedload(models.Workout.health_data))
             .filter(
                 models.Workout.id == workout_id,
                 models.Workout.user_id == current_user.id,
             )
             .first()
         )
-        if not workout or not workout.fitbit_data:
+        if not workout or not workout.health_data:
             failed += 1
             continue
 
@@ -475,11 +475,11 @@ def sync_cardio_to_calendar(
             already_synced += 1
             continue
 
-        f = workout.fitbit_data
+        f = workout.health_data
         duration_min = f.duration_ms // 60_000
         description = (
             "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n\n"
-            "[Fitbit]\n"
+            "[Health]\n"
             f"Calorias: {f.calories} kcal\n"
             f"FC Media: {f.heart_rate_avg} bpm\n"
             f"Duracion: {duration_min} min\n"

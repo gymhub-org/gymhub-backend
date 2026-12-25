@@ -18,11 +18,11 @@ def get_or_create_health_data(db: Session, workout_id: str) -> models.HealthData
 
 def attach_health_data(db: Session, workout: models.Workout) -> models.HealthData:
     """The workout's ``HealthData`` through the relationship (no query when it is loaded), created and linked when absent."""
-    if workout.fitbit_data is None:
+    if workout.health_data is None:
         health_data = models.HealthData(workout_id=workout.id)
         db.add(health_data)
-        workout.fitbit_data = health_data
-    return workout.fitbit_data
+        workout.health_data = health_data
+    return workout.health_data
 
 
 def store_activity(
@@ -33,11 +33,11 @@ def store_activity(
 ) -> None:
     """Copy a provider activity into a ``HealthData`` row (the table name is kept).
 
-    ``fitbit_log_id`` keeps holding the provider's activity id so existing dedup
+    ``provider_log_id`` (column ``fitbit_log_id``) keeps holding the provider's activity id so existing dedup
     queries still work; ``external_id`` and ``provider`` are the neutral columns.
     ``activity_name`` and ``has_gps`` are left to the caller, which resolves them.
     """
-    health_data.fitbit_log_id = log_id
+    health_data.provider_log_id = log_id
     health_data.external_id = log_id
     health_data.provider = provider_name
     health_data.calories = activity.calories

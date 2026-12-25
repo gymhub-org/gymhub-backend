@@ -147,8 +147,8 @@ def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
         .join(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == user_id,
-            models.HealthData.fitbit_log_id.isnot(None),
-            models.HealthData.fitbit_log_id != "",
+            models.HealthData.provider_log_id.isnot(None),
+            models.HealthData.provider_log_id != "",
         )
         .order_by(models.Workout.start_time.desc())
         .first()
@@ -483,11 +483,11 @@ def sync_health_to_workout(
     if user_tokens and user_tokens.selected_calendar_id:
         db_workout = (
             db.query(models.Workout)
-            .options(joinedload(models.Workout.fitbit_data))
+            .options(joinedload(models.Workout.health_data))
             .filter(models.Workout.id == workout_id)
             .first()
         )
-        update_google_calendar_event(db, user_tokens, db_workout, db_workout.fitbit_data)
+        update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
         db.commit()
 
     return health_data
@@ -513,8 +513,8 @@ def sync_gps_flags(
         .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
         .filter(
             models.Workout.user_id == current_user.id,
-            models.HealthData.fitbit_log_id.isnot(None),
-            models.HealthData.fitbit_log_id != "",
+            models.HealthData.provider_log_id.isnot(None),
+            models.HealthData.provider_log_id != "",
             models.HealthData.has_gps.is_(False),
         )
         .all()
@@ -527,7 +527,7 @@ def sync_gps_flags(
             continue
         checked += 1
         try:
-            if provider.has_gps(fd.fitbit_log_id):
+            if provider.has_gps(fd.provider_log_id):
                 fd.has_gps = True
                 updated += 1
         except Exception as error:  # deliberate: best effort: an external failure is logged and must not fail the request
@@ -549,14 +549,14 @@ def get_workout_route(
     """Return GPS trackpoints {lat, lon, ele} for a workout. Requires health provider location scope."""
     workout = (
         db.query(models.Workout)
-        .options(joinedload(models.Workout.fitbit_data))
+        .options(joinedload(models.Workout.health_data))
         .filter(
             models.Workout.id == workout_id,
             models.Workout.user_id == current_user.id,
         )
         .first()
     )
-    if not workout or not workout.fitbit_data or not workout.fitbit_data.fitbit_log_id:
+    if not workout or not workout.health_data or not workout.health_data.provider_log_id:
         raise HTTPException(status_code=404, detail="No GPS route available for this workout")
 
     user_tokens = (
@@ -567,7 +567,7 @@ def get_workout_route(
     if not user_tokens or not get_health_provider(db, user_tokens).is_connected():
         raise HTTPException(status_code=400, detail="Health provider not connected")
 
-    log_id = workout.fitbit_data.fitbit_log_id
+    log_id = workout.health_data.provider_log_id
     logger.debug("Fetching GPS route for workout %s, log_id=%s", workout_id, log_id)
     points = [
         dataclasses.asdict(point)

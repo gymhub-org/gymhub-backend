@@ -59,8 +59,8 @@ def resolve_has_gps(provider: HealthProvider, activity: HealthActivity) -> bool:
 
 def _unsynced_workouts(db: Session, user_id: str, cutoff: datetime) -> list[models.Workout]:
     synced_with_logid = db.query(models.HealthData.workout_id).filter(
-        models.HealthData.fitbit_log_id.isnot(None),
-        models.HealthData.fitbit_log_id != "",
+        models.HealthData.provider_log_id.isnot(None),
+        models.HealthData.provider_log_id != "",
     )
     return (
         db.query(models.Workout)
@@ -68,7 +68,7 @@ def _unsynced_workouts(db: Session, user_id: str, cutoff: datetime) -> list[mode
             joinedload(models.Workout.exercise_sets)
             .joinedload(models.ExerciseSet.exercise)
             .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
+            joinedload(models.Workout.health_data),
         )
         .filter(
             models.Workout.user_id == user_id,
@@ -126,7 +126,7 @@ class _BulkRun:
         db = self.db
         existing_log_ids = {
             row[0]
-            for row in db.query(models.HealthData.fitbit_log_id)
+            for row in db.query(models.HealthData.provider_log_id)
             .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
             .filter(models.Workout.user_id == self.user_id)
             .all()
@@ -143,17 +143,17 @@ class _BulkRun:
                     # keep showing "Walk" for a weights workout when no Weights
                     # activity was found.
                     if (
-                        workout.fitbit_data
-                        and not workout.fitbit_data.fitbit_log_id
-                        and workout.fitbit_data.activity_name
-                        and workout.fitbit_data.activity_name.lower() == "walk"
+                        workout.health_data
+                        and not workout.health_data.provider_log_id
+                        and workout.health_data.activity_name
+                        and workout.health_data.activity_name.lower() == "walk"
                     ):
                         logger.info(
                             "Bulk sync: reset stale 'Walk' to 'Unknown' for workout %s (%s)",
                             workout.id,
                             workout.title,
                         )
-                        workout.fitbit_data.activity_name = "Unknown"
+                        workout.health_data.activity_name = "Unknown"
                     continue
 
                 log_id = activity.external_id or None
@@ -213,7 +213,7 @@ class _BulkRun:
         if self.prepared and self.user_tokens and self.user_tokens.selected_calendar_id:
             for workout, *_rest in self.prepared:
                 try:
-                    self.push_calendar(self.db, self.user_tokens, workout, workout.fitbit_data)
+                    self.push_calendar(self.db, self.user_tokens, workout, workout.health_data)
                     updated += 1
                 except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning(
@@ -232,12 +232,12 @@ class _BulkRun:
             return
         query = (
             db.query(models.Workout)
-            .options(joinedload(models.Workout.fitbit_data))
+            .options(joinedload(models.Workout.health_data))
             .filter(
                 models.Workout.user_id == self.user_id,
                 models.Workout.google_event_id.isnot(None),
-                models.HealthData.fitbit_log_id.isnot(None),
-                models.HealthData.fitbit_log_id != "",
+                models.HealthData.provider_log_id.isnot(None),
+                models.HealthData.provider_log_id != "",
                 # Only Weights workouts were affected by the "Walk" bug
                 models.HealthData.activity_name == "Weights",
                 models.HealthData.calendar_fix_applied.is_(False),  # one-time guard
@@ -249,8 +249,8 @@ class _BulkRun:
         fixed = 0
         for rw in query.all():
             try:
-                self.push_calendar(db, self.user_tokens, rw, rw.fitbit_data)
-                rw.fitbit_data.calendar_fix_applied = True
+                self.push_calendar(db, self.user_tokens, rw, rw.health_data)
+                rw.health_data.calendar_fix_applied = True
                 fixed += 1
             except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                 logger.warning(
@@ -269,11 +269,11 @@ class _BulkRun:
         db = self.db
         query = (
             db.query(models.Workout)
-            .options(joinedload(models.Workout.fitbit_data))
+            .options(joinedload(models.Workout.health_data))
             .filter(
                 models.Workout.user_id == self.user_id,
-                models.HealthData.fitbit_log_id.isnot(None),
-                models.HealthData.fitbit_log_id != "",
+                models.HealthData.provider_log_id.isnot(None),
+                models.HealthData.provider_log_id != "",
                 models.HealthData.activity_name.in_(["Walk", "Weights"]),
                 models.HealthData.calories < 10,  # skip already-correct entries
                 models.Workout.start_time >= self.cutoff,
@@ -294,13 +294,13 @@ class _BulkRun:
                 if not correct_activity:
                     continue
                 correct_log_id = correct_activity.external_id or None
-                if not correct_log_id or correct_log_id == sc.fitbit_data.fitbit_log_id:
+                if not correct_log_id or correct_log_id == sc.health_data.provider_log_id:
                     continue
 
                 # Different log_id — this workout was matched to the wrong
                 # activity (e.g. Walk). Update with correct health provider data.
-                store_activity(sc.fitbit_data, correct_activity, self.provider.name, correct_log_id)
-                sc.fitbit_data.activity_name = "Weights"
+                store_activity(sc.health_data, correct_activity, self.provider.name, correct_log_id)
+                sc.health_data.activity_name = "Weights"
                 logger.info(
                     "Bulk sync: re-matched workout %s (%s) → new log_id=%s",
                     sc.id,
@@ -328,7 +328,7 @@ class _BulkRun:
             db.flush()
             for rw in repaired:
                 try:
-                    self.push_calendar(db, self.user_tokens, rw, rw.fitbit_data)
+                    self.push_calendar(db, self.user_tokens, rw, rw.health_data)
                 except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning("Calendar update after re-match failed for workout %s: %s", rw.id, cal_err)
             db.commit()

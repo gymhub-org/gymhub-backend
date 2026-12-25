@@ -95,7 +95,7 @@ def test_a_stale_walk_on_a_weights_workout_is_dropped_and_reported(db, world):
     db.flush()
     assert stale is True
     db.refresh(workout)
-    assert workout.fitbit_data.activity_name == "Unknown" and workout.fitbit_data.calories == 50
+    assert workout.health_data.activity_name == "Unknown" and workout.health_data.calories == 50
 
 
 def test_health_without_weight_sets_keeps_the_parsed_activity(db, world):
@@ -105,7 +105,7 @@ def test_health_without_weight_sets_keeps_the_parsed_activity(db, world):
     assert apply_parsed_health(db, workout, {"activity_name": "Run"}, has_weight_sets=False) is False
     db.flush()
     db.refresh(workout)
-    assert workout.fitbit_data.activity_name == "Run"
+    assert workout.health_data.activity_name == "Run"
 
 
 # --- fetch and prune -----------------------------------------------------------------------------

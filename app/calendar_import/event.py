@@ -122,17 +122,17 @@ def import_event(
         stale_walk_detected = apply_parsed_health(db, workout, parsed_health_data, has_weight_sets)
 
     # Retroactive Calendar fix: if the Calendar event has a stale "Walk"
-    # description but the workout already has fitbit_log_id in the DB
+    # description but the workout already has provider_log_id in the DB
     # (meaning the bulk sync already matched it to "Weights"), push the
     # corrected description back to Google Calendar.
-    if stale_walk_detected and workout.fitbit_data and workout.fitbit_data.fitbit_log_id:
+    if stale_walk_detected and workout.health_data and workout.health_data.provider_log_id:
         try:
             correct_description(workout)
             logger.info(
                 "Calendar sync: corrected stale Calendar description for workout %s (%s) → %s",
                 workout.id,
                 workout.title,
-                workout.fitbit_data.activity_name or "Unknown",
+                workout.health_data.activity_name or "Unknown",
             )
         except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(

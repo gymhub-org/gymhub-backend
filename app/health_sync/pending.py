@@ -63,7 +63,7 @@ def activity_matches_any_workout(activity: HealthActivity, workouts: list) -> bo
         resolved_name = resolve_activity_name(activity)
         for w in workouts:
             if abs((act_start - w.start_time).total_seconds()) < 7200:
-                fd = w.fitbit_data
+                fd = w.health_data
                 if fd and fd.activity_name:
                     stored = fd.activity_name.lower()
                     if stored in (act_name.lower(), resolved_name.lower()):
@@ -104,7 +104,7 @@ def collect_pending_health_activities(
 
     existing_log_ids = {
         fd[0]
-        for fd in db.query(models.HealthData.fitbit_log_id)
+        for fd in db.query(models.HealthData.provider_log_id)
         .join(models.Workout, models.HealthData.workout_id == models.Workout.id)
         .filter(models.Workout.user_id == user_id)
         .all()
@@ -112,7 +112,7 @@ def collect_pending_health_activities(
     }
     existing = (
         db.query(models.Workout)
-        .options(joinedload(models.Workout.fitbit_data))
+        .options(joinedload(models.Workout.health_data))
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
