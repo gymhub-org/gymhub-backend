@@ -10,6 +10,7 @@ from .service import (
     find_workout,
     list_workouts,
     replace_workout,
+    reschedule_workout,
 )
 
 __all__ = [
@@ -19,4 +20,5 @@ __all__ = [
     "find_workout",
     "list_workouts",
     "replace_workout",
+    "reschedule_workout",
 ]

@@ -139,6 +139,22 @@ def replace_workout(
     _auto_sync_health(db, workout, user_tokens)
 
 
+def reschedule_workout(
+    db: Session,
+    workout: models.Workout,
+    data: schemas.WorkoutTimeUpdate,
+    user_tokens: Optional[models.UserTokens],
+) -> None:
+    """Change only the workout's times, then try to match its health activity.
+
+    Flushes only; the caller commits.
+    """
+    workout.start_time = data.start_time
+    workout.end_time = data.end_time
+    db.flush()
+    _auto_sync_health(db, workout, user_tokens)
+
+
 def _auto_sync_health(db: Session, workout: models.Workout, user_tokens: Optional[models.UserTokens]) -> None:
     """Match the workout with a health activity when a provider is connected (best effort)."""
     requires_weights_activity = is_weights_workout(workout)

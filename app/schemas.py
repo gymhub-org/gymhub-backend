@@ -349,6 +349,16 @@ class WorkoutUpdate(WorkoutBase):
         _require_end_not_before_start(self.start_time, self.end_time)
         return self
 
+class WorkoutTimeUpdate(BaseModel):
+    """Schema for moving a workout in time, keeping its title and sets."""
+    start_time: datetime = Field(..., description="Start time of the workout in ISO 8601 format")
+    end_time: datetime = Field(..., description="End time of the workout in ISO 8601 format")
+
+    @model_validator(mode="after")
+    def _check_time_range(self):
+        _require_end_not_before_start(self.start_time, self.end_time)
+        return self
+
 class Workout(WorkoutBase):
     """Schema for returning workout details."""
     id: str = Field(..., description="Unique identifier of the workout")
