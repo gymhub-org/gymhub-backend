@@ -344,6 +344,38 @@ def update_workout(
     return db_workout
 
 
+@router.patch("/{workout_id}", response_model=schemas.Workout)
+def reschedule_workout(
+    workout_id: str,
+    times: schemas.WorkoutTimeUpdate,
+    current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
+    db: Session = Depends(database.get_db),
+):
+    """Change a workout's start and end, auto-sync health data, and update the Calendar event."""
+    try:
+        db_workout = workout_domain.find_workout(db, current_user.id, workout_id)
+    except WorkoutRequestError as error:
+        raise _http(error)
+    user_tokens = (
+        db.query(models.UserTokens)
+        .filter(models.UserTokens.user_id == current_user.id)
+        .first()
+    )
+    workout_domain.reschedule_workout(db, db_workout, times, user_tokens)
+
+    db.commit()
+    db.refresh(db_workout)
+
+    if user_tokens and user_tokens.selected_calendar_id:
+        update_google_calendar_event(db, user_tokens, db_workout, db_workout.fitbit_data)
+        db.commit()
+
+    db.refresh(db_workout)
+    catalog.annotate_workouts(db, [db_workout], locale)
+    return db_workout
+
+
 @router.delete("/{workout_id}", response_model=schemas.MessageOut)
 def delete_workout(
     workout_id: str,
