@@ -4,11 +4,12 @@ from datetime import date as _date, datetime
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
 
 from . import i18n
 from .set_model import FIELDS
 from .set_values import expand_set_value
+from .workout_kind import WorkoutKind, classify_workout
 
 # Limits of the cards stored with an assistant chat message (spec: chat-generative-ui 3.4).
 CHAT_CARDS_MAX_PER_MESSAGE = 4
@@ -361,6 +362,15 @@ class Workout(WorkoutBase):
     )
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field(description="How to render the workout: 'planned', 'strength' or 'cardio'")
+    @property
+    def kind(self) -> WorkoutKind:
+        return classify_workout(
+            self.start_time,
+            (s.exercise.tracking_type if s.exercise else None for s in self.exercise_sets),
+            self.health_data.activity_name if self.health_data else None,
+        )
 
 # User Schemas
 class UserBase(BaseModel):
