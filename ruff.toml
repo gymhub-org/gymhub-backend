@@ -1,0 +1,4 @@
+# Pin the rule set instead of relying on ruff's defaults, which differ between versions.
+# This is what CI enforces (`ruff check .` with the version in requirements-dev.txt).
+[lint]
+select = ["E4", "E7", "E9", "F"]
