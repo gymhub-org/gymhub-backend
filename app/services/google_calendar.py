@@ -4,6 +4,7 @@ from typing import Optional
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import calendar_utils, catalog, models
@@ -159,3 +160,27 @@ def update_google_calendar_event(
     except Exception as e:  # deliberate: the caller treats None as 'not synced'
         logger.error("Calendar sync error: %s", e)
         return None
+
+
+def delete_event(db: Session, user_tokens: models.UserTokens, event_id: str) -> bool:
+    """Delete a Calendar event. False only when Google was asked and the event may still exist.
+
+    Without usable credentials nothing is requested and the answer is True.
+    """
+    creds = get_google_credentials(user_tokens, db)
+    if not creds:
+        return True
+    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
+    try:
+        service.events().delete(
+            calendarId=user_tokens.selected_calendar_id or "primary", eventId=event_id
+        ).execute()
+    except HttpError as e:
+        if getattr(e.resp, "status", None) in (404, 410):
+            return True
+        logger.error("Failed to delete Google Calendar event %s: %s", event_id, e)
+        return False
+    except Exception as e:  # deliberate: any other failure also leaves the event in doubt
+        logger.error("Failed to delete Google Calendar event %s: %s", event_id, e)
+        return False
+    return True

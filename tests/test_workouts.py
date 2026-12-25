@@ -330,7 +330,7 @@ async def test_reformat_all_no_tokens(client, root_headers):
 
 @pytest.mark.anyio
 async def test_sync_all_no_tokens(client, auth_headers):
-    resp = await client.get("/workouts/sync-all", headers=auth_headers)
+    resp = await client.post("/workouts/sync-all", headers=auth_headers)
     assert resp.status_code == 400
 
 

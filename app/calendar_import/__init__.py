@@ -1,6 +1,6 @@
-"""Import Google Calendar events into workouts (the use case behind ``GET /workouts/sync-all``).
+"""Import Google Calendar events into workouts (the use case behind ``POST /workouts/sync-all``).
 
-Public interface of the package, built like ``app/health`` and ``app/catalog``: the router owns HTTP and the
+Public interface of the package, built like ``app/health`` and ``app/catalog``: ``app/calendar_sync`` owns the
 Google credentials; this package reads the events (``fetch_events``), decides what an event means
 (``import_event``) and prunes what Google confirms is gone (``prune_missing``). Nothing outside imports its
 submodules. Behavior-preserving extraction of the old route body: the legacy Calendar formats are

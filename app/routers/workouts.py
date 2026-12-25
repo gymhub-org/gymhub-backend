@@ -1,5 +1,4 @@
 import logging
-import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -9,73 +8,21 @@ from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import clock
-from .. import auth, calendar_utils, catalog, database, models, schemas
-from ..calendar_import import CalendarFetchError, fetch_events, import_event, prune_missing
+from .. import auth, calendar_sync, calendar_utils, catalog, database, models, schemas
 from .. import messages
 from ..locale import request_locale, stated_locale
 from .. import workouts as workout_domain
 from ..workouts import WorkoutRequestError
-from ..sync_diagnostics import canonical_correlation_id
-from ..services.google_calendar import get_google_credentials, update_google_calendar_event
+from ..services import calendar_rewrite
+from ..services.google_calendar import (
+    delete_event,
+    get_google_credentials,
+    update_google_calendar_event,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
-
-_CALENDAR_SYNC_ERROR_MESSAGES = {
-    "GOOGLE_CALENDAR_NOT_CONNECTED": "Google Calendar is not connected.",
-    "GOOGLE_CALENDAR_REAUTH_REQUIRED": "Google Calendar authorization must be renewed.",
-    "GOOGLE_CALENDAR_API_RATE_LIMITED": "Google Calendar is temporarily rate limited.",
-    "GOOGLE_CALENDAR_API_UNAVAILABLE": "Google Calendar is temporarily unavailable.",
-    "GOOGLE_CALENDAR_API_TIMEOUT": "Google Calendar request timed out.",
-    "GOOGLE_CALENDAR_API_REJECTED": "Google Calendar rejected the request.",
-}
-
-
-def _calendar_sync_log(event: str, correlation_id: str, **fields) -> None:
-    logger.info(
-        event,
-        extra={
-            "event": event,
-            "correlation_id": correlation_id,
-            "route": "/workouts/sync-all",
-            **fields,
-        },
-    )
-
-
-def _raise_calendar_sync_failure(
-    *,
-    stage: str,
-    code: str,
-    status_code: int,
-    retryable: bool,
-    correlation_id: str,
-    started_at: float,
-    provider_status: Optional[int] = None,
-    exception_type: Optional[str] = None,
-) -> None:
-    fields = {
-        "stage": stage,
-        "code": code,
-        "http_status": status_code,
-        "retryable": retryable,
-        "duration_ms": round((time.monotonic() - started_at) * 1000),
-    }
-    if provider_status is not None:
-        fields["provider_status"] = provider_status
-    if exception_type is not None:
-        fields["exception_type"] = exception_type
-    _calendar_sync_log("calendar_sync.failed", correlation_id, **fields)
-    detail = schemas.SyncErrorDetail(
-        stage=stage,
-        code=code,
-        message=_CALENDAR_SYNC_ERROR_MESSAGES[code],
-        correlation_id=correlation_id,
-        retryable=retryable,
-    )
-    raise HTTPException(status_code=status_code, detail=detail.model_dump())
-
 
 def _http(error: WorkoutRequestError) -> HTTPException:
     return HTTPException(status_code=error.status_code, detail=error.detail)
@@ -238,30 +185,9 @@ def reformat_all_events(
     if not user_tokens or not user_tokens.google_access_token:
         raise HTTPException(status_code=400, detail="Google Calendar not connected.")
 
-    workouts = (
-        db.query(models.Workout)
-        .options(
-            joinedload(models.Workout.exercise_sets)
-            .joinedload(models.ExerciseSet.exercise)
-            .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
-        )
-        .filter(models.Workout.user_id == current_user.id)
-        .filter(models.Workout.google_event_id.isnot(None))
-        .order_by(models.Workout.start_time.desc())
-        .all()
-    )
-
-    updated, failed = 0, 0
-    for workout in workouts:
-        event_id = update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
-        if event_id:
-            updated += 1
-        else:
-            failed += 1
-
+    updated, failed = calendar_rewrite.reformat_events(db, user_tokens, current_user.id)
     db.commit()
-    return {"updated": updated, "failed": failed, "total": len(workouts)}
+    return {"updated": len(updated), "failed": len(failed), "total": len(updated) + len(failed)}
 
 
 @router.post("/reformat-last/{n}", response_model=schemas.ReformatLastResult)
@@ -279,30 +205,7 @@ def reformat_last_n_events(
     if not user_tokens or not user_tokens.google_access_token:
         raise HTTPException(status_code=400, detail="Google Calendar not connected.")
 
-    workouts = (
-        db.query(models.Workout)
-        .options(
-            joinedload(models.Workout.exercise_sets)
-            .joinedload(models.ExerciseSet.exercise)
-            .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
-        )
-        .filter(models.Workout.user_id == current_user.id)
-        .filter(models.Workout.google_event_id.isnot(None))
-        .order_by(models.Workout.start_time.desc())
-        .limit(n)
-        .all()
-    )
-
-    updated, failed = [], []
-    for workout in workouts:
-        event_id = update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
-        label = workout.title or str(workout.start_time.date())
-        if event_id:
-            updated.append(label)
-        else:
-            failed.append(label)
-
+    updated, failed = calendar_rewrite.reformat_events(db, user_tokens, current_user.id, limit=n)
     db.commit()
     return {
         "updated": len(updated),
@@ -402,20 +305,10 @@ def delete_workout(
             .first()
         )
         if user_tokens and user_tokens.selected_calendar_id:
-            creds = get_google_credentials(user_tokens, db)
-            if creds:
-                service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-                try:
-                    calendar_id = user_tokens.selected_calendar_id or "primary"
-                    service.events().delete(
-                        calendarId=calendar_id, eventId=db_workout.google_event_id
-                    ).execute()
-                except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-                    logger.error(
-                        "Failed to delete Google Calendar event %s: %s",
-                        db_workout.google_event_id,
-                        e,
-                    )
+            # Keeping the row lets the user retry; dropping it would let the next
+            # full sync import the surviving event again.
+            if not delete_event(db, user_tokens, db_workout.google_event_id):
+                raise HTTPException(status_code=502, detail="Could not delete the Google Calendar event")
 
     db.delete(db_workout)
     db.commit()
@@ -490,7 +383,7 @@ def test_parse_calendar_events(
     return results
 
 
-@router.get("/sync-all", response_model=schemas.CalendarSyncResult)
+@router.post("/sync-all", response_model=schemas.CalendarSyncResult)
 def sync_all_from_calendar(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
@@ -498,139 +391,11 @@ def sync_all_from_calendar(
     stated: Optional[str] = Depends(stated_locale),
 ):
     """Synchronize all relevant workouts from Google Calendar for the current user."""
-    correlation_id = canonical_correlation_id(x_correlation_id)
-    started_at = time.monotonic()
-    _calendar_sync_log("calendar_sync.started", correlation_id)
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    if not user_tokens:
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code="GOOGLE_CALENDAR_NOT_CONNECTED",
-            status_code=400,
-            retryable=False,
-            correlation_id=correlation_id,
-            started_at=started_at,
-        )
-    if not user_tokens.google_access_token:
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code="GOOGLE_CALENDAR_REAUTH_REQUIRED",
-            status_code=400,
-            retryable=False,
-            correlation_id=correlation_id,
-            started_at=started_at,
-        )
-
     try:
-        creds = get_google_credentials(user_tokens, db)
-    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code="GOOGLE_CALENDAR_API_UNAVAILABLE",
-            status_code=500,
-            retryable=True,
-            correlation_id=correlation_id,
-            started_at=started_at,
-            exception_type=type(e).__name__,
-        )
-    if not creds:
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code="GOOGLE_CALENDAR_REAUTH_REQUIRED",
-            status_code=400,
-            retryable=False,
-            correlation_id=correlation_id,
-            started_at=started_at,
-        )
-
-    try:
-        service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    except Exception as e:  # deliberate: mapped to a typed calendar sync failure
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code="GOOGLE_CALENDAR_API_UNAVAILABLE",
-            status_code=500,
-            retryable=True,
-            correlation_id=correlation_id,
-            started_at=started_at,
-            exception_type=type(e).__name__,
-        )
-    calendar_id = user_tokens.selected_calendar_id or "primary"
-
-    try:
-        fetched = fetch_events(service, calendar_id, user_tokens.google_calendar_sync_token)
-    except CalendarFetchError as e:
-        _raise_calendar_sync_failure(
-            stage="google_calendar",
-            code=e.code,
-            status_code=500,
-            retryable=e.retryable,
-            correlation_id=correlation_id,
-            started_at=started_at,
-            provider_status=e.provider_status,
-            exception_type=e.exception_type,
-        )
-    if fetched.sync_token_expired:
-        user_tokens.google_calendar_sync_token = None
-    all_events = fetched.events
-    next_sync_token = fetched.next_sync_token
-    is_incremental = fetched.is_incremental
-    time_min_dt = fetched.window_start
-
-    processed_count = 0
-    kept_unchanged_count = 0
-    calendar_event_ids = set()
-
-    muscle_map = {m.name.lower(): m for m in db.query(models.Muscle).all()}
-    locale = catalog.resolve_locale(user_locale=current_user.locale)
-
-    for event in all_events:
-        calendar_event_ids.add(event.get("id"))
-        outcome = import_event(
-            db,
-            current_user.id,
-            event,
-            muscle_map=muscle_map,
-            locale=locale,
-            correct_description=lambda w: update_google_calendar_event(db, user_tokens, w, w.fitbit_data),
-        )
-        processed_count += outcome.processed
-        kept_unchanged_count += outcome.kept_unchanged
-
-    deleted_count = 0
-    if not is_incremental and time_min_dt:
-        deleted_count = prune_missing(
-            db, service, calendar_id, current_user.id, time_min_dt, calendar_event_ids
-        )
-
-    if next_sync_token:
-        user_tokens.google_calendar_sync_token = next_sync_token
-
-    db.commit()
-    sync_type = "incremental" if is_incremental else "full"
-    summary = messages.calendar_sync_summary(
-        stated, sync_type, processed_count, deleted_count, kept_unchanged_count
-    )
-    _calendar_sync_log(
-        "calendar_sync.completed",
-        correlation_id,
-        duration_ms=round((time.monotonic() - started_at) * 1000),
-        sync_type=sync_type,
-        processed=processed_count,
-        deleted=deleted_count,
-    )
-    return {
-        **summary,
-        "correlation_id": correlation_id,
-        "sync_type": sync_type,
-        "processed": processed_count,
-        "deleted": deleted_count,
-        "kept_unchanged": kept_unchanged_count,
-    }
+        return calendar_sync.sync_from_calendar(db, current_user, x_correlation_id, stated)
+    except calendar_sync.CalendarSyncFailure as failure:
+        detail = schemas.SyncErrorDetail(**failure.detail)
+        raise HTTPException(status_code=failure.status_code, detail=detail.model_dump())
 
 
 @router.get("/cardio-pending", response_model=List[schemas.CardioPendingWorkout])

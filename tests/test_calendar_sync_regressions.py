@@ -68,10 +68,10 @@ def _service(*, list_results, get_result=None, get_error=None):
 
 async def _sync(client, headers, svc):
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=svc),
     ):
-        return await client.get("/workouts/sync-all", headers=headers)
+        return await client.post("/workouts/sync-all", headers=headers)
 
 
 def _event_ids(db, user_id):
