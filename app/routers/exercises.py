@@ -476,7 +476,7 @@ def standardize_exercises(
         workouts = db.query(models.Workout).filter(models.Workout.id.in_(affected_workout_ids)).all()
         for w in workouts:
             try:
-                update_google_calendar_event(db, user_tokens, w, w.fitbit_data)
+                update_google_calendar_event(db, user_tokens, w, w.health_data)
             except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
                 print(f"Error updating calendar for workout {w.id}: {e}")
         db.commit()

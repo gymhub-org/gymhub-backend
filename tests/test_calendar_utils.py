@@ -345,6 +345,6 @@ def test_generate_calendar_description_with_fitbit():
     db.refresh(workout)
 
     desc = generate_calendar_description(workout, health_data=fitbit)
-    assert "[Fitbit]" in desc
+    assert "[Health]" in desc
     assert "400" in desc
     assert "145" in desc

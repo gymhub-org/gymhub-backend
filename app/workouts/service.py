@@ -87,7 +87,7 @@ def list_workouts(
             joinedload(models.Workout.exercise_sets)
             .joinedload(models.ExerciseSet.exercise)
             .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
+            joinedload(models.Workout.health_data),
         )
         .filter(models.Workout.user_id == user_id)
     )
@@ -178,7 +178,7 @@ def _auto_sync_health(db: Session, workout: models.Workout, user_tokens: Optiona
             health_data.has_gps = provider.has_gps(log_id) if log_id else False
 
             db.flush()
-            workout.fitbit_data = health_data
+            workout.health_data = health_data
 
             record_cardio_set(db, workout, health_data)
     except Exception as e:  # deliberate: a failed health lookup must not fail saving the workout

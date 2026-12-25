@@ -30,7 +30,7 @@ def workout(db, user, *, hours_ago=3, log_id=None, name=None, calories=0, event=
     db.add(w)
     db.flush()
     if name or log_id:
-        db.add(models.HealthData(workout_id=w.id, fitbit_log_id=log_id, activity_name=name or "Run", calories=calories))
+        db.add(models.HealthData(workout_id=w.id, provider_log_id=log_id, activity_name=name or "Run", calories=calories))
     db.commit()
     return w
 
@@ -63,7 +63,7 @@ def test_a_matched_workout_is_stored_and_pushed_to_the_calendar(db, user):
     result, push = run(db, user, provider(activity()))
     db.refresh(w)
     assert (result.synced, result.outcome) == (1, schemas.SyncOutcome.SUCCESS)
-    assert w.fitbit_data.fitbit_log_id == "L1" and w.fitbit_data.activity_name == "Weights" and w.fitbit_data.calories == 250
+    assert w.health_data.provider_log_id == "L1" and w.health_data.activity_name == "Weights" and w.health_data.calories == 250
     assert push.call_count == 1 and result.synced == 1 and result.calendar_updated == 1
 
 
@@ -73,7 +73,7 @@ def test_no_activity_found_counts_not_found_and_resets_a_stale_walk(db, user):
     result, _ = run(db, user, provider(None))
     db.refresh(w)
     assert (result.synced, result.not_found, result.outcome) == (0, 1, schemas.SyncOutcome.NO_DATA)
-    assert w.fitbit_data.activity_name == "Unknown"
+    assert w.health_data.activity_name == "Unknown"
 
 
 def test_an_activity_already_stored_on_another_workout_is_not_matched_twice(db, user):
@@ -126,7 +126,7 @@ def test_the_retroactive_fix_runs_once_for_weights_matched_in_earlier_runs(db, u
     w = workout(db, user, hours_ago=40, log_id="OLD", name="Weights", calories=300, event="old")
     _, push = run(db, user, provider(None))
     db.refresh(w)
-    assert push.call_count == 1 and w.fitbit_data.calendar_fix_applied is True
+    assert push.call_count == 1 and w.health_data.calendar_fix_applied is True
     _, push2 = run(db, user, provider(None))
     assert push2.call_count == 0
 
@@ -143,7 +143,7 @@ def test_a_stale_walk_with_no_calories_is_rematched_to_the_right_activity(db, us
     w = workout(db, user, hours_ago=40, log_id="WALK", name="Walk", calories=0, event="old")
     result, push = run(db, user, provider(activity("RIGHT", "Weights", 280)))
     db.refresh(w)
-    assert w.fitbit_data.fitbit_log_id == "RIGHT" and w.fitbit_data.activity_name == "Weights" and w.fitbit_data.calories == 280
+    assert w.health_data.provider_log_id == "RIGHT" and w.health_data.activity_name == "Weights" and w.health_data.calories == 280
     assert result.repaired == 1 and push.call_count >= 1
 
 
@@ -152,7 +152,7 @@ def test_a_rematch_to_the_same_activity_changes_nothing(db, user):
     w = workout(db, user, hours_ago=40, log_id="SAME", name="Walk", calories=0, event="old")
     result, _ = run(db, user, provider(activity("SAME", "Weights", 280)))
     db.refresh(w)
-    assert w.fitbit_data.activity_name == "Walk" and result.repaired == 0
+    assert w.health_data.activity_name == "Walk" and result.repaired == 0
 
 
 # --- create missing + shared diagnostics --------------------------------------------------------
@@ -182,7 +182,7 @@ def test_create_missing_creates_workout_health_data_and_cardio_set(db, user):
     w = db.query(models.Workout).filter_by(user_id=user.id).one()
     assert created == [{"activity_name": "Run", "date": "2026-06-01 08:00"}]
     assert w.title == "Run" and w.end_time == datetime(2026, 6, 1, 8, 30)
-    assert w.fitbit_data.fitbit_log_id == "R1" and w.fitbit_data.provider == "google_health"
+    assert w.health_data.provider_log_id == "R1" and w.health_data.provider == "google_health"
     assert db.query(models.ExerciseSet).filter_by(workout_id=w.id).count() == 1
 
 
@@ -191,7 +191,7 @@ def test_a_failing_gps_probe_only_clears_the_gps_flag(db, user):
     prov.reports_gps_in_listing = False
     prov.has_gps.side_effect = HealthProviderError("health_api", "GOOGLE_HEALTH_UNAVAILABLE", 503, True)
     create_missing_workouts(db, user.id, prov, [HealthActivity("R2", "Run", datetime(2026, 6, 2, 8, 0), duration_ms=60000)])
-    assert db.query(models.Workout).one().fitbit_data.has_gps is False
+    assert db.query(models.Workout).one().health_data.has_gps is False
 
 
 def test_a_save_failure_rolls_back_and_raises(db, user):

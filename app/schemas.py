@@ -200,7 +200,7 @@ class HealthData(HealthDataBase):
     workout_id: str = Field(..., description="ID of the associated workout")
     health_log_id: Optional[str] = Field(
         None,
-        validation_alias=AliasChoices("health_log_id", "fitbit_log_id"),
+        validation_alias=AliasChoices("health_log_id", "provider_log_id"),
         description="Provider's internal activity ID",
     )
 
@@ -367,7 +367,6 @@ class Workout(WorkoutBase):
     exercise_sets: List[ExerciseSet] = Field([], description="List of exercise sets in the workout")
     health_data: Optional[HealthData] = Field(
         None,
-        validation_alias=AliasChoices("health_data", "fitbit_data"),
         description="Health provider activity data associated with the workout",
     )
 

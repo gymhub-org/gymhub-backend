@@ -36,7 +36,7 @@ def test_get_or_create_returns_the_stored_row(db, workout):
 
 def test_attach_links_the_relationship_and_reuses_it(db, workout):
     health = attach_health_data(db, workout)
-    assert workout.fitbit_data is health
+    assert workout.health_data is health
     assert attach_health_data(db, workout) is health
     db.commit()
     assert db.query(models.HealthData).filter_by(workout_id=workout.id).count() == 1

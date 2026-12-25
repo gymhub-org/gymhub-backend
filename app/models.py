@@ -71,7 +71,7 @@ class Workout(Base):
 
     user = relationship("User", back_populates="workouts")
     exercise_sets = relationship("ExerciseSet", back_populates="workout", cascade="all, delete-orphan")
-    fitbit_data = relationship("HealthData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
+    health_data = relationship("HealthData", back_populates="workout", uselist=False, cascade="all, delete-orphan")
 
 class Muscle(Base):
     """
@@ -196,7 +196,7 @@ class HealthData(Base):
     __tablename__ = "fitbit_data"
     id = Column(String, primary_key=True, default=generate_uuid)
     workout_id = Column(String, ForeignKey("workouts.id", ondelete="CASCADE"), unique=True, nullable=False)
-    fitbit_log_id = Column(String, nullable=True) # Fitbit's internal activity ID
+    provider_log_id = Column("fitbit_log_id", String, nullable=True)  # The provider's activity id
     calories = Column(Integer, default=0, nullable=False)
     heart_rate_avg = Column(Integer, default=0, nullable=False)
     duration_ms = Column(Integer, default=0, nullable=False)
@@ -209,9 +209,9 @@ class HealthData(Base):
     has_gps = Column(Boolean, default=False, nullable=False)
     calendar_fix_applied = Column(Boolean, default=False, nullable=False, server_default=text("FALSE"))
     provider = Column(String, default="fitbit_legacy", server_default="fitbit_legacy", nullable=False)
-    external_id = Column(String, nullable=True)  # Provider-neutral record id (mirrors fitbit_log_id for legacy rows)
+    external_id = Column(String, nullable=True)  # Provider-neutral record id (mirrors provider_log_id for legacy rows)
 
-    workout = relationship("Workout", back_populates="fitbit_data")
+    workout = relationship("Workout", back_populates="health_data")
 
 
 class ExerciseRequest(Base):

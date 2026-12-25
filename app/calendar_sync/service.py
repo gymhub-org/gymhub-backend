@@ -185,7 +185,7 @@ def sync_from_calendar(
             event,
             muscle_map=muscle_map,
             locale=locale,
-            correct_description=lambda w: update_google_calendar_event(db, user_tokens, w, w.fitbit_data),
+            correct_description=lambda w: update_google_calendar_event(db, user_tokens, w, w.health_data),
         )
         processed_count += outcome.processed
         kept_unchanged_count += outcome.kept_unchanged

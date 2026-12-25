@@ -13,6 +13,10 @@ from .set_values import normalize_set_value_piece
 _LEG_SLUGS = ("glutes", "hamstrings", "quadriceps", "calves")
 
 
+# The first marker is the one written; the others are what older events carry.
+_HEALTH_MARKERS = ("[Health]", "[Fitbit]", "[Fitbit Metrics]")
+
+
 def _leg_group_words() -> frozenset:
     return frozenset(catalog.normalize(word) for word in i18n.leg_group_words())
 
@@ -141,13 +145,19 @@ def _parse_line_weight(rest: str) -> Optional[Tuple[str, List[str], str]]:
     return exercise_name, values, unit
 
 
-def _parse_fitbit_section(description: str) -> Optional[Dict]:
-    """Parse the [Fitbit] (or legacy [Fitbit Metrics]) block from a description string."""
-    if "[Fitbit]" in description:
-        part = description.split("[Fitbit]")[1]
-    elif "[Fitbit Metrics]" in description:
-        part = description.split("[Fitbit Metrics]")[1]
-    else:
+def _split_at_health_block(description: str) -> Tuple[str, Optional[str]]:
+    """The text before the health block and the block itself (None without one)."""
+    for marker in _HEALTH_MARKERS:
+        if marker in description:
+            parts = description.split(marker)
+            return parts[0], parts[1]
+    return description, None
+
+
+def _parse_health_section(description: str) -> Optional[Dict]:
+    """Parse the health block of a description string."""
+    part = _split_at_health_block(description)[1]
+    if part is None:
         return None
     try:
         data: Dict = {}
@@ -189,16 +199,11 @@ def parse_calendar_description(
 
     # Auto-synced Fitbit activity: save Fitbit metrics only, no exercise sets
     if "Actividad sincronizada automáticamente desde Fitbit" in description:
-        return {"sets": [], "health": _parse_fitbit_section(description)}
+        return {"sets": [], "health": _parse_health_section(description)}
 
-    health_data = _parse_fitbit_section(description)
+    health_data = _parse_health_section(description)
 
-    if "[Fitbit]" in description:
-        exercise_block = description.split("[Fitbit]")[0]
-    elif "[Fitbit Metrics]" in description:
-        exercise_block = description.split("[Fitbit Metrics]")[0]
-    else:
-        exercise_block = description
+    exercise_block = _split_at_health_block(description)[0]
 
     exercise_sets: List[Dict] = []
 
@@ -406,7 +411,7 @@ def generate_calendar_description(
     ``display`` gives the name printed for an exercise or muscle (the user's language, see
     ``catalog.display_names``); it defaults to the stored name. ``title_muscles`` are the stored
     names of the muscles the workout title references (see ``muscles_from_title``). The fixed
-    words (``[GymHub]``, `` - ``, the completion mark, units, the ``[Fitbit]`` keys) are never
+    words (``[GymHub]``, `` - ``, the completion mark, units, the health block keys) are never
     localized because the parser depends on them.
     """
     show = display or (lambda item: item.name)
@@ -484,7 +489,7 @@ def generate_calendar_description(
             description += f"{line_text}\n"
 
     if health_data:
-        description += "\n[Fitbit]\n"
+        description += f"\n{_HEALTH_MARKERS[0]}\n"
         description += f"Calorias: {health_data.calories} kcal\n"
         description += f"FC Media: {health_data.heart_rate_avg} bpm\n"
         description += f"Duracion: {health_data.duration_ms // 60_000} min\n"
@@ -492,7 +497,7 @@ def generate_calendar_description(
         # restored from a stale description would reintroduce "Walk" on every sync.
         stored_activity = (
             health_data.activity_name
-            if health_data.fitbit_log_id
+            if health_data.provider_log_id
             else "Weights"
         )
         description += f"Actividad: {stored_activity or 'Weights'}\n"

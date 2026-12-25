@@ -180,7 +180,7 @@ def _plan(db: Session, user: models.User, events: List[dict]) -> List[dict]:
                                   "changed": False, "status": "no_workout", "blockers": [], "placeholder_sets": 0}
         workout = workouts.get(event["id"])
         if workout is not None:
-            new = build_workout_description(db, workout, workout.fitbit_data)
+            new = build_workout_description(db, workout, workout.health_data)
             blockers, placeholders = _verify(db, workout, new, locale)
             record.update(new=new, changed=new != old, blockers=blockers, placeholder_sets=placeholders,
                           status="blocker" if blockers else "ok")
@@ -333,7 +333,7 @@ def reformat_events(
             joinedload(models.Workout.exercise_sets)
             .joinedload(models.ExerciseSet.exercise)
             .joinedload(models.Exercise.muscle),
-            joinedload(models.Workout.fitbit_data),
+            joinedload(models.Workout.health_data),
         )
         .filter(models.Workout.user_id == user_id)
         .filter(models.Workout.google_event_id.isnot(None))
@@ -344,7 +344,7 @@ def reformat_events(
 
     updated, failed = [], []
     for workout in query.all():
-        event_id = update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
+        event_id = update_google_calendar_event(db, user_tokens, workout, workout.health_data)
         label = workout.title or str(workout.start_time.date())
         (updated if event_id else failed).append(label)
     return updated, failed

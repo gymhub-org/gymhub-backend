@@ -14,7 +14,7 @@ def _workout_with_health_data(db):
     db.add(
         models.HealthData(
             workout_id=workout.id,
-            fitbit_log_id="LOG-1",
+            provider_log_id="LOG-1",
             external_id="LOG-1",
             provider="google",
             calories=300,
