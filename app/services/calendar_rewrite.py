@@ -22,12 +22,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from googleapiclient.errors import HttpError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from .. import clock
 from .. import calendar_utils, catalog, models, set_notation
 from ..set_values import normalize_set_value_piece
-from .google_calendar import build_workout_description
+from .google_calendar import build_workout_description, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ def _stored_keys(workout: models.Workout) -> Tuple[Counter, int]:
 
 
 def read_back(db: Session, description: str, title: str, locale: str) -> Tuple[Counter, List[str]]:
-    """Parse ``description`` the way ``/workouts/sync-all`` does (without creating anything).
+    """Parse ``description`` the way ``POST /workouts/sync-all`` does (without creating anything).
 
     Returns the multiset of set keys and the lines the sync would skip.
     """
@@ -318,3 +318,33 @@ def restore(service, calendar_id: str, backup_file) -> dict:
             break
         report["restored"].append(event_id)
     return report
+
+
+def reformat_events(
+    db: Session, user_tokens: models.UserTokens, user_id: str, limit: Optional[int] = None
+) -> Tuple[List[str], List[str]]:
+    """Rewrite the events of the user's latest workouts; never commits.
+
+    Returns the labels of the updated and of the failed workouts.
+    """
+    query = (
+        db.query(models.Workout)
+        .options(
+            joinedload(models.Workout.exercise_sets)
+            .joinedload(models.ExerciseSet.exercise)
+            .joinedload(models.Exercise.muscle),
+            joinedload(models.Workout.fitbit_data),
+        )
+        .filter(models.Workout.user_id == user_id)
+        .filter(models.Workout.google_event_id.isnot(None))
+        .order_by(models.Workout.start_time.desc())
+    )
+    if limit is not None:
+        query = query.limit(limit)
+
+    updated, failed = [], []
+    for workout in query.all():
+        event_id = update_google_calendar_event(db, user_tokens, workout, workout.fitbit_data)
+        label = workout.title or str(workout.start_time.date())
+        (updated if event_id else failed).append(label)
+    return updated, failed

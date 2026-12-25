@@ -9,7 +9,7 @@ TYPED = {
     ("/workouts/create-calendar", "post"): "CalendarCreated",
     ("/workouts/set-calendar", "post"): "CalendarSelected",
     ("/workouts/reformat-all", "post"): "ReformatAllResult",
-    ("/workouts/sync-all", "get"): "CalendarSyncResult",
+    ("/workouts/sync-all", "post"): "CalendarSyncResult",
     ("/workouts/sync-cardio-to-calendar", "post"): "CardioCalendarSyncResult",
     ("/workouts/{workout_id}", "delete"): "MessageOut",
     ("/health/sync-status", "get"): "HealthSyncStatus",

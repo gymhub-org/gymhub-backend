@@ -81,7 +81,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/workouts/reformat-all"): ("test_workouts", "test_workouts_calendar",),
     ("POST", "/workouts/reformat-last/{n}"): ("test_workouts", "test_workouts_calendar",),
     ("POST", "/workouts/set-calendar"): ("test_workouts",),
-    ("GET", "/workouts/sync-all"): ("test_workouts", "test_workouts_calendar",),
+    ("POST", "/workouts/sync-all"): ("test_workouts", "test_workouts_calendar",),
     ("POST", "/workouts/sync-cardio-to-calendar"): ("test_workouts", "test_workouts_calendar",),
     ("POST", "/workouts/sync-gps-flags"): ("test_workout_health_sync",),
     ("POST", "/workouts/sync-health-bulk"): ("test_workout_health_sync", "test_google_health_routers",),

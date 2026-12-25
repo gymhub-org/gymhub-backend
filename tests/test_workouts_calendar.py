@@ -105,7 +105,7 @@ async def test_reformat_all_events_no_events(client, root_headers, db):
     root = db.query(models.User).filter(models.User.email == "root@test.com").first()
     _add_tokens(db, root.id)
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value="ev-id"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-id"):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -129,7 +129,7 @@ async def test_reformat_all_events_one_event(client, root_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value="ev-existing"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-existing"):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -153,7 +153,7 @@ async def test_reformat_all_events_failed(client, root_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value=None):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=None):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -170,7 +170,7 @@ async def test_reformat_last_no_events(client, auth_headers, db):
     user = _get_user(db)
     _add_tokens(db, user.id)
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value="ev-id"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-id"):
         resp = await client.post("/workouts/reformat-last/5", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -194,7 +194,7 @@ async def test_reformat_last_with_event(client, auth_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value="ev-back-1"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-back-1"):
         resp = await client.post("/workouts/reformat-last/3", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -393,7 +393,7 @@ async def test_reformat_last_failed_event(client, auth_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value=None):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=None):
         resp = await client.post("/workouts/reformat-last/3", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -589,8 +589,8 @@ async def test_delete_workout_with_calendar_event(client, auth_headers, db):
     mock_svc.events().delete().execute.return_value = {}
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.services.google_calendar.get_google_credentials", return_value=MagicMock()),
+        patch("app.services.google_calendar.build", return_value=mock_svc),
     ):
         resp = await client.delete(f"/workouts/{wid}", headers=auth_headers)
 
@@ -605,7 +605,7 @@ async def test_delete_workout_with_calendar_event(client, auth_headers, db):
 
 @pytest.mark.anyio
 async def test_sync_all_no_tokens(client, auth_headers):
-    resp = await client.get("/workouts/sync-all", headers=auth_headers)
+    resp = await client.post("/workouts/sync-all", headers=auth_headers)
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "GOOGLE_CALENDAR_NOT_CONNECTED"
 
@@ -616,7 +616,7 @@ async def test_sync_all_no_access_token(client, auth_headers, db):
     tokens = models.UserTokens(user_id=user.id)  # no google_access_token
     db.add(tokens)
     db.commit()
-    resp = await client.get("/workouts/sync-all", headers=auth_headers)
+    resp = await client.post("/workouts/sync-all", headers=auth_headers)
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "GOOGLE_CALENDAR_REAUTH_REQUIRED"
 
@@ -625,15 +625,15 @@ async def test_sync_all_no_access_token(client, auth_headers, db):
 async def test_sync_all_no_credentials(client, auth_headers, db):
     user = _get_user(db)
     _add_tokens(db, user.id, google=True)
-    with patch("app.routers.workouts.get_google_credentials", return_value=None):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+    with patch("app.calendar_sync.service.get_google_credentials", return_value=None):
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
     assert resp.status_code == 400
     assert resp.json()["detail"]["code"] == "GOOGLE_CALENDAR_REAUTH_REQUIRED"
 
 
 @pytest.mark.anyio
 async def test_sync_all_preserves_jwt_401_semantics(client):
-    resp = await client.get(
+    resp = await client.post(
         "/workouts/sync-all",
         headers={"X-Correlation-ID": str(uuid.uuid4())},
     )
@@ -644,7 +644,7 @@ async def test_sync_all_preserves_jwt_401_semantics(client):
 
 @pytest.mark.anyio
 async def test_sync_all_replaces_invalid_correlation(client, auth_headers):
-    resp = await client.get(
+    resp = await client.post(
         "/workouts/sync-all",
         headers={**auth_headers, "X-Correlation-ID": "token=secret arbitrary log text"},
     )
@@ -668,10 +668,10 @@ async def test_sync_all_full_no_events(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -691,11 +691,11 @@ async def test_sync_all_round_trips_correlation_and_logs(client, auth_headers, d
     }
 
     with (
-        caplog.at_level("INFO", logger="app.routers.workouts"),
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        caplog.at_level("INFO", logger="app.calendar_sync.service"),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get(
+        resp = await client.post(
             "/workouts/sync-all",
             headers={**auth_headers, "X-Correlation-ID": correlation_id},
         )
@@ -723,11 +723,11 @@ async def test_sync_all_returns_safe_correlated_provider_failure(
     )
 
     with (
-        caplog.at_level("INFO", logger="app.routers.workouts"),
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        caplog.at_level("INFO", logger="app.calendar_sync.service"),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get(
+        resp = await client.post(
             "/workouts/sync-all",
             headers={**auth_headers, "X-Correlation-ID": correlation_id},
         )
@@ -771,10 +771,10 @@ async def test_sync_all_skips_non_gymhub_event(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     assert "0 workouts" in resp.json()["message"]
@@ -812,10 +812,10 @@ async def test_sync_all_cancelled_event_deletes_workout(client, auth_headers, db
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     db.expire_all()
@@ -845,11 +845,11 @@ async def test_sync_all_gymhub_event_creates_workout(client, auth_headers, db):
     mock_parse_result = {"sets": [], "health": {"calories": 350, "heart_rate_avg": 140, "duration_ms": 3600000}}
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch("app.routers.workouts.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     assert "1 workouts" in resp.json()["message"]
@@ -892,11 +892,11 @@ async def test_sync_all_root_no_longer_creates_muscles_or_exercises(client, root
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch("app.routers.workouts.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
     ):
-        resp = await client.get("/workouts/sync-all", headers=root_headers)
+        resp = await client.post("/workouts/sync-all", headers=root_headers)
 
     assert resp.status_code == 200
     db.expire_all()
@@ -919,10 +919,10 @@ async def test_sync_all_incremental_with_sync_token(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     assert "incremental" in resp.json()["message"]
@@ -1198,10 +1198,10 @@ async def test_sync_all_http_error_410_falls_back_to_full(client, auth_headers, 
     ]
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     assert "full" in resp.json()["message"]
@@ -1247,14 +1247,14 @@ async def test_sync_all_updates_existing_workout(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch(
             "app.routers.workouts.calendar_utils.parse_calendar_description",
             return_value={"sets": [], "health": None},
         ),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     db.expire_all()
@@ -1320,14 +1320,14 @@ async def test_sync_all_updates_existing_fitbit_data(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch(
             "app.routers.workouts.calendar_utils.parse_calendar_description",
             return_value=mock_parse,
         ),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     db.expire_all()
@@ -1369,10 +1369,10 @@ async def test_sync_all_deletes_orphaned_workout(client, auth_headers, db):
     )
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     assert "deleted" in resp.json()["message"]
@@ -1409,10 +1409,10 @@ async def test_sync_all_skips_event_without_start_end(client, auth_headers, db):
     }
 
     with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=mock_svc),
     ):
-        resp = await client.get("/workouts/sync-all", headers=auth_headers)
+        resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
     assert resp.status_code == 200
     db.expire_all()

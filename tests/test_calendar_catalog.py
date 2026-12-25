@@ -57,9 +57,9 @@ def _event(event_id, description, summary="Pecho"):
 async def _sync(client, headers, events):
     svc = MagicMock()
     svc.events.return_value.list.return_value.execute.return_value = {"items": events, "nextSyncToken": "t"}
-    with patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()), \
-         patch("app.routers.workouts.build", return_value=svc):
-        resp = await client.get("/workouts/sync-all", headers=headers)
+    with patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()), \
+         patch("app.calendar_sync.service.build", return_value=svc):
+        resp = await client.post("/workouts/sync-all", headers=headers)
     assert resp.status_code == 200, resp.text
     return resp.json()
 
