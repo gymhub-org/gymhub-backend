@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -7,8 +7,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import clock
-from .. import auth, calendar_sync, calendar_utils, catalog, database, models, schemas
+from .. import auth, calendar_sync, catalog, database, models, schemas
 from .. import messages
 from ..locale import request_locale, stated_locale
 from .. import workouts as workout_domain
@@ -313,74 +312,6 @@ def delete_workout(
     db.delete(db_workout)
     db.commit()
     return messages.message_fields("WORKOUT_DELETED", locale, "Workout deleted")
-
-
-@router.get("/test-parse", response_model=List[dict])
-def test_parse_calendar_events(
-    current_user: models.User = Depends(auth.get_current_user),
-    db: Session = Depends(database.get_db),
-):
-    """Fetch raw calendar events and return their parsed results for debugging."""
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    if not user_tokens or not user_tokens.google_access_token:
-        raise HTTPException(status_code=400, detail="Google Calendar not connected.")
-
-    creds = get_google_credentials(user_tokens, db)
-    if not creds:
-        raise HTTPException(status_code=400, detail="Could not refresh Google credentials.")
-
-    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    calendar_id = user_tokens.selected_calendar_id or "primary"
-    time_min = (clock.utcnow() - timedelta(days=90)).isoformat() + "Z"
-
-    try:
-        events = (
-            service.events()
-            .list(
-                calendarId=calendar_id,
-                timeMin=time_min,
-                singleEvents=True,
-                orderBy="startTime",
-                maxResults=100,
-            )
-            .execute()
-            .get("items", [])
-        )
-    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Error fetching calendar events: %s", e)
-        raise HTTPException(status_code=500, detail="Failed to fetch calendar events")
-
-    results = []
-    for event in events:
-        desc = event.get("description", "")
-        summary = event.get("summary", "Workout")
-
-        is_gymhub_tagged = "[GymHub]" in desc or "[gymhub]" in desc.lower()
-        has_workout_format = calendar_utils.has_workout_format(db, desc)
-        is_leg_day = calendar_utils.is_leg_day(summary)
-
-        if not (is_gymhub_tagged or has_workout_format or is_leg_day):
-            continue
-
-        sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary)
-        results.append(
-            {
-                "id": event.get("id"),
-                "start": event.get("start", {}).get(
-                    "dateTime", event.get("start", {}).get("date")
-                ),
-                "summary": summary,
-                "raw_description": desc,
-                "parsed_sets": sync_result["sets"],
-                "parsed_health": sync_result["health"],
-            }
-        )
-
-    return results
 
 
 @router.post("/sync-all", response_model=schemas.CalendarSyncResult)
