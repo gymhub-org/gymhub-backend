@@ -18,6 +18,7 @@ from ..locale import stated_locale
 from ..health import HealthProviderError, get_health_provider
 from ..health.google_health import SCOPES
 from ..config import settings
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -119,9 +120,9 @@ def health_disconnect(
         provider = get_health_provider(db, tokens, PROVIDER)
         try:
             provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
-        except Exception:  # deliberate: tokens are forgotten locally even if Google cannot be reached
+        except Exception as error:  # deliberate: tokens are forgotten locally even if Google cannot be reached
             # Forget the tokens locally even if Google cannot be reached.
-            logger.warning("Google Health token revocation failed", exc_info=True)
+            logger.warning("Google Health token revocation failed: %s", describe_error(error))
     if tokens:
         tokens.health_user_id = None
         tokens.health_legacy_user_id = None

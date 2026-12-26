@@ -10,6 +10,7 @@ from .. import clock
 from ..config import settings
 from .. import auth, database, models, schemas
 from ..health import HealthProvider, SleepSession, get_health_provider
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -218,13 +219,13 @@ def sync_health_data(
         sleep_synced = _sync_sleep_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         failed = True
-        logger.error("Sleep sync failed: %s", e)
+        logger.error("Sleep sync failed: %s", describe_error(e))
 
     try:
         days_synced = _sync_daily_range(db, provider, current_user.id, from_date, to_date)
     except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
         failed = True
-        logger.error("Daily sync failed: %s", e)
+        logger.error("Daily sync failed: %s", describe_error(e))
 
     if not failed:  # a failed sync must not hold the next visit back
         user_tokens.health_last_synced_at = clock.utcnow()

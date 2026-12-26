@@ -109,6 +109,7 @@ Keep PRs small and focused.
 - SOLID principles and Clean Code are mandatory.
 - Never hardcode secrets — read them from `.env` through `app/config.py` (`settings`), never `os.getenv` directly.
 - Use parameterized queries (SQLAlchemy ORM) — never raw string SQL.
+- Never log personal data: no emails, names, workout titles, exercise names, health values or calendar text. Log internal ids, and describe exceptions with `app.log_safety.describe_error` instead of their message (it can repeat request data or SQL parameters).
 - Validate input at system boundaries (user input, external APIs). Trust internal code and framework guarantees.
 - Scopes for commits: `auth`, `workouts`, `exercises`, `analytics`, `calendar`, `health`, `database`, `ci`.
 

@@ -11,6 +11,7 @@ from .. import clock
 from .. import auth, calendar_sync, calendar_utils, catalog, database, models, schemas
 from .. import messages
 from ..locale import request_locale, stated_locale
+from ..log_safety import describe_error
 from .. import workouts as workout_domain
 from ..workouts import WorkoutRequestError
 from ..services import calendar_rewrite
@@ -50,7 +51,7 @@ def create_calendar(
         new_cal = service.calendars().insert(body={"summary": name.strip()}).execute()
         return {"id": new_cal["id"], "summary": new_cal["summary"]}
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Could not create the Google Calendar: %s", e)
+        logger.error("Could not create the Google Calendar: %s", describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to create calendar")
 
 
@@ -79,7 +80,7 @@ def list_calendars(
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     try:
         calendars = service.calendarList().list().execute().get("items", [])
-        logger.debug("Found %d calendars for user %s", len(calendars), current_user.email)
+        logger.debug("Found %d calendars for user %s", len(calendars), current_user.id)
         return [
             {
                 "id": c["id"],
@@ -91,14 +92,14 @@ def list_calendars(
         ]
     except HttpError as e:
         if e.status_code in (401, 403):
-            logger.warning("Google API auth error for %s: %s", current_user.email, e)
+            logger.warning("Google API auth error for user %s: %s", current_user.id, describe_error(e))
             raise HTTPException(
                 status_code=401, detail="Google Calendar access denied — please re-authenticate"
             )
-        logger.error("Google Calendar API error for %s: %s", current_user.email, e)
+        logger.error("Google Calendar API error for user %s: %s", current_user.id, describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to fetch calendars")
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Error fetching calendars from Google API: %s", e)
+        logger.error("Error fetching calendars from Google API: %s", describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to fetch calendars")
 
 
@@ -501,7 +502,7 @@ def sync_cardio_to_calendar(
             db.commit()
             synced += 1
         except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-            logger.error("Failed to create calendar event for workout %s: %s", workout_id, e)
+            logger.error("Failed to create calendar event for workout %s: %s", workout_id, describe_error(e))
             failed += 1
 
     return {"synced": synced, "failed": failed, "already_synced": already_synced}
