@@ -23,12 +23,18 @@ from .config import settings  # noqa: E402
 from .database import Base, SessionLocal, engine # noqa: E402
 from . import messages  # noqa: E402
 from . import indexes  # noqa: E402
+from . import crypto  # noqa: E402
 from . import startup_lock  # noqa: E402
+from . import token_migration  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Every sign-in stores OAuth tokens, and they are never stored in plain text: without a usable key, stop
+# here, before the database is touched.
+crypto.require_key()
 
 # Several workers run this module's startup sequence: one at a time (PostgreSQL advisory lock).
 _startup_lock = startup_lock.acquire(engine)
@@ -111,6 +117,7 @@ with engine.connect() as conn:
     for _table, _column, _type in _COLUMN_MIGRATIONS:
         _add_column_if_missing(conn, _table, _column, _type)
     apply_health_migrations(conn)
+    token_migration.encrypt_calendar_tokens(conn)
     # The ORM selects the catalog columns, so they must exist before anything queries it.
     catalog.ensure_catalog_schema(conn)
     try:

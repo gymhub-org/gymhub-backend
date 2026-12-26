@@ -83,7 +83,7 @@ class Settings:
 
     @property
     def HEALTH_TOKEN_ENCRYPTION_KEY(self) -> str:
-        """Fernet key encrypting health provider tokens at rest (empty when unset)."""
+        """Fernet key encrypting the Google Calendar and health tokens at rest (empty when unset)."""
         return os.getenv("HEALTH_TOKEN_ENCRYPTION_KEY", "").strip()
 
     @property

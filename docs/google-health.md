@@ -36,8 +36,10 @@ Generate the key with:
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-The backend logs an error at startup when `HEALTH_PROVIDER=google` and any of the three secrets is
-missing. Changing the key makes stored tokens unreadable: users must reconnect.
+The backend logs an error at startup when `HEALTH_PROVIDER=google` and the client id or secret is
+missing. Without a valid encryption key it does not start at all, whatever the provider, because the
+key also protects the Google Calendar tokens. Changing the key makes stored tokens unreadable: users
+must reconnect (details in [environment.md](environment.md#token-encryption-key)).
 
 ## Database
 
