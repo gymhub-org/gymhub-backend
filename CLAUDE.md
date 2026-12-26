@@ -19,6 +19,7 @@ taken; update it when a PR is merged.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
+python -m app.migrate        # create or upgrade the database (docs/migrations.md)
 uvicorn app.main:app --reload
 ruff check .
 ruff check --fix .

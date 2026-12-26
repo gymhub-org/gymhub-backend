@@ -15,6 +15,7 @@ and visualizing analytics. It also integrates with Google Calendar and Google He
 cp .env.example .env            # fill in credentials, see docs/environment.md
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+python -m app.migrate        # create or upgrade the database (docs/migrations.md)
 uvicorn app.main:app --reload --port 8000
 # API docs: http://localhost:8000/docs (disabled when ENVIRONMENT=production)
 ```

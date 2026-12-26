@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 
 from dotenv import load_dotenv
 
@@ -17,148 +16,16 @@ from slowapi import Limiter, _rate_limit_exceeded_handler  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.middleware import SlowAPIMiddleware  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from .config import settings  # noqa: E402
-from .database import Base, SessionLocal, engine # noqa: E402
 from . import messages  # noqa: E402
-from . import indexes  # noqa: E402
-from . import startup_lock  # noqa: E402
-from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
+from . import catalog  # noqa: E402, F401  (registers the catalog tables and insert hooks)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Several workers run this module's startup sequence: one at a time (PostgreSQL advisory lock).
-_startup_lock = startup_lock.acquire(engine)
-
-Base.metadata.create_all(bind=engine)
-
 if _missing_health_env := settings.health_config_problems():
     logger.error("Google Health is the health provider but these variables are not set: %s", ", ".join(_missing_health_env))
-
-# Lightweight additive column migrations for deployments whose schema predates
-# a column. Every (table, column, type) here is a hardcoded constant defined in
-# source — never user input — so this is not a SQL-injection vector. As
-# defense-in-depth we still validate each identifier against a strict pattern
-# before composing any DDL, and reject anything that does not match.
-_SAFE_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_COLUMN_MIGRATIONS = [
-    ("exercises", "video_url_1", "TEXT"),
-    ("exercises", "video_url_2", "TEXT"),
-    ("exercises", "image_url", "TEXT"),
-    ("exercises", "media_fetched_at", "TIMESTAMP"),
-    ("users", "height_cm", "FLOAT"),
-    ("chat_usage", "window_start", "TIMESTAMP"),
-    ("chat_messages", "cards", "JSON"),
-    ("fitbit_data", "calendar_fix_applied", "BOOLEAN"),
-]
-
-# Provider-neutral health columns. Rows that predate them are legacy Fitbit data.
-_HEALTH_COLUMN_MIGRATIONS = [
-    ("user_tokens", "health_user_id", "VARCHAR"),
-    ("user_tokens", "health_legacy_user_id", "VARCHAR"),
-    ("user_tokens", "health_access_token", "VARCHAR"),
-    ("user_tokens", "health_refresh_token", "VARCHAR"),
-    ("user_tokens", "health_token_expires_at", "TIMESTAMP"),
-    ("user_tokens", "health_scopes", "VARCHAR"),
-    ("user_tokens", "health_last_synced_at", "TIMESTAMP"),
-    ("sleep_logs", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
-    ("sleep_logs", "external_id", "VARCHAR"),
-    ("daily_health", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
-    ("fitbit_data", "provider", "VARCHAR NOT NULL DEFAULT 'fitbit_legacy'"),
-    ("fitbit_data", "external_id", "VARCHAR"),
-]
-
-
-def _add_column_if_missing(conn, table: str, column: str, col_type: str) -> None:
-    """Add a column via ALTER TABLE, ignoring the error if it already exists.
-
-    Identifiers are validated against `_SAFE_IDENTIFIER` first; the column type
-    comes from the trusted constant list above, so no value is interpolated
-    from external input.
-    """
-    if not (_SAFE_IDENTIFIER.match(table) and _SAFE_IDENTIFIER.match(column)):
-        raise ValueError(f"Unsafe identifier in migration: {table}.{column}")
-    try:
-        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
-        conn.commit()
-    except SQLAlchemyError:
-        # Column already present (or otherwise non-applicable) — safe to skip.
-        conn.rollback()
-
-
-def apply_health_migrations(conn) -> None:
-    """Add the neutral health columns and backfill ``external_id`` from legacy ids.
-
-    Idempotent: safe to run on every startup.
-    """
-    for table, column, col_type in _HEALTH_COLUMN_MIGRATIONS:
-        _add_column_if_missing(conn, table, column, col_type)
-    for table in ("sleep_logs", "fitbit_data"):
-        try:
-            conn.execute(text(
-                f"UPDATE {table} SET external_id = fitbit_log_id "
-                "WHERE external_id IS NULL AND fitbit_log_id IS NOT NULL"
-            ))
-            conn.commit()
-        except SQLAlchemyError:
-            conn.rollback()
-
-
-with engine.connect() as conn:
-    for _table, _column, _type in _COLUMN_MIGRATIONS:
-        _add_column_if_missing(conn, _table, _column, _type)
-    apply_health_migrations(conn)
-    # The ORM selects the catalog columns, so they must exist before anything queries it.
-    catalog.ensure_catalog_schema(conn)
-    try:
-        conn.execute(text(
-            "ALTER TABLE exercise_requests ADD COLUMN exercise_id VARCHAR "
-            "REFERENCES exercises(id) ON DELETE SET NULL"
-        ))
-        conn.commit()
-    except SQLAlchemyError:
-        conn.rollback()
-    # Backfill: create missing exercises for approved requests where exercise_id is NULL
-    try:
-        orphans = conn.execute(text(
-            "SELECT er.id, er.type, er.exercise_name, er.muscle_id, er.muscle_name "
-            "FROM exercise_requests er "
-            "WHERE er.status = 'approved' AND er.exercise_id IS NULL"
-        )).fetchall()
-        for row in orphans:
-            existing = conn.execute(
-                text("SELECT id FROM exercises WHERE name = :name"),
-                {"name": row.exercise_name},
-            ).fetchone()
-            if existing:
-                ex_id = existing[0]
-            else:
-                muscle_id = row.muscle_id
-                if not muscle_id and row.muscle_name:
-                    m = conn.execute(
-                        text("SELECT id FROM muscles WHERE name = :n"),
-                        {"n": row.muscle_name},
-                    ).fetchone()
-                    if m:
-                        muscle_id = m[0]
-                if not muscle_id:
-                    continue
-                import uuid as _uuid
-                ex_id = str(_uuid.uuid4())
-                conn.execute(
-                    text("INSERT INTO exercises (id, name, muscle_id) VALUES (:id, :name, :muscle_id)"),
-                    {"id": ex_id, "name": row.exercise_name, "muscle_id": muscle_id},
-                )
-            conn.execute(
-                text("UPDATE exercise_requests SET exercise_id = :ex_id WHERE id = :req_id"),
-                {"ex_id": ex_id, "req_id": row.id},
-            )
-        conn.commit()
-    except Exception:  # deliberate: startup migration: never stop the API from starting
-        conn.rollback()
 
 _rate_limits = [] if settings.TESTING else ["60/minute"]
 limiter = Limiter(key_func=get_remote_address, default_limits=_rate_limits)
@@ -200,18 +67,6 @@ def api_docs_config(is_production: bool) -> dict:
         return {}
     return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
-
-with SessionLocal() as _seed_db:
-    catalog.seed_muscles(_seed_db)
-
-with engine.connect() as _catalog_conn:
-    catalog.apply_catalog_migrations(_catalog_conn)
-    indexes.ensure_indexes(_catalog_conn)
-
-# Translated names and steps of the library exercises (every locale folder with a catalog.json) (idempotent; does nothing until the library is imported)
-catalog.load_all_translations(SessionLocal)
-
-startup_lock.release(_startup_lock)
 
 app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter

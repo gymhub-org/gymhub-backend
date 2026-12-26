@@ -59,6 +59,39 @@ jobs:
     permissions:
       contents: read
 
+  # Runs the Alembic revisions and the upgrade tests against a real PostgreSQL.
+  migrations:
+    name: Migrations on PostgreSQL
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gymhub
+          POSTGRES_PASSWORD: throwaway
+          POSTGRES_DB: gymhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gymhub" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: '3.14'
+      - name: Run the migration tests
+        env:
+          MIGRATION_TEST_DATABASE_URL: postgresql://gymhub:throwaway@localhost:5432/gymhub
+        run: |
+          uv venv
+          uv pip install -r requirements.txt -r requirements-dev.txt
+          uv run --no-sync python -m pytest -q tests/test_migrations.py
+
   trivy-fs:
     name: Trivy filesystem scan
     needs: changes
@@ -83,7 +116,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, commits, test, trivy-fs, docker]
+    needs: [changes, commits, test, migrations, trivy-fs, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
