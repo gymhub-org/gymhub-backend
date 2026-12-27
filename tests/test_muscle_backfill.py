@@ -57,12 +57,10 @@ def test_a_slug_someone_chose_is_not_overwritten(db):
     assert db.get(models.Muscle, row.id).slug == "hip-abductors"
 
 
-def test_the_library_maps_the_three_groups_and_leaves_only_the_neck_out():
+def test_the_library_maps_the_three_groups():
     entries = {e.source_id: e for e in catalog.FreeExerciseDbSource().entries()}
     assert entries["Thigh_Adductor"].primary_muscles == ("adductors",)
     assert "forearms" in entries["Barbell_Deadlift"].secondary_muscles
-    skipped = [e for e in entries.values() if not e.primary_muscles]
-    assert skipped and all(e.unmapped_muscles == ("neck",) for e in skipped)
 
 
 # ---- the backfill -------------------------------------------------------------------------------------------

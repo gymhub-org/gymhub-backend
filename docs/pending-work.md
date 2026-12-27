@@ -26,6 +26,7 @@ Still open:
 
 - [ ] Remove `FITBIT_CLIENT_ID`, `FITBIT_CLIENT_SECRET` and `FITBIT_REDIRECT_URI`
       from Dokploy, local `.env` files and `.env.example` (nothing reads them now).
+      Steps for the owner: [`release-checklist.md`](release-checklist.md).
 - [x] API contract rename (this change, mapping in `docs/api-contract-rename.md`):
       `health_data`, `health_log_id`, `health_connected` only, `health_auth` /
       `health_api` stages, `HEALTH_*` / `GOOGLE_HEALTH_*` error codes. gymhub-frontend

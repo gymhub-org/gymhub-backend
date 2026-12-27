@@ -36,9 +36,10 @@ class Resolution:
 def normalize(text: str) -> str:
     """Casefold, strip accents, turn punctuation and hyphens into spaces, collapse whitespace.
 
-    ``"Press  de bánca."`` -> ``"press de banca"``.
+    ``"Press  de bánca."`` -> ``"press de banca"``. The Turkish dotless ``ı`` folds to ``i``, as
+    ``İ`` already does, so ``"SIRT"`` and ``"sırt"`` are the same text.
     """
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    decomposed = unicodedata.normalize("NFKD", text.casefold().replace("ı", "i"))
     unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
     return _NON_WORD.sub(" ", unaccented).strip()
 

@@ -42,9 +42,10 @@ MUSCLE_GROUPS = {
     "forearms": "forearms",
     "adductors": "adductors",
     "abductors": "abductors",
+    "neck": "neck",
 }
 # Muscles the library has and GymHub has no group for: skipped and reported, never stored.
-UNMAPPED_MUSCLES = ("neck",)
+UNMAPPED_MUSCLES: tuple[str, ...] = ()
 CARDIO_MUSCLE = "cardio"
 
 # The values the adapter knows; anything else is reported and fails the schema test.

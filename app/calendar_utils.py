@@ -5,7 +5,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple, Union
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from . import catalog, i18n, models, set_notation
+from . import clock, catalog, i18n, models, set_notation
 from .set_values import normalize_set_value_piece
 
 # "Legs" is a group, not a catalog muscle: it expands to these four (by slug, in this order).
@@ -192,6 +192,26 @@ def _looks_like_a_set(rest: str) -> bool:
     return bool(set_notation.tokenize(rest) or _WEIGHT.search(rest) or _AMOUNT_AT_END.search(rest))
 
 
+# Completion marks of an exercise line, and the empty box of one still to do.
+_DONE_MARKS = ("■", "✓", "✅")
+PLANNED_MARK = "☐"
+
+
+def _is_placeholder(s: "models.ExerciseSet") -> bool:
+    """A set with nothing in it (0 kg, not done): what a reference line leaves behind when it is read."""
+    return not (s.is_completed or s.reps or s.duration_s or s.distance_m) and s.value in _ZERO_VALUES
+
+
+def real_sets(workout: "models.Workout") -> list:
+    """The sets of the workout without the placeholders; all of them when there is nothing else."""
+    return [s for s in workout.exercise_sets if not _is_placeholder(s)]
+
+
+def is_upcoming_plan(workout: "models.Workout") -> bool:
+    """Whether the workout has sets of its own and is for today or later (UTC)."""
+    return bool(real_sets(workout)) and workout.start_time.date() >= clock.utcnow().date()
+
+
 def parse_calendar_description(
     description: str,
     db: Session,
@@ -224,11 +244,11 @@ def parse_calendar_description(
             continue
 
         original = line
-        is_completed = any(sym in line for sym in ("■", "✓", "✅"))
+        is_completed = any(sym in line for sym in _DONE_MARKS)
 
         # Strip GymHub tag, bullets and completion symbols
         line = re.sub(r"^\[GymHub\]", "", line).strip()
-        line = re.sub(r"^[■✓✅•\-\*\s]+", "", line).strip()
+        line = re.sub(rf"^[{''.join(_DONE_MARKS)}{PLANNED_MARK}•\-\*\s]+", "", line).strip()
 
         # Lines without "Muscle - Exercise" structure are always skipped
         if not line or " - " not in line:
@@ -430,8 +450,12 @@ def generate_calendar_description(
     ``display`` gives the name printed for an exercise or muscle (the user's language, see
     ``catalog.display_names``); it defaults to the stored name. ``title_muscles`` are the stored
     names of the muscles the workout title references (see ``muscles_from_title``). The fixed
-    words (``[GymHub]``, `` - ``, the completion mark, units, the health block keys) are never
+    words (``[GymHub]``, `` - ``, the marks, units, the health block keys) are never
     localized because the parser depends on them.
+
+    Every exercise of the workout's own sets is printed: ``✅`` when done, and ``☐`` when it is still
+    to do in a workout of today or later. The title only adds the muscles whose history
+    (``all_exercises_by_muscle``) is listed as reference.
     """
     show = display or (lambda item: item.name)
     description = "[GymHub]\n"
@@ -439,7 +463,8 @@ def generate_calendar_description(
     session_sets_by_muscle: Dict[str, Dict[str, List]] = {}
     muscle_objects: Dict[str, "models.Muscle"] = {}
     exercise_objects: Dict[str, "models.Exercise"] = {}
-    for es in workout.exercise_sets:
+    planned = is_upcoming_plan(workout)
+    for es in real_sets(workout) or workout.exercise_sets:
         if not es.exercise or not es.exercise.muscle:
             continue
         m_name = es.exercise.muscle.name
@@ -453,8 +478,7 @@ def generate_calendar_description(
             if ex.muscle:
                 muscle_objects.setdefault(ex.muscle.name, ex.muscle)
 
-    # Determine which muscles to render (from title or from session)
-    muscles_to_render = sorted(title_muscles) if title_muscles else sorted(session_sets_by_muscle.keys())
+    muscles_to_render = sorted((title_muscles or set()) | set(session_sets_by_muscle))
 
     first_muscle = True
     for m_name in muscles_to_render:
@@ -487,7 +511,8 @@ def generate_calendar_description(
             if sets:
                 # The workout's own sets (done or planned): print every one, so parsing the text
                 # back gives the same number of sets.
-                line_text = f"✅ {prefix}" if is_completed else prefix
+                mark = _DONE_MARKS[-1] if is_completed else PLANNED_MARK if planned else ""
+                line_text = f"{mark} {prefix}".lstrip()
                 # Sets that legacy text cannot hold (reps with a weight) print in the new notation;
                 # legacy rows, which have no reps, keep their legacy text.
                 exercise = exercise_objects.get(e_name)

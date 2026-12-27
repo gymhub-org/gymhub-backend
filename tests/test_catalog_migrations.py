@@ -51,7 +51,7 @@ def conn():
             connection.execute(text(ddl))
         for uid, email in (("u1", "a@test.com"), ("u2", "b@test.com")):
             connection.execute(text("INSERT INTO users (id, email, is_root) VALUES (:i, :e, 0)"), {"i": uid, "e": email})
-        for mid, name in (("m1", "pecho"), ("m2", "abdomen"), ("m3", "Cuello")):
+        for mid, name in (("m1", "pecho"), ("m2", "abdomen"), ("m3", "Movilidad")):
             connection.execute(text("INSERT INTO muscles (id, name) VALUES (:i, :n)"), {"i": mid, "n": name})
         connection.execute(
             text("INSERT INTO workouts (id, user_id, start_time, end_time, title) "
@@ -106,14 +106,14 @@ def test_migration_gives_muscles_slugs_and_es_en_names_and_aliases(conn):
     apply_catalog_migrations(conn)
 
     slugs = dict(_rows(conn, "SELECT name, slug FROM muscles"))
-    assert slugs == {"pecho": "chest", "abdomen": "abs", "Cuello": "cuello", "cardio": "cardio"}
+    assert slugs == {"pecho": "chest", "abdomen": "abs", "Movilidad": "movilidad", "cardio": "cardio"}
     names = {(r[0], r[1], r[2], r[3]) for r in _rows(
         conn, "SELECT m.name, n.locale, n.name, n.kind FROM muscle_names n JOIN muscles m ON m.id = n.muscle_id")}
     assert ("pecho", "es", "pecho", "name") in names
     assert ("pecho", "en", "chest", "name") in names
     assert ("abdomen", "es", "abdominales", "alias") in names  # replaces the hardcoded alias map
-    assert ("Cuello", "es", "Cuello", "name") in names
-    assert not any(n[0] == "Cuello" and n[1] == "en" for n in names)  # custom muscle: no English invented
+    assert ("Movilidad", "es", "Movilidad", "name") in names
+    assert not any(n[0] == "Movilidad" and n[1] == "en" for n in names)  # custom muscle: no English invented
 
 
 def test_users_that_existed_get_es_and_users_created_later_stay_null(conn):

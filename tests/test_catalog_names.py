@@ -237,12 +237,12 @@ def test_new_exercises_with_the_same_slug_get_a_suffix_even_in_one_flush(db, che
 
 
 def test_a_new_muscle_gets_slug_and_names_from_the_legacy_vocabulary(db):
-    known, custom = _muscle(db, "pecho"), _muscle(db, "Cuello")
+    known, custom = _muscle(db, "pecho"), _muscle(db, "Movilidad")
 
-    assert (known.slug, custom.slug) == ("chest", "cuello")
+    assert (known.slug, custom.slug) == ("chest", "movilidad")
     names = {(n.locale, n.name, n.kind) for n in db.query(MuscleName).filter_by(muscle_id=known.id)}
     assert {("es", "pecho", "name"), ("en", "chest", "name"), ("es", "pechos", "alias")} <= names
-    assert {(n.locale, n.name) for n in db.query(MuscleName).filter_by(muscle_id=custom.id)} == {("es", "Cuello")}
+    assert {(n.locale, n.name) for n in db.query(MuscleName).filter_by(muscle_id=custom.id)} == {("es", "Movilidad")}
 
 
 def test_deleting_an_exercise_deletes_its_name_rows(db, chest):

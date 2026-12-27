@@ -99,7 +99,10 @@ def build_workout_description(
     title_muscles = calendar_utils.muscles_from_title(db, workout.title or "")
     lookup_muscles = title_muscles if title_muscles else set()
 
-    if not lookup_muscles and active_exercise_ids:
+    # History lines would mix with the proposed exercises of a plan.
+    if calendar_utils.is_upcoming_plan(workout):
+        lookup_muscles = set()
+    elif not lookup_muscles and active_exercise_ids:
         lookup_muscles = {
             es.exercise.muscle.name
             for es in workout.exercise_sets
