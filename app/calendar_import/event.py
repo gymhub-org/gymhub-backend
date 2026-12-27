@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from .. import calendar_utils, models
 from .health import apply_parsed_health
 from .sets import resolve_set_rows
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -129,16 +130,14 @@ def import_event(
         try:
             correct_description(workout)
             logger.info(
-                "Calendar sync: corrected stale Calendar description for workout %s (%s) → %s",
+                "Calendar sync: corrected stale Calendar description for workout %s",
                 workout.id,
-                workout.title,
-                workout.health_data.activity_name or "Unknown",
             )
         except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(
                 "Calendar sync: failed to correct description for workout %s: %s",
                 workout.id,
-                cal_err,
+                describe_error(cal_err),
             )
 
     return EventOutcome(

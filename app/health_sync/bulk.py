@@ -22,6 +22,7 @@ from ..health import (
 )
 from ..health.storage import attach_health_data, store_activity
 from ..health.workouts import is_weights_workout
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -149,9 +150,8 @@ class _BulkRun:
                         and workout.health_data.activity_name.lower() == "walk"
                     ):
                         logger.info(
-                            "Bulk sync: reset stale 'Walk' to 'Unknown' for workout %s (%s)",
+                            "Bulk sync: reset stale 'Walk' to 'Unknown' for workout %s",
                             workout.id,
-                            workout.title,
                         )
                         workout.health_data.activity_name = "Unknown"
                     continue
@@ -194,10 +194,8 @@ class _BulkRun:
                 health_data.activity_name = activity.name or "Unknown"
                 health_data.has_gps = has_gps
                 logger.info(
-                    "Bulk sync: matched workout %s (%s) → activity=%s log_id=%s",
+                    "Bulk sync: matched workout %s → log_id=%s",
                     workout.id,
-                    workout.title,
-                    health_data.activity_name,
                     log_id,
                 )
             db.flush()
@@ -217,10 +215,9 @@ class _BulkRun:
                     updated += 1
                 except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning(
-                        "Calendar update failed for workout %s (%s): %s",
+                        "Calendar update failed for workout %s: %s",
                         workout.id,
-                        workout.title,
-                        cal_err,
+                        describe_error(cal_err),
                     )
             self.db.commit()
         return updated
@@ -254,10 +251,9 @@ class _BulkRun:
                 fixed += 1
             except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                 logger.warning(
-                    "Retroactive Calendar fix failed for workout %s (%s): %s",
+                    "Retroactive Calendar fix failed for workout %s: %s",
                     rw.id,
-                    rw.title,
-                    cal_err,
+                    describe_error(cal_err),
                 )
         if fixed:
             db.commit()
@@ -302,9 +298,8 @@ class _BulkRun:
                 store_activity(sc.health_data, correct_activity, self.provider.name, correct_log_id)
                 sc.health_data.activity_name = "Weights"
                 logger.info(
-                    "Bulk sync: re-matched workout %s (%s) → new log_id=%s",
+                    "Bulk sync: re-matched workout %s → new log_id=%s",
                     sc.id,
-                    sc.title,
                     correct_log_id,
                 )
                 repaired.append(sc)
@@ -313,15 +308,14 @@ class _BulkRun:
                     rematch_interrupted = True
                     break
                 logger.warning(
-                    "Re-match error for workout %s (%s): stage=%s code=%s",
+                    "Re-match error for workout %s: stage=%s code=%s",
                     sc.id,
-                    sc.title,
                     failure.stage,
                     failure.code,
                 )
                 continue
             except Exception as error:  # deliberate: a failed re-match is logged and the next workout is tried
-                logger.warning("Re-match exception for workout %s (%s): %s", sc.id, sc.title, error)
+                logger.warning("Re-match exception for workout %s: %s", sc.id, describe_error(error))
                 continue
 
         if repaired:
@@ -330,7 +324,9 @@ class _BulkRun:
                 try:
                     self.push_calendar(db, self.user_tokens, rw, rw.health_data)
                 except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
-                    logger.warning("Calendar update after re-match failed for workout %s: %s", rw.id, cal_err)
+                    logger.warning(
+                        "Calendar update after re-match failed for workout %s: %s", rw.id, describe_error(cal_err)
+                    )
             db.commit()
             logger.info(
                 "Bulk sync: re-matched %d workout(s) to correct health provider activity", len(repaired)

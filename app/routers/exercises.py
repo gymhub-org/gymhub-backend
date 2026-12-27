@@ -11,6 +11,7 @@ from ..exercise_media import ensure_media
 from .. import exercise_admin
 from ..locale import request_locale, stated_locale
 from ..config import settings
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -478,7 +479,7 @@ def standardize_exercises(
             try:
                 update_google_calendar_event(db, user_tokens, w, w.health_data)
             except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-                print(f"Error updating calendar for workout {w.id}: {e}")
+                logger.warning("Error updating calendar for workout %s: %s", w.id, describe_error(e))
         db.commit()
 
     locale = messages.stated_locale(current_user.locale, accept_language)
