@@ -292,3 +292,20 @@ def test_the_command_defaults_to_a_dry_run_and_apply_is_gated(world, capsys):
     assert _cli(world, "--apply", "--batch", "2") == 0
     assert len(world.calendar.patch_calls) == 2
     assert _cli(world, "--user", "nobody@t.com") == 2
+
+
+def test_the_runbook_order_rewrites_in_batches_and_restores_everything(world, capsys):
+    """The steps of docs/calendar-rewrite.md, through the command, with the real clock."""
+    before = {i: (e["summary"], e["description"]) for i, e in world.calendar.store.items()}
+
+    assert _cli(world, "--dry-run") == 0 and world.calendar.patch_calls == []
+    assert _cli(world, "--backup") == 0
+    backup = next(world.dir.glob("calendar-backup-*.json"))
+    for _ in range(3):  # one event per run, until nothing remains
+        assert _cli(world, "--apply", "--batch", "1") == 0
+    assert len(world.calendar.patch_calls) == 3
+    assert descriptions(world)["other"] == before["other"][1]
+    assert all("[GymHub]" in descriptions(world)[i] for i in ("e1", "e2", "e3"))
+
+    assert _cli(world, "--restore", str(backup)) == 0
+    assert {i: (e["summary"], e["description"]) for i, e in world.calendar.store.items()} == before
