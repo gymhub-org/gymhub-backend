@@ -2,7 +2,7 @@ import json
 import re
 from datetime import date as _date, datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator, field_serializer
 
@@ -262,6 +262,16 @@ class CreatedHealthActivity(BaseModel):
     date: str
 
 
+class HealthCreateMissingRequest(BaseModel):
+    """Which pending activities to create: ``log_id`` values of ``GET /workouts/health-pending``."""
+
+    model_config = ConfigDict(extra="forbid")  # a misspelled field must not mean "create everything"
+
+    external_ids: Optional[List[Annotated[str, Field(min_length=1, max_length=200)]]] = Field(
+        None, max_length=200, description="Omit to create every pending activity; an empty list creates none"
+    )
+
+
 class HealthCreateMissingResponse(BaseModel):
     created: int = 0
     created_activities: List[CreatedHealthActivity] = Field(default_factory=list)
@@ -271,6 +281,9 @@ class HealthCreateMissingResponse(BaseModel):
     issues: List[SyncIssue] = Field(default_factory=list)
     message: str = ""
     code: Optional[str] = None
+    skipped_ids: List[str] = Field(
+        default_factory=list, description="Requested ids that are unknown or no longer pending"
+    )
 
 # SleepLog Schemas
 class SleepLog(BaseModel):
