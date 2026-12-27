@@ -68,6 +68,13 @@ weight and reps, they are training data, even when a health activity provided th
 from events already written, one batch per call (repeat with `next_cursor`). It only edits the block;
 values found only in the event are stored first. 409 while the setting is on.
 
+## Creating workouts from activities
+
+`POST /workouts/sync-health-create-missing` creates a workout for every pending activity. An optional body
+`{"external_ids": [...]}` (up to 200 `log_id` values of `GET /workouts/health-pending`) creates only those,
+looked for in the same window (`days`, default 30). `[]` creates nothing. Ids that are unknown or no longer
+pending come back in `skipped_ids`.
+
 ## Behaviour worth knowing
 
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports
