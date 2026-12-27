@@ -47,11 +47,11 @@ async def test_legacy_only_volume_trend_is_unchanged_and_marked_legacy(client, a
 
 
 @pytest.mark.anyio
-async def test_legacy_only_muscle_balance_volume_is_unchanged(client, auth_headers, legacy):
+async def test_legacy_only_muscle_balance_uses_the_same_estimate_as_the_totals(client, auth_headers, legacy):
     r = (await client.get("/analytics/muscle-balance?days=90", headers=auth_headers)).json()
     by_key = {(p["week"], p["muscle"]): p for p in r}
-    assert sum(p["volume"] for p in r) == 55.0 + 60.0 + 200.0 + 135.0
-    assert by_key[(week_of(3), "cuadriceps")]["volume"] == 200.0
+    assert sum(p["volume"] for p in r) == 220.0 + 240.0 + 580.0  # the volume trend of the same sets
+    assert by_key[(week_of(3), "cuadriceps")]["volume"] == 400.0  # two sets averaging 100 kg, four series
     assert by_key[(week_of(3), "cuadriceps")]["sets"] == 2
 
 

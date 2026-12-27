@@ -103,7 +103,8 @@ def create_workout(db: Session, user_id: str, data: schemas.WorkoutCreate) -> mo
     """Store a workout with its sets and commit."""
     rows = build_set_rows(db, data.exercise_sets)
     workout = models.Workout(
-        user_id=user_id, start_time=data.start_time, end_time=data.end_time, title=data.title
+        user_id=user_id, start_time=data.start_time, end_time=data.end_time, title=data.title,
+        notes=data.notes,
     )
     db.add(workout)
     db.flush()
@@ -128,6 +129,8 @@ def replace_workout(
     workout.start_time = data.start_time
     workout.end_time = data.end_time
     workout.title = data.title
+    if "notes" in data.model_fields_set:
+        workout.notes = data.notes
 
     db.query(models.ExerciseSet).filter(models.ExerciseSet.workout_id == workout.id).delete(
         synchronize_session=False

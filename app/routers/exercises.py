@@ -117,7 +117,7 @@ def _raise_if_sets_use_exercises(db: Session, exercise_ids: List[str], code: str
     """409 when any set (of any user) references one of ``exercise_ids``.
 
     Deleting a catalog item cascades to every user's sets, which is silent data loss for
-    users the root cannot see. ``reset-all`` is the only explicit wipe.
+    users the root cannot see. No route deletes them.
     """
     if not exercise_ids:
         return
@@ -381,18 +381,6 @@ def cleanup_unused_exercises(
     when no set uses them.
     """
     return exercise_admin.delete_unused_exercises(db, dry_run=dry_run)
-
-
-@router.post("/exercises/reset-all", response_model=dict, **DEPRECATED_WRITE)
-def reset_all_data(
-    current_user: models.User = Depends(auth.get_current_root_user),
-    db: Session = Depends(database.get_db),
-    locale: Optional[str] = Depends(stated_locale),
-):
-    """Root-only: wipes the catalog (and every set that uses it) plus the root user's own
-    workouts; other users keep their workouts but lose their sets. Resets the sync token."""
-    exercise_admin.reset_all(db, current_user)
-    return messages.message_fields("DATABASE_CLEARED", locale, "Base de datos limpiada correctamente")
 
 
 @router.get("/exercises/{exercise_id}", response_model=schemas.ExerciseDetail)

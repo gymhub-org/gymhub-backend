@@ -23,7 +23,7 @@ _SLEEP = ("date", "start_time", "end_time", "duration_ms", "efficiency", "minute
 # table -> (exported columns, columns left out: internal ids and bookkeeping)
 EXPORTED = {
     "users": (("email", "name", "picture_url", "height_cm", "locale", "calendar_health_metrics"), ("id", "is_root", "google_sub", "session_version")),
-    "workouts": (("title", "start_time", "end_time"), _ROW + ("google_event_id", "google_event_created")),
+    "workouts": (("title", "notes", "start_time", "end_time"), _ROW + ("google_event_id", "google_event_created")),
     "exercise_sets": (("value", "measurement", "set_number", "reps", "weight_kg", "duration_s", "distance_m",
                        "is_completed"),
                       ("id", "workout_id", "exercise_id")),
@@ -44,6 +44,7 @@ EXPORTED = {
 
 EXCLUDED = {
     "user_tokens": "Credentials and connection state of third-party services",
+    "plan_applications": "Idempotency record of applied chat plans; the workouts themselves are exported",
     "chat_usage": "Rate-limit bookkeeping of the assistant; the messages themselves are exported",
 }
 

@@ -59,7 +59,7 @@ def exercise_frequency(db: Session, user_id: str, muscle_id: Optional[str], days
         .join(models.Workout, models.ExerciseSet.workout_id == models.Workout.id)
         .join(models.Muscle, models.Exercise.muscle_id == models.Muscle.id)
         .filter(models.Workout.user_id == user_id)
-        .filter(models.Workout.start_time >= start_date)
+        .filter(models.Workout.start_time >= start_date, models.Workout.start_time <= clock.utcnow())
     )
 
     if muscle_id:
@@ -175,6 +175,7 @@ def workout_frequency(db: Session, user_id: str, days: int):
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
+            models.Workout.start_time <= clock.utcnow(),
         )
         .order_by(models.Workout.start_time)
         .all()
@@ -209,7 +210,8 @@ def volume_trend(db: Session, user_id: str, days: int):
         .join(models.ExerciseSet, models.Workout.id == models.ExerciseSet.workout_id)
         .join(models.Exercise, models.ExerciseSet.exercise_id == models.Exercise.id)
         .join(models.Muscle, models.Exercise.muscle_id == models.Muscle.id)
-        .filter(models.Workout.user_id == user_id, models.Workout.start_time >= cutoff)
+        .filter(models.Workout.user_id == user_id, models.Workout.start_time >= cutoff,
+                models.Workout.start_time <= clock.utcnow())
         .order_by(models.Workout.start_time)
         .all()
     )
@@ -244,6 +246,8 @@ def muscle_balance(db: Session, user_id: str, days: int, locale: str):
             models.Workout.start_time,
             models.Muscle.name,
             models.Muscle.id,
+            models.ExerciseSet.workout_id,
+            models.ExerciseSet.exercise_id,
             models.ExerciseSet.is_completed,
             models.ExerciseSet.reps,
             models.ExerciseSet.weight_kg,
@@ -255,29 +259,23 @@ def muscle_balance(db: Session, user_id: str, days: int, locale: str):
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
+            models.Workout.start_time <= clock.utcnow(),
             models.Muscle.kind != "cardio",
         )
         .all()
     )
-    volume_map: dict = {}
-    sets_map: dict = {}
+    by_key: dict = {}
     muscle_ids: dict = {}
-    for start_time, muscle_name, muscle_id, done, reps, weight, duration in rows:
+    for start_time, muscle_name, muscle_id, wid, eid, done, reps, weight, duration in rows:
         muscle_ids[muscle_name] = muscle_id
         key = (start_time.strftime("%G-W%V"), muscle_name)
-        row = set_metrics.SetRow(key, bool(done), reps, weight, duration)
-        kind = set_metrics.classify(row)
-        if kind == "legacy" and weight > 0:
-            volume_map[key] = volume_map.get(key, 0.0) + weight
-        elif kind == "load" and done:
-            volume_map[key] = volume_map.get(key, 0.0) + reps * weight
-        if done:
-            sets_map[key] = sets_map.get(key, 0) + 1
-    keys = sorted(set(volume_map) | set(sets_map))
+        by_key.setdefault(key, []).append(set_metrics.SetRow((wid, eid), bool(done), reps, weight, duration))
+    totals = {key: set_metrics.totals(key_rows) for key, key_rows in by_key.items()}
+    keys = sorted(key for key, t in totals.items() if t.volume_kg > 0 or t.sets)
     names = catalog.display_names_by_id(db, locale, muscle_ids=muscle_ids.values())
     return [
-        {"week": week, "muscle": muscle, "volume": round(volume_map.get((week, muscle), 0.0), 1),
-         "sets": sets_map.get((week, muscle), 0), "muscle_display_name": names[muscle_ids[muscle]]}
+        {"week": week, "muscle": muscle, "volume": round(totals[week, muscle].volume_kg, 1),
+         "sets": totals[week, muscle].sets, "muscle_display_name": names[muscle_ids[muscle]]}
         for week, muscle in keys
     ]
 
@@ -295,6 +293,7 @@ def session_durations(db: Session, user_id: str, days: int):
         .filter(
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
+            models.Workout.start_time <= clock.utcnow(),  # planned workouts are not history
         )
         .order_by(models.Workout.start_time)
         .all()
@@ -328,7 +327,7 @@ def exercise_history(db: Session, user_id: str, exercise_id: str):
             models.ExerciseSet.distance_m,
         )
         .join(models.ExerciseSet, models.Workout.id == models.ExerciseSet.workout_id)
-        .filter(models.Workout.user_id == user_id)
+        .filter(models.Workout.user_id == user_id, models.Workout.start_time <= clock.utcnow())
         .filter(models.ExerciseSet.exercise_id == exercise_id)
         .order_by(desc(models.Workout.start_time))
         .all()

@@ -133,12 +133,6 @@ async def test_the_api_still_answers_409_before_the_database_is_asked(client, ro
     assert _count(world.db, "exercise_sets") == 1
 
 
-async def test_reset_all_still_wipes_everything_with_foreign_keys_enforced(client, root_headers, world):
-    resp = await client.post("/exercises/reset-all", headers=root_headers)
-    assert resp.status_code == 200
-    assert (_count(world.db, "exercise_sets"), _count(world.db, "exercises"), _count(world.db, "muscles")) == (0, 0, 0)
-
-
 # ---- the PostgreSQL migration -------------------------------------------------------------------------------
 
 class FakePg:

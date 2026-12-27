@@ -15,7 +15,6 @@ DEPRECATED = [
     ("post", "/exercises"),
     ("put", "/exercises/{exercise_id}"),
     ("delete", "/exercises/{exercise_id}"),
-    ("post", "/exercises/reset-all"),
 ]
 KEPT = [
     ("get", "/muscles"),

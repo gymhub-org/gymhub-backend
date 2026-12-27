@@ -7,8 +7,6 @@ them: every completed row is one set.
 from dataclasses import dataclass
 from typing import Hashable, Iterable, Optional, Tuple
 
-# Legacy rows carry a weight but no repetitions. Their volume stays the historical
-# estimate: mean weight of the (workout, exercise) group times this series count.
 _LEGACY_SETS_PER_EXERCISE = 4
 
 # Tracking type -> (SetRow column, unit) charted for the exercise.
@@ -61,6 +59,14 @@ def classify(row: SetRow) -> Optional[str]:
     return None
 
 
+def legacy_volume(groups: Iterable[list]) -> float:
+    """Volume of legacy sets (a weight but no repetitions), the only place that estimates it.
+
+    For each (workout, exercise) group of weights: its mean times four series, the historical figure.
+    """
+    return sum(sum(weights) / len(weights) * _LEGACY_SETS_PER_EXERCISE for weights in groups)
+
+
 def totals(rows: Iterable[SetRow]) -> Totals:
     """Aggregate rows into per-unit figures."""
     legacy_groups: dict = {}
@@ -79,7 +85,7 @@ def totals(rows: Iterable[SetRow]) -> Totals:
                 reps += row.reps
             if not row.cardio_muscle:
                 sets += 1
-    legacy = sum(sum(w) / len(w) * _LEGACY_SETS_PER_EXERCISE for w in legacy_groups.values())
+    legacy = legacy_volume(legacy_groups.values())
     return Totals(legacy_kg=legacy, load_kg=load, time_s=time_s, reps=reps, sets=sets)
 
 

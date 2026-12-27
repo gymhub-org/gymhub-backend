@@ -3,6 +3,7 @@ import re
 from datetime import date as _date, datetime
 from enum import Enum
 from typing import Annotated, Any, Dict, List, Literal, Optional
+from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator, field_serializer
 
@@ -336,6 +337,15 @@ class WorkoutBase(BaseModel):
     start_time: datetime = Field(..., description="Start time of the workout in ISO 8601 format")
     end_time: datetime = Field(..., description="End time of the workout in ISO 8601 format")
     title: str = Field(..., description="Title or name of the workout")
+    notes: Optional[str] = Field(
+        None, max_length=2000,
+        description="Free notes of the session. An update without this field keeps them; null or blank clears them",
+    )
+
+    @field_validator("notes")
+    @classmethod
+    def _blank_notes_are_none(cls, value: Optional[str]) -> Optional[str]:
+        return value if value and value.strip() else None
 
 def _require_end_not_before_start(start_time: datetime, end_time: datetime) -> None:
     if (start_time.tzinfo is None) != (end_time.tzinfo is None):
@@ -881,3 +891,23 @@ class HealthSyncStatus(BaseModel):
     last_sleep_date: Optional[str] = None
     last_daily_date: Optional[str] = None
     has_data: bool
+
+
+class PlanCreate(BaseModel):
+    """A proposed plan to turn into planned workouts; ``card_id`` makes repeating the request safe."""
+
+    card_id: UUID
+    workouts: List[WorkoutCreate] = Field(..., min_length=1, max_length=14)
+
+
+class PlanCalendar(BaseModel):
+    synced: int
+    failed: int
+    connected: bool
+
+
+class PlanResult(BaseModel):
+    card_id: str
+    replayed: bool
+    workouts: List[Workout]
+    calendar: PlanCalendar

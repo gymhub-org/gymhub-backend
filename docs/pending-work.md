@@ -43,7 +43,8 @@ Still open:
 
 - [x] **B-04**: every write on the global catalog is root-only
       (`get_current_root_user`): `/muscles*`, `/exercises*` writes,
-      `cleanup-unused`, `standardize`, and `reset-all`.
+      `cleanup-unused` and `standardize`.
+      `POST /exercises/reset-all` was removed: it deleted every user's sets.
       `POST /exercises/reset-and-resync` was removed (no client called it).
       Reads stay open to any logged-in user.
 - [x] `GET /exercises/{id}/media` stays lazy (cache-aside, intentional): it calls
@@ -70,11 +71,9 @@ Still open:
       (1) frontend stops calling `createMuscle/updateMuscle/deleteMuscle/createExercise/updateExercise/deleteExercise`
       (`src/services/exercise.ts`, used by `components/settings/ExerciseLibrary.tsx`, which becomes a read-only list) and
       `workoutService.resetAll` (`DataResetPanel.tsx`); (2) check the `deprecated catalog endpoint called` log is silent;
-      (3) delete the 7 endpoints and their tests (`test_catalog_deletes`, `test_catalog_permissions`, parts of `test_exercises`,
-      `test_restrict_foreign_keys` and `test_calendar_sync_regressions` use `reset-all`). `gymhub-mcp` calls none of them (it only reads
+      (3) delete the remaining deprecated endpoints and their tests. `gymhub-mcp` calls none of them (it only reads
       `/muscles` and posts `/exercise-requests`); its OpenAPI contract snapshot (`tests/contract/openapi.json`) must be refreshed
-      because the `deprecated` flags change the schema. Decision taken without the owner: `reset-all` is deprecated like the
-      rest, not removed now, because the frontend panel still calls it.
+      because `reset-all` is gone.
 - [ ] Catalog 4c (`feat/catalog-search`): backend `GET /exercises/search` is done; the frontend search/browse screen over it is pending
       (spec 4c is a frontend row). Decision taken without the owner: `muscle` filters the exercise's primary muscle only (not secondary roles).
 - [ ] Catalog 4b (translations, `feat/catalog-translations-es`): `app/i18n/locales/es/catalog.json` has the Spanish name,

@@ -386,30 +386,6 @@ async def test_delete_exercise_not_found(client, root_headers):
 
 
 # ---------------------------------------------------------------------------
-# Reset endpoints
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_reset_all_data_root(client, root_headers, db, sample_exercise):
-    user = db.query(models.User).filter(models.User.email == "root@test.com").first()
-    workout = models.Workout(
-        user_id=user.id,
-        title="Para borrar todo",
-        start_time=datetime(2026, 5, 1, 10, 0),
-        end_time=datetime(2026, 5, 1, 11, 0),
-    )
-    db.add(workout)
-    db.commit()
-
-    resp = await client.post("/exercises/reset-all", headers=root_headers)
-    assert resp.status_code == 200
-    db.expire_all()
-    assert db.query(models.Exercise).count() == 0
-    assert db.query(models.Muscle).count() == 0
-
-
-# ---------------------------------------------------------------------------
 # Media endpoint — covers YouTube/Pexels helpers (early return without API key)
 # ---------------------------------------------------------------------------
 

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from .. import consents, clock
 from .. import auth, database, models, schemas
 from ..config import settings
+from ..workouts import applied_states
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,19 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 def _is_root(user: models.User) -> bool:
     return bool(user.is_root) or settings.is_root_email(user.email)
+
+
+def _is_plan(card: dict) -> bool:
+    return card.get("kind") == "weekly_plan"
+
+
+def _with_state(card: dict, states: dict) -> dict:
+    """A plan card with the backend's own ``state``; whatever was stored under that key is dropped."""
+    if not _is_plan(card):
+        return card
+    plain = {key: value for key, value in card.items() if key != "state"}
+    state = states.get(plain["id"]) if isinstance(plain.get("id"), str) else None
+    return {**plain, "state": state} if state else plain
 
 
 # ---------------------------------------------------------------------------
@@ -45,9 +59,13 @@ def get_history(
         .all()
     )
     rows.reverse()
+    states = applied_states(db, current_user.id, [
+        card["id"] for r in rows for card in r.cards or [] if _is_plan(card) and isinstance(card.get("id"), str)
+    ])
     # `cards` is omitted when empty so messages without cards keep their exact old shape.
     return [
-        {"role": r.role, "content": r.content, **({"cards": r.cards} if r.cards else {})}
+        {"role": r.role, "content": r.content,
+         **({"cards": [_with_state(card, states) for card in r.cards]} if r.cards else {})}
         for r in rows
     ]
 

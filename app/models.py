@@ -78,6 +78,7 @@ class Workout(Base):
     # True only when GymHub inserted that event: only those may be deleted with the account.
     google_event_created = Column(Boolean, nullable=False, default=False, server_default=false())
     title = Column(String, nullable=False)
+    notes = Column(Text, nullable=True)  # free text of the session, never written to Calendar
 
     user = relationship("User", back_populates="workouts")
     exercise_sets = relationship("ExerciseSet", back_populates="workout", cascade="all, delete-orphan")
@@ -256,6 +257,15 @@ class UserConsent(Base):
     granted_at = Column(DateTime, nullable=False, default=clock.utcnow)
     withdrawn_at = Column(DateTime, nullable=True)
     __table_args__ = (Index("ix_user_consents_user_purpose", "user_id", "purpose"),)
+
+
+class PlanApplication(Base):
+    """The workouts a chat plan card created: the idempotency record of ``POST /workouts/plans``."""
+    __tablename__ = "plan_applications"
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    card_id = Column(String, primary_key=True)
+    workout_ids = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=clock.utcnow)
 
 
 class WeightLog(Base):

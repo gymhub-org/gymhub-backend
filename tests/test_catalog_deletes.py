@@ -1,14 +1,14 @@
 """Root catalog deletes and their effect on other users' data (audit C2).
 
 `DELETE /exercises/{id}` and `DELETE /muscles/{id}` answer 409 while any set (of any
-user) references the item. `POST /exercises/reset-all` is the explicit wipe and must leave
-the database consistent for the users it does not own (no orphan sets, workouts still load).
+user) references the item. No route wipes them: `POST /exercises/reset-all` was removed.
 """
 from datetime import datetime
 
 import pytest
 
 from app import auth, models
+from app.main import app
 
 
 def _make_user(db, email):
@@ -202,76 +202,13 @@ async def test_cleanup_unused_deletes_only_unused_pending_exercises(client, root
     assert _exists(db, models.Exercise, row.id)
 
 
-# ---------------------------------------------------------------------------
-# POST /exercises/reset-all: must not leave other users' data inconsistent
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.anyio
-async def test_reset_all_leaves_no_orphan_sets_of_other_users(client, root_headers, db):
-    _, _, bench, row = _catalog(db)
-    other = _make_user(db, "other@test.com")
-    workout = _workout_with_sets(db, other, [bench, row])
+async def test_there_is_no_route_that_wipes_the_catalog(client, root_headers, db):
+    _, _, bench, _ = _catalog(db)
+    _workout_with_sets(db, _make_user(db, "other@test.com"), [bench])
 
     resp = await client.post("/exercises/reset-all", headers=root_headers)
 
-    assert resp.status_code == 200
-    db.expire_all()
-    assert db.query(models.Exercise).count() == 0
-    assert db.query(models.Muscle).count() == 0
-    assert db.query(models.ExerciseSet).count() == 0, "sets pointing at deleted exercises"
-    assert db.query(models.Workout).filter(models.Workout.id == workout.id).count() == 1
-
-
-@pytest.mark.anyio
-async def test_reset_all_keeps_other_users_workouts_loadable(client, root_headers, db):
-    _, _, bench, row = _catalog(db)
-    other = _make_user(db, "other@test.com")
-    workout = _workout_with_sets(db, other, [bench, row])
-
-    await client.post("/exercises/reset-all", headers=root_headers)
-
-    workouts = await _workouts_of(client, other)
-    assert [w["id"] for w in workouts] == [workout.id]
-    assert workouts[0]["exercise_sets"] == []
-
-
-@pytest.mark.anyio
-async def test_reset_all_wipes_only_the_root_users_workouts(client, root_headers, db):
-    _, _, bench, _ = _catalog(db)
-    root = db.query(models.User).filter(models.User.email == "root@test.com").one()
-    other = _make_user(db, "other@test.com")
-    root_workout_id = _workout_with_sets(db, root, [bench]).id
-    other_workout_id = _workout_with_sets(db, other, [bench]).id
-
-    await client.post("/exercises/reset-all", headers=root_headers)
-
-    db.expire_all()
-    remaining = {w.id for w in db.query(models.Workout).all()}
-    assert remaining == {other_workout_id}
-    assert root_workout_id not in remaining
-
-
-@pytest.mark.anyio
-async def test_reset_all_detaches_exercise_requests_from_the_wiped_catalog(
-    client, root_headers, db
-):
-    chest, _, bench, _ = _catalog(db)
-    other = _make_user(db, "other@test.com")
-    request = models.ExerciseRequest(
-        requested_by_id=other.id,
-        type="exercise",
-        exercise_name="press banca",
-        muscle_name="pecho",
-        muscle_id=chest.id,
-        exercise_id=bench.id,
-        status="approved",
-    )
-    db.add(request)
-    db.commit()
-
-    await client.post("/exercises/reset-all", headers=root_headers)
-
-    db.expire_all()
-    stored = db.query(models.ExerciseRequest).one()
-    assert (stored.muscle_id, stored.exercise_id) == (None, None)
+    assert resp.status_code in (404, 405)  # the path now only matches GET /exercises/{id}
+    assert "/exercises/reset-all" not in app.openapi()["paths"]
+    assert db.query(models.ExerciseSet).count() == 1
