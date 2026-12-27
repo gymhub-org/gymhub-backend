@@ -101,7 +101,7 @@ async def test_exercises_still_filter_by_muscle(client, auth_headers, squat, db)
 
 @pytest.mark.anyio
 async def test_muscles_keep_old_fields_and_add_slug_and_display_name(client, db):
-    for name in ("pecho", "Cuello"):
+    for name in ("pecho", "Movilidad"):
         db.add(models.Muscle(name=name))
     db.commit()
 
@@ -114,8 +114,8 @@ async def test_muscles_keep_old_fields_and_add_slug_and_display_name(client, db)
     assert (es["pecho"]["slug"], es["pecho"]["display_name"]) == ("chest", "pecho")
     assert en["pecho"]["display_name"] == "chest"
     assert header["pecho"]["display_name"] == "pecho"
-    assert en["Cuello"]["display_name"] == "Cuello"  # custom muscle: no translation
-    assert es["Cuello"]["slug"] == "cuello"
+    assert en["Movilidad"]["display_name"] == "Movilidad"  # custom muscle: no translation
+    assert es["Movilidad"]["slug"] == "movilidad"
 
 
 # ---- GET /exercises/resolve ----------------------------------------------------

@@ -27,8 +27,8 @@ FORCES = {"push", "pull", "static"}
 EQUIPMENT = {"body only", "barbell", "other", "dumbbell", "cable", "machine", "kettlebells", "bands",
              "medicine ball", "exercise ball", "foam roll", "e-z curl bar"}
 MAPPED = {"chest", "shoulders", "triceps", "biceps", "lats", "middle back", "lower back", "traps",
-          "abdominals", "glutes", "hamstrings", "quadriceps", "calves", "forearms", "adductors", "abductors"}
-SKIPPED = {"neck"}
+          "abdominals", "glutes", "hamstrings", "quadriceps", "calves", "forearms", "adductors", "abductors", "neck"}
+SKIPPED: set[str] = set()
 
 
 def entries():
@@ -78,7 +78,7 @@ def test_the_adapter_reads_every_entry_in_gymhub_terms():
     found = entries()
     assert len(found) == 713
     slugs = {"chest", "shoulders", "triceps", "biceps", "back", "abs", "glutes", "hamstrings", "quadriceps", "calves",
-             "forearms", "adductors", "abductors"}
+             "forearms", "adductors", "abductors", "neck"}
     for entry in found.values():
         assert set(entry.primary_muscles) | set(entry.secondary_muscles) <= slugs
         assert not set(entry.primary_muscles) & set(entry.secondary_muscles)
@@ -113,10 +113,8 @@ def test_a_barbell_deadlift_style_entry_has_three_primary_groups():
     assert "forearms" in entry.secondary_muscles and not entry.unmapped_muscles
 
 
-def test_entries_with_a_primary_muscle_outside_our_groups_are_only_the_neck_ones():
-    none_mapped = [e for e in entries().values() if not e.primary_muscles]
-    assert len(none_mapped) == 5
-    assert all(set(e.unmapped_muscles) & SKIPPED for e in none_mapped)
+def test_every_entry_has_a_primary_muscle_in_our_groups():
+    assert all(e.primary_muscles and not e.unmapped_muscles for e in entries().values())
 
 
 def test_tracking_type_follows_category_force_and_equipment():
