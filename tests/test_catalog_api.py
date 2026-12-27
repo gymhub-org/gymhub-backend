@@ -277,7 +277,7 @@ async def test_setting_the_locale_without_a_valid_token_is_401(client, headers):
 async def _google_login(client, email, **claims):
     google = MagicMock(status_code=200)
     google.json.return_value = {"access_token": "a", "refresh_token": "r", "id_token": "i"}
-    info = {"email": email, "name": "N", "picture": "", "sub": f"sub-{email}", **claims}
+    info = {"email": email, "name": "N", "picture": "", "sub": f"sub-{email}", "email_verified": True, **claims}
     with (
         patch("app.routers.auth_routes.requests.post", return_value=google),
         patch("app.routers.auth_routes.id_token.verify_oauth2_token", return_value=info),

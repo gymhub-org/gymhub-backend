@@ -80,6 +80,7 @@ async def test_refresh_token(client):
         "name": "Refresh",
         "picture": "https://example.com/pic.jpg",
         "sub": "google-sub-refresh",
+        "email_verified": True,
     }
     with (
         patch("app.routers.auth_routes.requests.post", return_value=mock_google_response),
@@ -151,6 +152,7 @@ async def test_google_auth_mock(client):
         "name": "Google User",
         "picture": "https://example.com/pic.jpg",
         "sub": "google-sub-123",
+        "email_verified": True,
     }
 
     with (
