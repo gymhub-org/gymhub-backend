@@ -1,9 +1,10 @@
 from typing import Optional, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from .. import account, auth, consents, database, messages, models, schemas
+from .. import account, auth, consents, database, export, messages, models, schemas
 from ..locale import stated_locale
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -31,6 +32,19 @@ def delete_account(
     auth.clear_refresh_cookie(response)
     message = messages.message_fields("ACCOUNT_DELETED", locale, "Account deleted")
     return {**message, "calendar_events": events}
+
+
+@router.get("/me/export")
+def export_data(
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Download everything the user owns as a versioned JSON document; no tokens or internal fields."""
+    return StreamingResponse(
+        export.export_stream(db, current_user),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="gymhub-export.json"'},
+    )
 
 
 @router.put("/me/locale", response_model=schemas.UserLocale)
