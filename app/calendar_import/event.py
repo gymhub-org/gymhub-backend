@@ -83,7 +83,8 @@ def import_event(
     else:
         workout.start_time = start_dt
         workout.end_time = end_dt
-        workout.title = event.get("summary", "Workout")
+        # Google omits an empty title: an untitled workout stays untitled.
+        workout.title = event.get("summary", "" if workout.title == "" else "Workout")
         is_existing_workout = True
 
     summary_title = event.get("summary", "Workout")

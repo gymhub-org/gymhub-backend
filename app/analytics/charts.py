@@ -6,6 +6,7 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from .. import catalog, clock, models, set_metrics
+from .content import has_content
 from .periods import iso_weeks_in_range
 
 
@@ -291,6 +292,7 @@ def session_durations(db: Session, user_id: str, days: int):
         )
         .outerjoin(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
+            has_content(),
             models.Workout.user_id == user_id,
             models.Workout.start_time >= cutoff,
             models.Workout.start_time <= clock.utcnow(),  # planned workouts are not history

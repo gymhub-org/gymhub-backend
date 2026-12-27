@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock
 from .. import models, set_metrics
+from .content import has_content
 
 def parse_exercise_value(value_str: str) -> float:
     """Return the single numeric weight stored in an ExerciseSet value.
@@ -73,6 +74,7 @@ def _compute_avg_duration(
         )
         .outerjoin(models.HealthData, models.HealthData.workout_id == models.Workout.id)
         .filter(
+            has_content(),
             models.Workout.user_id == user_id,
             models.Workout.start_time >= period_start,
             models.Workout.start_time < period_end,
