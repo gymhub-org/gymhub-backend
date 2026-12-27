@@ -120,6 +120,9 @@ def set_calendar(
         user_tokens = models.UserTokens(user_id=current_user.id)
         db.add(user_tokens)
 
+    if calendar_id != user_tokens.selected_calendar_id:
+        # A sync token belongs to one calendar: the next sync of another one has to be a full read.
+        user_tokens.google_calendar_sync_token = None
     user_tokens.selected_calendar_id = calendar_id
     db.commit()
     db.refresh(user_tokens)
