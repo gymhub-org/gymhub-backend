@@ -50,6 +50,13 @@ must reconnect (details in [environment.md](environment.md#token-encryption-key)
 and `external_id` is backfilled from `fitbit_log_id`. The old `fitbit_*` token columns are kept
 until the deploy window is over; dropping them is a later change.
 
+## Disconnecting
+
+The Health client and the login/Calendar client share one Google Cloud project, and revoking any token
+removes every grant of that project. So `DELETE /auth/health` revokes only without a connected Calendar,
+and `DELETE /auth/calendar` only without a connected Health. Both answer `revoked_at_google`; when it is
+false the user can remove the access in their Google account permissions.
+
 ## Behaviour worth knowing
 
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports
@@ -79,7 +86,7 @@ until the deploy window is over; dropping them is a later change.
 | `GET /auth/health` | `{url}` to open for consent. Also used to grant scopes added later |
 | `GET /auth/health/callback` | Redirects to `{FRONTEND_URL}/health-success` or `{FRONTEND_URL}/health-error?reason=<CODE>` |
 | `GET /auth/health/status` | `{provider, connected, reconnect_required, has_location_scope, missing_scopes}` |
-| `DELETE /auth/health?delete_data=false` | Revokes and clears tokens. Returns `{message, code, deleted: {sleep_logs, daily_health, workout_health_data}}`. With `delete_data=true` also deletes sleep logs, daily summaries and the health data of workouts (workouts, sets and weight logs stay). Metrics already written into Calendar event descriptions stay there and a full Calendar sync reads them back |
+| `DELETE /auth/health?delete_data=false` | Clears tokens (revocation: see Disconnecting). Returns `{message, code, revoked_at_google, deleted: {sleep_logs, daily_health, workout_health_data}}`. With `delete_data=true` also deletes sleep logs, daily summaries and the health data of workouts (workouts, sets and weight logs stay). Metrics already written into Calendar event descriptions stay there and a full Calendar sync reads them back |
 | `GET /auth/me` | exposes `health_connected` (Google Health linked) and `health_reconnect_required`; `fitbit_connected` was removed (see `docs/api-contract-rename.md`) |
 | `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | Neutral names; the old `*-fitbit-*` aliases were removed |
 | `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | Neutral prefix; the old `/fitbit/*` alias was removed |

@@ -719,13 +719,17 @@ class MessageOut(BaseModel):
     params: Optional[Dict[str, Any]] = None
 
 
+class Disconnected(MessageOut):
+    revoked_at_google: bool = Field(..., description="False: the access still shows in the Google account")
+
+
 class DeletedHealthData(BaseModel):
     sleep_logs: int
     daily_health: int
     workout_health_data: int
 
 
-class HealthDisconnected(MessageOut):
+class HealthDisconnected(Disconnected):
     deleted: DeletedHealthData = Field(..., description="Rows removed; all zero when the data was kept")
 
 

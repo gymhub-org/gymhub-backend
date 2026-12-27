@@ -220,3 +220,53 @@ def test_no_plain_calendar_token_is_left_after_the_migration_command(tmp_path):
     with engine.connect() as conn:
         stored = conn.execute(text("SELECT google_access_token, google_refresh_token FROM user_tokens")).one()
     assert all(value.startswith("gAAAAA") for value in stored)
+
+
+# Revoking one token removes every grant of the Google Cloud project, and both clients are in it.
+@pytest.mark.anyio
+@pytest.mark.parametrize("health_connected", [False, True])
+async def test_disconnecting_calendar_revokes_only_without_a_connected_health(client, db, auth_headers, health_connected):
+    tokens = _connected(db)
+    if health_connected:
+        tokens.health_refresh_token = "health"
+        db.commit()
+
+    with patch("app.routers.auth_routes.requests.post") as post:
+        resp = await client.delete("/auth/calendar", headers=auth_headers)
+
+    assert resp.json()["revoked_at_google"] is not health_connected
+    assert post.called is not health_connected
+    db.expire_all()
+    stored = db.query(models.UserTokens).one()
+    assert _calendar_fields(stored) == (None, None, None, None)
+    assert stored.health_refresh_token == ("health" if health_connected else None)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("calendar_connected", [False, True])
+async def test_disconnecting_health_revokes_only_without_a_connected_calendar(
+    client, db, auth_headers, calendar_connected
+):
+    db.add(models.UserTokens(user_id=_user(db).id, health_refresh_token="health",
+                             google_refresh_token="refresh" if calendar_connected else None))
+    db.commit()
+
+    with patch("app.health.google_health.GoogleHealthProvider.revoke", return_value=True) as revoke:
+        resp = await client.delete("/auth/health", headers=auth_headers)
+
+    assert resp.json()["revoked_at_google"] is not calendar_connected
+    assert revoke.called is not calendar_connected
+    db.expire_all()
+    stored = db.query(models.UserTokens).one()
+    assert stored.health_refresh_token is None
+    assert stored.google_refresh_token == ("refresh" if calendar_connected else None)
+
+
+@pytest.mark.anyio
+async def test_a_refused_revocation_is_reported(client, db, auth_headers):
+    _connected(db)
+
+    with patch("app.routers.auth_routes.requests.post", return_value=MagicMock(ok=False, status_code=400)):
+        resp = await client.delete("/auth/calendar", headers=auth_headers)
+
+    assert resp.status_code == 200 and resp.json()["revoked_at_google"] is False
