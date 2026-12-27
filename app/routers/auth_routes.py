@@ -141,7 +141,7 @@ def google_auth(
         # An unproven address would block its owner (409) and root routes trust it: no account for it.
         if not email_verified:
             raise messages.CodedHTTPException(403, "GOOGLE_EMAIL_NOT_VERIFIED")
-        is_root = 1 if email in settings.root_emails() else 0
+        is_root = 1 if settings.is_root_email(email) else 0
         user = models.User(
             email=email,
             google_sub=google_id,

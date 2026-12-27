@@ -1,4 +1,5 @@
 import logging
+from enum import Enum
 from typing import Optional
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -13,6 +14,14 @@ from ..config import settings
 from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
+
+
+class CalendarWrite(str, Enum):
+    """What happened to the Calendar event of a workout that was just saved."""
+
+    WRITTEN = "written"
+    SKIPPED = "skipped"  # no Calendar connected
+    FAILED = "failed"  # Google rejected it or could not be reached
 
 
 def revoke_grant(token: Optional[str]) -> bool:
@@ -147,12 +156,12 @@ def update_google_calendar_event(
     user_tokens: models.UserTokens,
     workout: models.Workout,
     health_data: Optional[models.HealthData] = None,
-) -> Optional[str]:
-    """Create or update a Google Calendar event for a workout. Returns event ID or None."""
+) -> CalendarWrite:
+    """Create or update the Calendar event of a workout; a new event's id is set on the workout."""
     creds = get_google_credentials(user_tokens, db)
     if not creds:
         logger.warning("No valid Google credentials for calendar sync.")
-        return None
+        return CalendarWrite.SKIPPED
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
 
@@ -180,10 +189,10 @@ def update_google_calendar_event(
             ).execute()
             workout.google_event_id = event["id"]
             workout.google_event_created = True
-        return event["id"]
-    except Exception as e:  # deliberate: the caller treats None as 'not synced'
+        return CalendarWrite.WRITTEN
+    except Exception as e:  # deliberate: the saved workout stays; the caller reports the state
         logger.error("Calendar sync error: %s", describe_error(e))
-        return None
+        return CalendarWrite.FAILED
 
 
 def delete_event(db: Session, user_tokens: models.UserTokens, event_id: str) -> bool:

@@ -336,7 +336,7 @@ def get_unique_exercises(
     """
     Get all unique exercises with their set usage count, grouped by muscle.
     """
-    include_pending = current_user.is_root == 1 or current_user.email in settings.root_emails()
+    include_pending = current_user.is_root == 1 or settings.is_root_email(current_user.email)
     return exercise_admin.list_unique_exercises(db, include_pending, locale)
 
 @router.get("/exercises/pending", response_model=List[schemas.PendingExercise])

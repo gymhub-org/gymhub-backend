@@ -178,6 +178,16 @@ def _parse_health_section(description: str) -> Optional[Dict]:
         return None
 
 
+# A weight ("50kg", and the mistyped "5o kg" or "50.) kg"), or a duration or distance ending the line.
+_WEIGHT = re.compile(r"\d\S{0,3}\s*(?:kg|lbs?)\b", re.I)
+_AMOUNT_AT_END = re.compile(r"\d[\d.,']*\s*(?:s|min|km)\s*$", re.I)
+
+
+def _looks_like_a_set(rest: str) -> bool:
+    """Whether a discarded line was meant as a set: free text ("Gym - bring towel") is not."""
+    return bool(set_notation.tokenize(rest) or _WEIGHT.search(rest) or _AMOUNT_AT_END.search(rest))
+
+
 def parse_calendar_description(
     description: str,
     db: Session,
@@ -188,25 +198,28 @@ def parse_calendar_description(
     Muscle tokens are resolved through the catalog (any language, legs group included); each
     set carries the stored ``muscle_name``. Exercise names stay raw text: the caller resolves
     them with ``catalog.resolve_exercise`` so it can narrow by muscle and report ambiguity.
+    ``unread`` are the lines that look like a set (see ``_looks_like_a_set``) but could not be read.
     """
     if not description:
-        return {"sets": [], "health": None}
+        return {"sets": [], "health": None, "unread": []}
 
     # Auto-synced Fitbit activity: save Fitbit metrics only, no exercise sets
     if "Actividad sincronizada automáticamente desde Fitbit" in description:
-        return {"sets": [], "health": _parse_health_section(description)}
+        return {"sets": [], "health": _parse_health_section(description), "unread": []}
 
     health_data = _parse_health_section(description)
 
     exercise_block = _split_at_health_block(description)[0]
 
     exercise_sets: List[Dict] = []
+    unread: List[str] = []
 
     for line in exercise_block.split("\n"):
         line = line.strip()
         if not line:
             continue
 
+        original = line
         is_completed = any(sym in line for sym in ("■", "✓", "✅"))
 
         # Strip GymHub tag, bullets and completion symbols
@@ -221,7 +234,10 @@ def parse_calendar_description(
         muscles = resolve_muscles(db, muscle_raw)
         candidates = [] if muscles else ambiguous_muscles(db, muscle_raw)
         if not muscles and not candidates:
-            continue  # Unrecognised token (e.g. "Sentadilla", "Swim") → skip
+            # Unrecognised token (e.g. "Sentadilla", "Swim") → skip
+            if _looks_like_a_set(rest):
+                unread.append(original)
+            continue
 
         # New notation (``40x10, 45x10``) is only tokenized here; the caller interprets the tokens
         # once the exercise and its tracking type are known. Everything else is a legacy line.
@@ -231,7 +247,10 @@ def parse_calendar_description(
             values, unit = [None], None
         else:
             result = _parse_line_weight(rest)
-            if result is None:
+            # A weight left inside the name was not read: importing it would invent an exercise.
+            if result is None or _WEIGHT.search(result[0]):
+                if _looks_like_a_set(rest):
+                    unread.append(original)
                 continue
             exercise_name, values, unit = result
             tokens = None
@@ -247,9 +266,10 @@ def parse_calendar_description(
                     "value":         val,
                     "measurement":   unit,
                     "is_completed":  is_completed,
+                    "line":          original,
                 })
 
-    return {"sets": exercise_sets, "health": health_data}
+    return {"sets": exercise_sets, "health": health_data, "unread": unread}
 
 
 def get_exercise_prs_as_of(

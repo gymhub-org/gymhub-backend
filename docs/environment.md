@@ -16,7 +16,7 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `FRONTEND_URL` | CORS origin (default `http://localhost:5173`) |
 | `BACKEND_URL` | Public URL of this backend, used to build the Google Health OAuth callback (default `http://localhost:8000`). `BACKEND_HOST` is **deprecated**: it is still read as a fallback when `BACKEND_URL` is unset |
 | `APP_VERSION` / `GIT_COMMIT` | Build info reported by `GET /health` (`version`, `commit`). Set by the Docker build args of the same name in `release.yml`; default `dev` / `local` |
-| `ROOT_EMAILS` | Comma-separated admin emails |
+| `ROOT_EMAILS` | Comma-separated admin emails; spaces, empty entries and case are ignored |
 | `YOUTUBE_API_KEY` | YouTube Data API v3 — exercise library videos |
 | `PEXELS_API_KEY` | Pexels image search — exercise library images |
 | `CHAT_RATE_LIMIT_COUNT` | GymChat messages allowed per window for non-root users (default `5`) |

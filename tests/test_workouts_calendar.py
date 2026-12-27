@@ -8,6 +8,7 @@ from googleapiclient.errors import HttpError as GHttpError
 import pytest
 
 from app import models
+from app.services.google_calendar import CalendarWrite
 from health_fakes import patch_provider
 
 
@@ -105,7 +106,7 @@ async def test_reformat_all_events_no_events(client, root_headers, db):
     root = db.query(models.User).filter(models.User.email == "root@test.com").first()
     _add_tokens(db, root.id)
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-id"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.WRITTEN):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -129,7 +130,7 @@ async def test_reformat_all_events_one_event(client, root_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-existing"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.WRITTEN):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -153,7 +154,7 @@ async def test_reformat_all_events_failed(client, root_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=None):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.FAILED):
         resp = await client.post("/workouts/reformat-all", headers=root_headers)
 
     assert resp.status_code == 200
@@ -170,7 +171,7 @@ async def test_reformat_last_no_events(client, auth_headers, db):
     user = _get_user(db)
     _add_tokens(db, user.id)
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-id"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.WRITTEN):
         resp = await client.post("/workouts/reformat-last/5", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -194,7 +195,7 @@ async def test_reformat_last_with_event(client, auth_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value="ev-back-1"):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.WRITTEN):
         resp = await client.post("/workouts/reformat-last/3", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -236,7 +237,7 @@ async def test_update_workout_fitbit_weights(client, auth_headers, db):
     with (
         patch_provider("find_activity", return_value=mock_activity),
         patch_provider("has_gps", return_value=False),
-        patch("app.routers.workouts.update_google_calendar_event", return_value=None),
+        patch("app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.FAILED),
     ):
         resp = await client.put(
             f"/workouts/{workout.id}",
@@ -290,7 +291,7 @@ async def test_update_workout_fitbit_run_activity(client, auth_headers, db):
     with (
         patch_provider("find_activity", return_value=mock_activity),
         patch_provider("has_gps", return_value=False),
-        patch("app.routers.workouts.update_google_calendar_event", return_value=None),
+        patch("app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.FAILED),
     ):
         resp = await client.put(
             f"/workouts/{workout.id}",
@@ -323,7 +324,7 @@ async def test_update_workout_fitbit_no_activity(client, auth_headers, db):
 
     with (
         patch_provider("find_activity", return_value=None),
-        patch("app.routers.workouts.update_google_calendar_event", return_value=None),
+        patch("app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.FAILED),
     ):
         resp = await client.put(
             f"/workouts/{workout.id}",
@@ -355,7 +356,7 @@ async def test_update_workout_calendar_sync(client, auth_headers, db):
     db.commit()
 
     with patch(
-        "app.routers.workouts.update_google_calendar_event", return_value="ev-xyz"
+        "app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.WRITTEN
     ) as mock_cal:
         resp = await client.put(
             f"/workouts/{workout.id}",
@@ -393,7 +394,7 @@ async def test_reformat_last_failed_event(client, auth_headers, db):
     db.add(workout)
     db.commit()
 
-    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=None):
+    with patch("app.services.calendar_rewrite.update_google_calendar_event", return_value=CalendarWrite.FAILED):
         resp = await client.post("/workouts/reformat-last/3", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -479,7 +480,7 @@ async def test_update_workout_fitbit_run_with_cardio_exercise(client, auth_heade
     with (
         patch_provider("find_activity", return_value=mock_activity),
         patch_provider("has_gps", return_value=False),
-        patch("app.routers.workouts.update_google_calendar_event", return_value=None),
+        patch("app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.FAILED),
     ):
         resp = await client.put(
             f"/workouts/{workout.id}",

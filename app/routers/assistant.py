@@ -24,7 +24,7 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 
 def _is_root(user: models.User) -> bool:
-    return bool(user.is_root) or user.email in settings.ROOT_EMAILS
+    return bool(user.is_root) or settings.is_root_email(user.email)
 
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from app import models
 from app.catalog import VALID_MUSCLES, seed_muscles
+from app.services.google_calendar import CalendarWrite
 
 
 # ---------------------------------------------------------------------------
@@ -674,7 +675,7 @@ async def test_standardize_with_calendar_update(client, root_headers, db, sample
     db.add(models.ExerciseSet(workout_id=workout.id, exercise_id=ex1.id, value="50", measurement="kg"))
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event", return_value=None):
+    with patch("app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.FAILED):
         resp = await client.post(
             "/exercises/standardize",
             json={

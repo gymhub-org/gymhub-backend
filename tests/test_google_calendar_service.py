@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app import models
-from app.services.google_calendar import get_google_credentials, update_google_calendar_event
+from app.services.google_calendar import CalendarWrite, get_google_credentials, update_google_calendar_event
 
 
 def _make_db():
@@ -169,7 +169,7 @@ def test_update_google_calendar_event_insert_new():
     ):
         event_id = update_google_calendar_event(db, tokens, workout)
 
-    assert event_id == "new-event-id"
+    assert event_id == CalendarWrite.WRITTEN
     assert workout.google_event_id == "new-event-id"
 
 
@@ -189,7 +189,7 @@ def test_update_google_calendar_event_update_existing():
     ):
         event_id = update_google_calendar_event(db, tokens, workout)
 
-    assert event_id == "existing-event"
+    assert event_id == CalendarWrite.WRITTEN
 
 
 def test_update_google_calendar_event_no_credentials():
@@ -201,10 +201,10 @@ def test_update_google_calendar_event_no_credentials():
     with patch("app.services.google_calendar.get_google_credentials", return_value=None):
         event_id = update_google_calendar_event(db, tokens, workout)
 
-    assert event_id is None
+    assert event_id == CalendarWrite.SKIPPED
 
 
-def test_update_google_calendar_event_api_error_returns_none():
+def test_update_google_calendar_event_api_error_reports_failure():
     db = _make_db()
     user = _new_user(db)
     tokens = _new_tokens(db, user.id)
@@ -220,7 +220,7 @@ def test_update_google_calendar_event_api_error_returns_none():
     ):
         event_id = update_google_calendar_event(db, tokens, workout)
 
-    assert event_id is None
+    assert event_id == CalendarWrite.FAILED
 
 
 def _body_sent_for_locale(locale):

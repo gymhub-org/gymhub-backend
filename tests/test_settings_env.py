@@ -24,11 +24,12 @@ def test_refresh_key_falls_back_to_the_secret_key(monkeypatch):
     assert settings.REFRESH_SECRET_KEY == "r"
 
 
-def test_root_emails_are_split_as_written(monkeypatch):
-    monkeypatch.setenv("ROOT_EMAILS", "a@x.com,b@x.com")
-    assert settings.root_emails() == ["a@x.com", "b@x.com"]
+def test_root_emails_ignore_spaces_empty_entries_and_case(monkeypatch):
+    monkeypatch.setenv("ROOT_EMAILS", " a@x.com, B@X.com ,, ")
+    assert all(settings.is_root_email(email) for email in ("a@x.com", "A@x.COM", "b@x.com"))
+    assert not any(settings.is_root_email(email) for email in ("c@x.com", "", " "))
     monkeypatch.delenv("ROOT_EMAILS")
-    assert settings.root_emails() == [""]
+    assert not settings.is_root_email("a@x.com") and not settings.is_root_email("")
 
 
 def test_testing_flag_and_defaults(monkeypatch):

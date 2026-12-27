@@ -466,3 +466,42 @@ async def test_resync_with_emptied_description_keeps_existing_sets(client, auth_
 
     assert resp.status_code == 200
     assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("bad_line", [
+    "Pehco - aperturas 12kg",          # misspelled muscle
+    "Pehco - aperturas 3x10",          # misspelled muscle, set notation
+    "Pehco - aperturas 40s",           # misspelled muscle, duration
+    "Pecho - aperturas 12kg.",         # unreadable weight
+    "Pecho - aperturas 1o kg",         # unreadable weight
+    "Pecho - aperturas 12kg (easy)",   # unreadable weight
+    "Pecho - aperturas 12..5kg",       # unreadable weight
+])
+async def test_a_line_that_is_not_understood_keeps_every_stored_set(client, auth_headers, db, bad_line):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+    exercises = db.query(models.Exercise).count()
+
+    resp = await _resync(client, auth_headers, _event("evt-1", f"[GymHub]\nPecho - Press banca 90kg\n{bad_line}"))
+
+    assert resp.status_code == 200 and resp.json()["kept_unchanged"] == 1
+    assert resp.json()["unread_lines"] == [{"title": "Chest day", "date": "2026-06-01", "line": bad_line}]
+    assert _sets_of(db, workout.id) == [("aperturas", "20"), ("press banca", "80")]
+    assert db.query(models.Exercise).count() == exercises
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("free_text", ["Gym - bring towel", "Note - arrive 10min early please", "Pecho - x4"])
+async def test_free_text_does_not_block_the_sync(client, auth_headers, db, free_text):
+    user = _user(db)
+    _connect_calendar(db, user.id)
+    bench, fly = _catalog(db)
+    workout = _workout_with_sets(db, user.id, "evt-1", [(bench, "80"), (fly, "20")])
+
+    resp = await _resync(client, auth_headers, _event("evt-1", f"[GymHub]\nPecho - Press banca 90kg\n{free_text}"))
+
+    assert resp.json()["kept_unchanged"] == 0 and resp.json()["unread_lines"] == []
+    assert _sets_of(db, workout.id) == [("press banca", "90")]

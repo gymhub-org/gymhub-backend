@@ -23,6 +23,7 @@ from ..health import (
 from ..health.storage import attach_health_data, store_activity
 from ..health.workouts import is_weights_workout
 from ..log_safety import describe_error
+from ..services.google_calendar import CalendarWrite
 
 logger = logging.getLogger(__name__)
 
@@ -211,8 +212,8 @@ class _BulkRun:
         if self.prepared and self.user_tokens and self.user_tokens.selected_calendar_id:
             for workout, *_rest in self.prepared:
                 try:
-                    self.push_calendar(self.db, self.user_tokens, workout, workout.health_data)
-                    updated += 1
+                    written = self.push_calendar(self.db, self.user_tokens, workout, workout.health_data)
+                    updated += written == CalendarWrite.WRITTEN
                 except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
                     logger.warning(
                         "Calendar update failed for workout %s: %s",
@@ -246,7 +247,8 @@ class _BulkRun:
         fixed = 0
         for rw in query.all():
             try:
-                self.push_calendar(db, self.user_tokens, rw, rw.health_data)
+                if self.push_calendar(db, self.user_tokens, rw, rw.health_data) != CalendarWrite.WRITTEN:
+                    continue  # still unmarked: the next sync retries it
                 rw.health_data.calendar_fix_applied = True
                 fixed += 1
             except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
