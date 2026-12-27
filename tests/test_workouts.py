@@ -4,6 +4,7 @@ import pytest
 
 from app import auth, models
 from app.set_values import expand_set_value as _expand_set_values
+from app.services.google_calendar import CalendarWrite
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +369,7 @@ async def test_create_workout_triggers_calendar_sync(client, auth_headers, db, s
     db.commit()
 
     with patch(
-        "app.routers.workouts.update_google_calendar_event", return_value="fake-event-id"
+        "app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.WRITTEN
     ) as mock_sync:
         resp = await client.post(
             "/workouts",
@@ -418,3 +419,19 @@ async def test_list_workouts_multiple(client, auth_headers):
 async def test_the_removed_test_parse_route_answers_404(client, auth_headers):
     resp = await client.get("/workouts/test-parse", headers=auth_headers)
     assert resp.status_code == 404
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("chosen", "token"), [("new-calendar", None), ("current-calendar", "sync-token")])
+async def test_the_sync_token_is_kept_only_for_the_same_calendar(client, auth_headers, db, chosen, token):
+    user = db.query(models.User).filter(models.User.email == "user@test.com").one()
+    db.add(models.UserTokens(user_id=user.id, selected_calendar_id="current-calendar",
+                             google_calendar_sync_token="sync-token"))
+    db.commit()
+
+    resp = await client.post("/workouts/set-calendar", headers=auth_headers, params={"calendar_id": chosen})
+
+    assert resp.status_code == 200
+    db.expire_all()
+    tokens = db.query(models.UserTokens).one()
+    assert (tokens.selected_calendar_id, tokens.google_calendar_sync_token) == (chosen, token)

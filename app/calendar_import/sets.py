@@ -14,10 +14,15 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ResolvedSets:
-    """``rows`` ready for ``ExerciseSet(workout_id=..., **row)``; ``skipped`` counts the lines that were not understood."""
+    """``rows`` ready for ``ExerciseSet(workout_id=..., **row)``; ``skipped`` are the lines that were not understood."""
 
     rows: list[dict[str, Any]] = field(default_factory=list)
-    skipped: int = 0
+    skipped: list[str] = field(default_factory=list)
+
+
+def _skip(result: ResolvedSets, line: str) -> None:
+    if line not in result.skipped:  # a line yields one entry per value
+        result.skipped.append(line)
 
 
 def resolve_set_rows(
@@ -26,7 +31,7 @@ def resolve_set_rows(
     """Resolve every parsed line to an exercise and its set rows.
 
     A sync never creates a muscle, whoever runs it. An unknown exercise name goes to the shared pending
-    exercise of that text. A line that cannot be resolved or interpreted is counted in ``skipped``.
+    exercise of that text. A line that cannot be resolved or interpreted is listed in ``skipped``.
     """
     result = ResolvedSets()
     for ps in parsed_sets:
@@ -37,7 +42,7 @@ def resolve_set_rows(
             if n.lower() in muscle_map
         }
         if not muscle_obj and not candidate_ids:
-            result.skipped += 1
+            _skip(result, ps.get("line") or ps["exercise_name"])
             continue
 
         resolution = catalog.resolve_exercise(
@@ -53,14 +58,14 @@ def resolve_set_rows(
                 "Sync: unknown exercise and ambiguous muscle (%s), skipping the line",
                 ", ".join(ps["muscle_candidates"]),
             )
-            result.skipped += 1
+            _skip(result, ps.get("line") or ps["exercise_name"])
             continue
         if resolution.status == catalog.AMBIGUOUS:
             logger.warning(
                 "Sync: an exercise name matches %s exercises, skipping the line",
                 len(resolution.candidates),
             )
-            result.skipped += 1
+            _skip(result, ps.get("line") or ps["exercise_name"])
             continue
         exercise_obj = resolution.match
         if not exercise_obj:
@@ -81,7 +86,7 @@ def resolve_set_rows(
                     exercise_obj.tracking_type,
                     describe_error(err),
                 )
-                result.skipped += 1
+                _skip(result, ps.get("line") or ps["exercise_name"])
                 continue
             result.rows.extend(
                 {
@@ -101,7 +106,7 @@ def resolve_set_rows(
                 "Calendar sync: ignoring non-numeric value for exercise %s",
                 exercise_obj.id,
             )
-            result.skipped += 1
+            _skip(result, ps.get("line") or ps["exercise_name"])
             continue
         result.rows.append(
             {

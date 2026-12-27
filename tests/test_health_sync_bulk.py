@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app import models, schemas
+from app.services.google_calendar import CalendarWrite
 from app.health import HealthActivity, HealthProcessingError, HealthProviderError, HealthRateLimitedError
 from app.health_sync import BulkSyncFailure, run_bulk_sync
 
@@ -52,7 +53,7 @@ def provider(find=None):
 
 def run(db, user, prov, push=None, cutoff_days=7):
     t = db.query(models.UserTokens).filter_by(user_id=user.id).first()
-    push = push or MagicMock()
+    push = push or MagicMock(return_value=CalendarWrite.WRITTEN)
     result = run_bulk_sync(db, user.id, t, prov, datetime.utcnow() - timedelta(days=cutoff_days), "corr", push)
     return result, push
 

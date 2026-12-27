@@ -172,6 +172,7 @@ def sync_from_calendar(
 
     processed_count = 0
     kept_unchanged_count = 0
+    unread_lines: list[dict] = []
     calendar_event_ids = set()
 
     muscle_map = {m.name.lower(): m for m in db.query(models.Muscle).all()}
@@ -189,6 +190,7 @@ def sync_from_calendar(
         )
         processed_count += outcome.processed
         kept_unchanged_count += outcome.kept_unchanged
+        unread_lines.extend(outcome.unread_lines)
 
     deleted_count = 0
     # Only against a calendar the user chose: with none, "primary" is read, and the events of the calendar
@@ -221,4 +223,5 @@ def sync_from_calendar(
         "processed": processed_count,
         "deleted": deleted_count,
         "kept_unchanged": kept_unchanged_count,
+        "unread_lines": unread_lines,
     }

@@ -58,7 +58,6 @@ class Settings:
 
         # --- Root / admin ---
         # Emails always treated as root (exempt from the chat rate limit).
-        self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
     def chat_retention_days(self) -> Optional[int]:
         """``CHAT_RETENTION_DAYS``, or None (keep everything) when unset.
@@ -154,9 +153,12 @@ class Settings:
         """True when the test suite runs (it switches the rate limits off)."""
         return os.getenv("TESTING") == "true"
 
-    def root_emails(self) -> list[str]:
-        """Emails of the ``ROOT_EMAILS`` variable, read on every call (tests change it) and split as written."""
-        return os.getenv("ROOT_EMAILS", "").split(",")
+    def is_root_email(self, email: str) -> bool:
+        """Whether ``ROOT_EMAILS`` names ``email``, ignoring case. The only way that variable is read.
+
+        Read on every call (tests change it).
+        """
+        return email.casefold() in {item.casefold() for item in _env_list("ROOT_EMAILS")}
 
     @property
     def APP_VERSION(self) -> str:

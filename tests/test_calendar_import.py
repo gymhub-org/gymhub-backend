@@ -78,13 +78,13 @@ def test_a_second_import_that_understands_nothing_keeps_the_stored_sets(db, worl
 def test_a_line_whose_muscle_is_unknown_is_skipped_and_counted(db, world):
     parsed = [{"exercise_name": "x", "muscle_name": "nada", "value": "5", "measurement": "reps"}]
     result = resolve_set_rows(db, parsed, "es", world.muscles)
-    assert result.rows == [] and result.skipped == 1
+    assert result.rows == [] and len(result.skipped) == 1
 
 
 def test_a_non_numeric_value_is_skipped_not_raised(db, world):
     parsed = [{"exercise_name": "press banca", "muscle_name": "pecho", "value": "abc", "measurement": "kg"}]
     result = resolve_set_rows(db, parsed, "es", world.muscles)
-    assert result.rows == [] and result.skipped == 1
+    assert result.rows == [] and len(result.skipped) == 1
 
 
 def test_a_stale_walk_on_a_weights_workout_is_dropped_and_reported(db, world):

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, joinedload
 from .. import clock
 from .. import calendar_utils, catalog, models, set_notation
 from ..set_values import normalize_set_value_piece
-from .google_calendar import build_workout_description, update_google_calendar_event
+from .google_calendar import CalendarWrite, build_workout_description, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
 
@@ -120,9 +120,10 @@ def read_back(db: Session, description: str, title: str, locale: str) -> Tuple[C
 
     Returns the multiset of set keys and the lines the sync would skip.
     """
-    parsed = calendar_utils.parse_calendar_description(description, db, title=title)["sets"]
+    read = calendar_utils.parse_calendar_description(description, db, title=title)
+    parsed = read["sets"]
     muscle_map = {m.name.lower(): m for m in db.query(models.Muscle)}
-    keys, problems = Counter(), []
+    keys, problems = Counter(), [f"unread line {line!r}" for line in read["unread"]]
     for ps in parsed:
         muscle = muscle_map.get((ps.get("muscle_name") or "").lower())
         candidates = {muscle_map[n.lower()].id for n in ps.get("muscle_candidates") or [] if n.lower() in muscle_map}
@@ -344,7 +345,7 @@ def reformat_events(
 
     updated, failed = [], []
     for workout in query.all():
-        event_id = update_google_calendar_event(db, user_tokens, workout, workout.health_data)
+        written = update_google_calendar_event(db, user_tokens, workout, workout.health_data)
         label = workout.title or str(workout.start_time.date())
-        (updated if event_id else failed).append(label)
+        (updated if written == CalendarWrite.WRITTEN else failed).append(label)
     return updated, failed

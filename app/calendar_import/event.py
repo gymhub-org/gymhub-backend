@@ -10,6 +10,7 @@ from .. import calendar_utils, models
 from .health import apply_parsed_health
 from .sets import resolve_set_rows
 from ..log_safety import describe_error
+from ..services.google_calendar import CalendarWrite
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 class EventOutcome:
     processed: bool = False  # sets or health data were written
     kept_unchanged: bool = False  # unrecognised lines: the stored sets were kept
+    unread_lines: tuple[dict, ...] = ()  # ``{title, date, line}`` of every line not understood
 
 
 def _utc_naive(value: str) -> datetime:
@@ -88,7 +90,9 @@ def import_event(
     sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary_title)
     parsed_health_data = sync_result["health"]
     resolved = resolve_set_rows(db, sync_result["sets"], locale, muscle_map)
-    new_set_rows, skipped_set_lines = resolved.rows, resolved.skipped
+    new_set_rows = resolved.rows
+    skipped_lines = [*sync_result.get("unread", []), *resolved.skipped]
+    skipped_set_lines = len(skipped_lines)
 
     # The event description is the source of truth only when it is fully understood.
     # An empty/garbled description or lines we could not resolve would otherwise
@@ -128,11 +132,11 @@ def import_event(
     # corrected description back to Google Calendar.
     if stale_walk_detected and workout.health_data and workout.health_data.provider_log_id:
         try:
-            correct_description(workout)
-            logger.info(
-                "Calendar sync: corrected stale Calendar description for workout %s",
-                workout.id,
-            )
+            if correct_description(workout) == CalendarWrite.WRITTEN:
+                logger.info(
+                    "Calendar sync: corrected stale Calendar description for workout %s",
+                    workout.id,
+                )
         except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(
                 "Calendar sync: failed to correct description for workout %s: %s",
@@ -141,5 +145,8 @@ def import_event(
             )
 
     return EventOutcome(
-        processed=sets_added_to_workout > 0 or bool(parsed_health_data), kept_unchanged=kept_unchanged
+        processed=sets_added_to_workout > 0 or bool(parsed_health_data), kept_unchanged=kept_unchanged,
+        unread_lines=tuple(
+            {"title": workout.title, "date": start_dt.date().isoformat(), "line": line} for line in skipped_lines
+        ),
     )

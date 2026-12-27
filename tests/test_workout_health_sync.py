@@ -14,6 +14,7 @@ from app.health import (
     HealthUnavailableError,
 )
 from app.routers.workout_health_sync import _activity_matches_any_workout, _health_sync_cutoff
+from app.services.google_calendar import CalendarWrite
 from health_fakes import list_activities_with_failures, patch_provider, to_activity as _to_activity
 
 def _act(raw: dict):
@@ -893,7 +894,7 @@ async def test_sync_fitbit_to_workout_updates_calendar(client, auth_headers, db)
     with (
         patch_provider("find_activity", return_value=mock_activity),
         patch_provider("has_gps", return_value=False),
-        patch("app.routers.workout_health_sync.update_google_calendar_event", return_value="ev-123"),
+        patch("app.routers.workout_health_sync.update_google_calendar_event", return_value=CalendarWrite.WRITTEN),
     ):
         resp = await client.post(f"/workouts/{w.id}/sync-health", headers=auth_headers)
     assert resp.status_code == 200

@@ -163,8 +163,7 @@ async def get_current_user(
 async def get_current_root_user(
     current_user: models.User = Depends(get_current_user),
 ) -> models.User:
-    root_emails = settings.root_emails()
-    if current_user.email not in root_emails and current_user.is_root == 0:
+    if not settings.is_root_email(current_user.email) and current_user.is_root == 0:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The user doesn't have enough privileges",
