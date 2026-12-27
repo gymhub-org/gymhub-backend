@@ -151,7 +151,18 @@ async def test_an_unverified_root_email_gets_no_account(client, db, monkeypatch)
 
 
 @pytest.mark.anyio
-async def test_an_unverified_new_account_is_not_root(client, db):
+async def test_an_unverified_sign_up_is_rejected(client, db):
     resp = await _sign_in(client, verified=False)
 
-    assert resp.status_code == 200 and resp.json()["user"]["is_root"] == 0
+    assert resp.status_code == 403 and resp.json()["code"] == "GOOGLE_EMAIL_NOT_VERIFIED"
+    assert "set-cookie" not in resp.headers
+    assert db.query(models.User).count() == 0 and db.query(models.UserTokens).count() == 0
+
+
+@pytest.mark.anyio
+async def test_a_linked_account_signs_in_without_a_verified_email(client, db):
+    user_id = _user(db, google_sub="g-1").id
+
+    resp = await _sign_in(client, verified=False)
+
+    assert resp.status_code == 200 and resp.json()["user"]["id"] == user_id
