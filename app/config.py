@@ -56,9 +56,6 @@ class Settings:
         self.DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
         self.DB_MAX_OVERFLOW: int = _env_int("DB_MAX_OVERFLOW", 10)
 
-        # --- Root / admin ---
-        # Emails always treated as root (exempt from the chat rate limit).
-
     def chat_retention_days(self) -> Optional[int]:
         """``CHAT_RETENTION_DAYS``, or None (keep everything) when unset.
 
