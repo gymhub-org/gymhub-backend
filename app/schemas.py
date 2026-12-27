@@ -800,6 +800,13 @@ class ReformatLastResult(BaseModel):
     failed_workouts: List[str]
 
 
+class UnreadLine(BaseModel):
+    """A Calendar line that looks like a set and was not imported."""
+    title: Optional[str] = None
+    date: str
+    line: str
+
+
 class CalendarSyncResult(BaseModel):
     """``message`` is the summary in the request locale; the counts let a client build its own."""
     message: str
@@ -809,6 +816,7 @@ class CalendarSyncResult(BaseModel):
     processed: int = 0
     deleted: int = 0
     kept_unchanged: int = 0
+    unread_lines: List[UnreadLine] = []
 
 
 class CardioPendingWorkout(BaseModel):

@@ -120,9 +120,10 @@ def read_back(db: Session, description: str, title: str, locale: str) -> Tuple[C
 
     Returns the multiset of set keys and the lines the sync would skip.
     """
-    parsed = calendar_utils.parse_calendar_description(description, db, title=title)["sets"]
+    read = calendar_utils.parse_calendar_description(description, db, title=title)
+    parsed = read["sets"]
     muscle_map = {m.name.lower(): m for m in db.query(models.Muscle)}
-    keys, problems = Counter(), []
+    keys, problems = Counter(), [f"unread line {line!r}" for line in read["unread"]]
     for ps in parsed:
         muscle = muscle_map.get((ps.get("muscle_name") or "").lower())
         candidates = {muscle_map[n.lower()].id for n in ps.get("muscle_candidates") or [] if n.lower() in muscle_map}
