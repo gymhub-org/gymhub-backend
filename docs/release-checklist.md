@@ -45,15 +45,10 @@ stored Fitbit tokens (107) and they cannot be restored.
    now: only a later release does it, so that this one can be rolled back.
 
 6. **Turn on chat retention (104).** First check the privacy policy states the same periods. Deleted messages
-   come back only from a backup. Set `CHAT_RETENTION_DAYS=365`, redeploy, run it once:
-
-   ```bash
-   docker exec "$CONTAINER" python -m app.retention
-   ```
-
-   Then schedule that command daily, in one place only (a Dokploy schedule or the host's cron). Protects
-   against keeping personal data longer than declared. Inactive accounts and logs are not covered by it
-   ([`environment.md`](environment.md)).
+   come back only from a backup. Set `CHAT_RETENTION_DAYS=365` and redeploy. No cron is needed: the service
+   runs it at startup and then once a day, and logs `Chat retention removed chat_messages: N, chat_usage: N`
+   (or `Chat retention failed: …`). Protects against keeping personal data longer than declared. Inactive
+   accounts and logs are not covered by it ([`environment.md`](environment.md)).
 
 7. **Rewrite past Calendar events (113).** Follow [`calendar-rewrite.md`](calendar-rewrite.md). It protects
    the events with a backup, a dry run and checks on every write.
