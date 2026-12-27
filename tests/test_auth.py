@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from jose import jwt
 
-from app import auth
+from app import auth, models
 
 SECRET_KEY = "your-secret-key-please-change-me"
 ALGORITHM = "HS256"
@@ -189,8 +189,12 @@ async def test_non_bearer_authorization_is_rejected(client):
     assert resp.status_code == 401
 
 
-def _bearer(payload_extra: dict) -> dict:
-    payload = {"sub": "user@test.com", "exp": datetime.utcnow() + timedelta(minutes=5)}
+def _user_id(db) -> str:
+    return db.query(models.User.id).filter(models.User.email == "user@test.com").scalar()
+
+
+def _bearer(db, payload_extra: dict) -> dict:
+    payload = {"sub": _user_id(db), "exp": datetime.utcnow() + timedelta(minutes=5)}
     payload.update(payload_extra)
     token = jwt.encode(payload, auth.SECRET_KEY, algorithm=auth.ALGORITHM)
     return {"Authorization": f"Bearer {token}"}
@@ -198,16 +202,16 @@ def _bearer(payload_extra: dict) -> dict:
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("token_type", ["refresh", "oauth_state"])
-async def test_non_access_token_types_are_rejected(client, auth_headers, token_type):
+async def test_non_access_token_types_are_rejected(client, db, auth_headers, token_type):
     """Refresh and OAuth state tokens must not authenticate API calls."""
-    response = await client.get("/auth/me", headers=_bearer({"type": token_type}))
+    response = await client.get("/auth/me", headers=_bearer(db, {"type": token_type}))
     assert response.status_code == 401
 
 
 @pytest.mark.anyio
-async def test_legacy_access_token_without_type_still_works(client, auth_headers):
+async def test_legacy_access_token_without_type_still_works(client, db, auth_headers):
     """Access tokens issued before the explicit type claim keep working."""
-    response = await client.get("/auth/me", headers=_bearer({}))
+    response = await client.get("/auth/me", headers=_bearer(db, {}))
     assert response.status_code == 200
 
 
@@ -217,7 +221,7 @@ def test_new_access_tokens_carry_an_explicit_type():
 
 
 @pytest.mark.anyio
-async def test_real_refresh_token_cannot_call_api(client, auth_headers):
-    token = auth.create_refresh_token(data={"sub": "user@test.com"})
+async def test_real_refresh_token_cannot_call_api(client, db, auth_headers):
+    token = auth.create_refresh_token(data={"sub": _user_id(db)})
     response = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401

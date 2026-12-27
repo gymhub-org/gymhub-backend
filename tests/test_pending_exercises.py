@@ -30,7 +30,7 @@ def second_user(db):
     db.flush()
     db.add(models.UserTokens(user_id=other.id, google_access_token="g2", google_refresh_token="r2", selected_calendar_id="cal2"))
     db.commit()
-    return {"Authorization": f"Bearer {auth.create_access_token(data={'sub': other.email})}"}
+    return {"Authorization": f"Bearer {auth.create_access_token(data={'sub': other.id})}"}
 
 
 # ---- sync ---------------------------------------------------------------------------------------------

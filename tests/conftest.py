@@ -99,7 +99,7 @@ async def auth_headers(client, db):
     db.add(user)
     db.commit()
     _accept_all(db, user)
-    token = auth.create_access_token(data={"sub": user.email})
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -110,7 +110,7 @@ async def user_b_headers(client, db):
     db.add(user)
     db.commit()
     _accept_all(db, user)
-    token = auth.create_access_token(data={"sub": user.email})
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -120,7 +120,7 @@ async def root_headers(client, db):
     db.add(user)
     db.commit()
     _accept_all(db, user)
-    token = auth.create_access_token(data={"sub": user.email})
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 

@@ -18,6 +18,8 @@ class User(Base):
     __tablename__ = "users"
     id = Column(String, primary_key=True, default=generate_uuid) # UUID as primary key
     email = Column(String, unique=True, index=True, nullable=False)
+    # Google's stable account id (``sub``): the email can change or be reassigned. NULL until linked.
+    google_sub = Column(String, unique=True, index=True, nullable=True)
     name = Column(String, nullable=True)
     picture_url = Column(String, nullable=True)
     is_root = Column(Integer, default=0) # 0 for regular user, 1 for root/admin

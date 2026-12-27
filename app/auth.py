@@ -53,15 +53,15 @@ def create_refresh_token(data: dict) -> str:
 
 
 def decode_refresh_token(token: str) -> str:
-    """Validate a refresh token and return the user's email."""
+    """Validate a refresh token and return the user id."""
     try:
         payload = jwt.decode(token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
         if payload.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Token inválido")
-        email: str = payload.get("sub")
-        if not email:
+        user_id: str = payload.get("sub")
+        if not user_id:
             raise HTTPException(status_code=401, detail="Token inválido")
-        return email
+        return user_id
     except JWTError:
         raise HTTPException(status_code=401, detail="Token inválido")
 
@@ -131,13 +131,13 @@ async def get_current_user(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         if payload.get("type") in _NON_ACCESS_TOKEN_TYPES:
             raise credentials_exception
-        email: str = payload.get("sub")
-        if email is None:
+        user_id: str = payload.get("sub")
+        if user_id is None:
             raise credentials_exception
     except JWTError:
         raise credentials_exception
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = db.query(models.User).filter(models.User.id == user_id).first()
     if user is None:
         raise credentials_exception
     # Read by the error handler, so errors answer in the user's language.

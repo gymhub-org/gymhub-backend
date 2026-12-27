@@ -44,7 +44,7 @@ class _Google:
         self.post = patch("app.routers.auth_routes.requests.post",
                           return_value=MagicMock(status_code=status, json=lambda: body, text="secret body"))
         self.verify = patch("app.routers.auth_routes.id_token.verify_oauth2_token",
-                            return_value={"email": email, "sub": sub})
+                            return_value={"email": email, "sub": sub, "email_verified": True})
 
     def __enter__(self):
         self.post.__enter__()

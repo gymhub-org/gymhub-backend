@@ -95,6 +95,30 @@ def _exchange_code(code: str) -> tuple[dict, dict]:
     return tokens, id_info
 
 
+def _find_or_link_user(db: Session, google_sub: str, email: str, email_verified: bool) -> Optional[models.User]:
+    """The user of a Google account: by ``sub``, else linking once by verified email. None for a new one.
+
+    409 when the email belongs to a user that cannot be proven to be this account.
+    """
+    user = db.query(models.User).filter(models.User.google_sub == google_sub).first()
+    if user:
+        return user
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if user:
+        if user.google_sub or not email_verified:
+            raise messages.CodedHTTPException(409, "GOOGLE_ACCOUNT_CONFLICT")
+        user.google_sub = google_sub
+    return user
+
+
+def _refresh_profile(db: Session, user: models.User, email: str, name: str, picture: str) -> None:
+    """Bring over what changed in Google; an email another user holds is left as it was."""
+    if email != user.email and not db.query(models.User.id).filter(models.User.email == email).first():
+        user.email = email
+    user.name = name or user.name
+    user.picture_url = picture or user.picture_url
+
+
 @router.post("/google", response_model=schemas.Token)
 def google_auth(
     req: schemas.GoogleAuthRequest,
@@ -109,12 +133,13 @@ def google_auth(
     picture = id_info.get("picture", "")
     google_id = id_info["sub"]
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = _find_or_link_user(db, google_id, email, id_info.get("email_verified") is True)
     if not user:
         root_emails = settings.root_emails()
         is_root = 1 if email in root_emails else 0
         user = models.User(
             email=email,
+            google_sub=google_id,
             name=name,
             picture_url=picture,
             is_root=is_root,
@@ -123,6 +148,8 @@ def google_auth(
         )
         db.add(user)
         db.flush()
+    else:
+        _refresh_profile(db, user, email, name, picture)
 
     user_tokens = (
         db.query(models.UserTokens).filter(models.UserTokens.user_id == user.id).first()
@@ -138,8 +165,8 @@ def google_auth(
 
     db.commit()
 
-    access_token = auth.create_access_token(data={"sub": user.email})
-    refresh_token = auth.create_refresh_token(data={"sub": user.email})
+    access_token = auth.create_access_token(data={"sub": user.id})
+    refresh_token = auth.create_refresh_token(data={"sub": user.id})
     auth.set_refresh_cookie(response, refresh_token)
 
     return {
@@ -158,7 +185,9 @@ def connect_calendar(
     """Grant Calendar access to the signed-in user. Another Google account is refused: nothing is stored."""
     tokens, id_info = _exchange_code(req.code)
     user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
-    if user_tokens and user_tokens.google_id:
+    if current_user.google_sub:
+        same_account = id_info["sub"] == current_user.google_sub
+    elif user_tokens and user_tokens.google_id:
         same_account = id_info["sub"] == user_tokens.google_id
     else:
         same_account = id_info["email"] == current_user.email
@@ -213,15 +242,15 @@ def refresh_access_token(
     if not refresh_token:
         raise HTTPException(status_code=401, detail="No hay sesión activa")
 
-    email = auth.decode_refresh_token(refresh_token)
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user_id = auth.decode_refresh_token(refresh_token)
+    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=401, detail="Usuario no encontrado")
 
     user_tokens = (
         db.query(models.UserTokens).filter(models.UserTokens.user_id == user.id).first()
     )
-    access_token = auth.create_access_token(data={"sub": email})
+    access_token = auth.create_access_token(data={"sub": user.id})
     return {
         "access_token": access_token,
         "token_type": "bearer",
