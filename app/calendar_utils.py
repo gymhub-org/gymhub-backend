@@ -15,6 +15,10 @@ _LEG_SLUGS = ("glutes", "hamstrings", "quadriceps", "calves")
 
 # The first marker is the one written; the others are what older events carry.
 _HEALTH_MARKERS = ("[Health]", "[Fitbit]", "[Fitbit Metrics]")
+# First line of the events created for cardio activities; the Fitbit one is in past events.
+_SYNCED_ACTIVITY_MARKERS = tuple(
+    f"Actividad sincronizada automáticamente desde {name}" for name in ("Google Health", "Fitbit")
+)
 
 
 def _leg_group_words() -> frozenset:
@@ -203,8 +207,8 @@ def parse_calendar_description(
     if not description:
         return {"sets": [], "health": None, "unread": []}
 
-    # Auto-synced Fitbit activity: save Fitbit metrics only, no exercise sets
-    if "Actividad sincronizada automáticamente desde Fitbit" in description:
+    # Auto-synced activity: save its health metrics only, no exercise sets
+    if any(marker in description for marker in _SYNCED_ACTIVITY_MARKERS):
         return {"sets": [], "health": _parse_health_section(description), "unread": []}
 
     health_data = _parse_health_section(description)

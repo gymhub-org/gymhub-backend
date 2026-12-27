@@ -473,7 +473,7 @@ def sync_cardio_to_calendar(
 
         f = workout.health_data
         duration_min = f.duration_ms // 60_000
-        description = "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n\n"
+        description = "[GymHub]\nActividad sincronizada automáticamente desde Google Health\n\n"
         if current_user.calendar_health_metrics:
             description += (
                 "[Health]\n"

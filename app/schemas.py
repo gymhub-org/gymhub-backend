@@ -324,6 +324,15 @@ class WorkoutBase(BaseModel):
     start_time: datetime = Field(..., description="Start time of the workout in ISO 8601 format")
     end_time: datetime = Field(..., description="End time of the workout in ISO 8601 format")
     title: str = Field(..., description="Title or name of the workout")
+    notes: Optional[str] = Field(
+        None, max_length=2000,
+        description="Free notes of the session. An update without this field keeps them; null or blank clears them",
+    )
+
+    @field_validator("notes")
+    @classmethod
+    def _blank_notes_are_none(cls, value: Optional[str]) -> Optional[str]:
+        return value if value and value.strip() else None
 
 def _require_end_not_before_start(start_time: datetime, end_time: datetime) -> None:
     if (start_time.tzinfo is None) != (end_time.tzinfo is None):

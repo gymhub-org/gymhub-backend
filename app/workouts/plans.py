@@ -52,7 +52,8 @@ def apply_plan(db: Session, user_id: str, plan: schemas.PlanCreate) -> Tuple[Lis
     try:
         for data, set_rows in zip(plan.workouts, rows):
             workout = models.Workout(
-                user_id=user_id, start_time=data.start_time, end_time=data.end_time, title=data.title
+                user_id=user_id, start_time=data.start_time, end_time=data.end_time, title=data.title,
+                notes=data.notes,
             )
             db.add(workout)
             db.flush()
