@@ -27,6 +27,22 @@ def strip_health_block(description: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
 
 
+def _keep_values(db: Session, workout: models.Workout, description: str) -> None:
+    """Store what only the event has, before the block leaves it. Stored values are never replaced."""
+    values = calendar_utils.parse_calendar_description(description, db, title=workout.title)["health"] or {}
+    # The import does not read the distance, so it may exist nowhere else.
+    distance = re.search(r"Distancia:\s*(\d+(?:\.\d+)?)", description)
+    if distance:
+        values["distance_km"] = float(distance.group(1))
+    stored = workout.health_data
+    if stored:
+        for name, value in values.items():
+            if not getattr(stored, name):
+                setattr(stored, name, value)
+    elif values:
+        apply_parsed_health(db, workout, values, bool(workout.exercise_sets))
+
+
 def clean_events(db: Session, user: models.User, *, dry_run: bool, limit: int, after: Optional[str]) -> Optional[dict]:
     """Remove the health block from the next ``limit`` events of the user's workouts.
 
@@ -54,10 +70,8 @@ def clean_events(db: Session, user: models.User, *, dry_run: bool, limit: int, a
             found += 1
             if dry_run:
                 continue
-            parsed = calendar_utils.parse_calendar_description(description, db, title=workout.title)["health"]
-            if parsed and not workout.health_data:
-                apply_parsed_health(db, workout, parsed, bool(workout.exercise_sets))
-                db.commit()
+            _keep_values(db, workout, description)
+            db.commit()
             service.events().patch(
                 calendarId=calendar_id, eventId=workout.google_event_id,
                 body={"description": strip_health_block(description)},
