@@ -28,7 +28,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("DELETE", "/assistant/memory/{memory_id}"): ("test_assistant", "test_crud_lifecycle"),
     ("GET", "/assistant/usage"): ("test_assistant",),
     ("POST", "/auth/google"): ("test_auth",),
-    ("DELETE", "/auth/health"): ("test_auth_health",),
+    ("DELETE", "/auth/health"): ("test_auth_health", "test_health_data_deletion"),
     ("GET", "/auth/health"): ("test_auth_health",),
     ("GET", "/auth/health/callback"): ("test_auth_health",),
     ("GET", "/auth/health/status"): ("test_auth_health",),

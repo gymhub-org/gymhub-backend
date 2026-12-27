@@ -719,6 +719,16 @@ class MessageOut(BaseModel):
     params: Optional[Dict[str, Any]] = None
 
 
+class DeletedHealthData(BaseModel):
+    sleep_logs: int
+    daily_health: int
+    workout_health_data: int
+
+
+class HealthDisconnected(MessageOut):
+    deleted: DeletedHealthData = Field(..., description="Rows removed; all zero when the data was kept")
+
+
 class CalendarCreated(BaseModel):
     id: str
     summary: str

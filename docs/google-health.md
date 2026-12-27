@@ -55,7 +55,7 @@ until the deploy window is over; dropping them is a later change.
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports
   `reconnect_required` for users that only have legacy tokens; connecting clears the old
   `fitbit_*` tokens. Legacy data is kept.
-- **`DELETE /auth/fitbit` no longer exists.** Disconnecting is `DELETE /auth/health`, which keeps synced data.
+- **`DELETE /auth/fitbit` no longer exists.** Disconnecting is `DELETE /auth/health`, which keeps synced data unless `delete_data=true`.
 - **Workout dedup** between legacy and Google rows is by time window, never by id. Sleep nights
   merge by time overlap in `health_metrics._upsert_sleep`; daily rows are keyed by date, so the latest
   provider wins.
@@ -79,7 +79,7 @@ until the deploy window is over; dropping them is a later change.
 | `GET /auth/health` | `{url}` to open for consent. Also used to grant scopes added later |
 | `GET /auth/health/callback` | Redirects to `{FRONTEND_URL}/health-success` or `{FRONTEND_URL}/health-error?reason=<CODE>` |
 | `GET /auth/health/status` | `{provider, connected, reconnect_required, has_location_scope, missing_scopes}` |
-| `DELETE /auth/health` | Revokes and clears tokens; synced data is kept |
+| `DELETE /auth/health?delete_data=false` | Revokes and clears tokens. Returns `{message, code, deleted: {sleep_logs, daily_health, workout_health_data}}`. With `delete_data=true` also deletes sleep logs, daily summaries and the health data of workouts (workouts, sets and weight logs stay). Metrics already written into Calendar event descriptions stay there and a full Calendar sync reads them back |
 | `GET /auth/me` | exposes `health_connected` (Google Health linked) and `health_reconnect_required`; `fitbit_connected` was removed (see `docs/api-contract-rename.md`) |
 | `/workouts/health-pending`, `/workouts/sync-health-bulk`, `/workouts/sync-health-create-missing`, `/workouts/{id}/sync-health` | Neutral names; the old `*-fitbit-*` aliases were removed |
 | `/health/sync`, `/health/sync-status`, `/health/sleep`, `/health/daily` | Neutral prefix; the old `/fitbit/*` alias was removed |

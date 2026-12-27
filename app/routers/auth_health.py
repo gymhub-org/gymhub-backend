@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from .. import clock
-from .. import auth, database, messages, models
+from .. import auth, database, messages, models, schemas
 from ..locale import stated_locale
 from ..health import HealthProviderError, get_health_provider
 from ..health.google_health import SCOPES
@@ -107,13 +107,28 @@ def health_status(
     }
 
 
-@router.delete("")
+def _delete_synced_data(db: Session, user_id: str) -> dict:
+    """Delete what came from the health provider; return the number of rows of each kind."""
+    workouts = db.query(models.Workout.id).filter(models.Workout.user_id == user_id)
+    rows = {
+        "sleep_logs": db.query(models.SleepLog).filter(models.SleepLog.user_id == user_id),
+        "daily_health": db.query(models.DailyHealth).filter(models.DailyHealth.user_id == user_id),
+        "workout_health_data": db.query(models.HealthData).filter(models.HealthData.workout_id.in_(workouts)),
+    }
+    return {name: query.delete(synchronize_session=False) for name, query in rows.items()}
+
+
+@router.delete("", response_model=schemas.HealthDisconnected)
 def health_disconnect(
+    delete_data: bool = False,
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
     locale: Optional[str] = Depends(stated_locale),
 ):
-    """Revoke and forget the Google Health tokens. Synced data is kept."""
+    """Revoke and forget the Google Health tokens.
+
+    Synced data is kept unless ``delete_data`` is true. Workouts, their sets and weight logs always stay.
+    """
     tokens = _get_tokens(db, current_user.id)
     if tokens and (tokens.health_refresh_token or tokens.health_access_token):
         provider = get_health_provider(db, tokens, PROVIDER)
@@ -129,5 +144,11 @@ def health_disconnect(
         tokens.health_refresh_token = None
         tokens.health_token_expires_at = None
         tokens.health_scopes = None
-        db.commit()
-    return messages.message_fields("HEALTH_DISCONNECTED", locale, "Google Health disconnected")
+    deleted = {"sleep_logs": 0, "daily_health": 0, "workout_health_data": 0}
+    if delete_data:
+        deleted = _delete_synced_data(db, current_user.id)
+        if tokens:
+            tokens.health_last_synced_at = None
+    db.commit()
+    message = messages.message_fields("HEALTH_DISCONNECTED", locale, "Google Health disconnected")
+    return {**message, "deleted": deleted}
