@@ -20,7 +20,6 @@ _LEGACY = {
     "EXERCISE_NAME_TAKEN": ("Exercise with this name already exists",),
     "AUTH_INVALID_TOKEN": ("Token inválido",),
     "HEALTH_NOT_CONNECTED": ("Health provider not connected.",),
-    "DATABASE_CLEARED": ("Base de datos limpiada correctamente",),
     "SESSION_CLOSED": ("Sesión cerrada",),
 }
 

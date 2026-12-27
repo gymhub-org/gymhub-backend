@@ -34,18 +34,6 @@ def test_delete_unused_removes_only_pending_exercises_without_sets(db, sample_ex
     assert db.query(models.Exercise).filter_by(name=sample_exercise.name).count() == 1  # active, no sets: kept
 
 
-def test_reset_all_wipes_the_catalog_and_the_sync_token(db, sample_exercise):
-    user = models.User(email="root@test.com", name="Root")
-    db.add(user)
-    db.flush()
-    db.add(models.UserTokens(user_id=user.id, google_calendar_sync_token="t", selected_calendar_id="c"))
-    db.commit()
-    exercise_admin.reset_all(db, user)
-    assert db.query(models.Exercise).count() == 0 and db.query(models.Muscle).count() == 0
-    tokens = db.query(models.UserTokens).filter_by(user_id=user.id).one()
-    assert tokens.google_calendar_sync_token is None and tokens.selected_calendar_id is None
-
-
 def test_standardize_rolls_back_a_refused_merge(db, sample_exercise, sample_muscle):
     with pytest.raises(ValueError):
         exercise_admin.standardize(db, "Press", ["missing-id"], sample_muscle.id)

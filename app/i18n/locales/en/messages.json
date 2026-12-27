@@ -43,7 +43,6 @@
   "EXERCISE_IN_USE": "Exercise '{name}' is in use by {sets} set(s) from {users} user(s); nothing was deleted",
   "MUSCLE_DELETED": "Muscle group '{name}' deleted",
   "EXERCISE_DELETED": "Exercise '{name}' deleted",
-  "DATABASE_CLEARED": "Database cleared",
   "SESSION_CLOSED": "Signed out",
   "HEALTH_DISCONNECTED": "Google Health disconnected",
   "CALENDAR_UPDATED": "Calendar updated",

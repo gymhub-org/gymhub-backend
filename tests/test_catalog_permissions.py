@@ -22,7 +22,6 @@ def _write_calls(exercise, muscle):
         ("DELETE", f"/exercises/{exercise.id}", None),
         ("POST", "/exercises/cleanup-unused", None),
         ("POST", "/exercises/standardize", STANDARDIZE_BODY),
-        ("POST", "/exercises/reset-all", None),
     ]
 
 

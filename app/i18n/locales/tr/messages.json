@@ -43,7 +43,6 @@
   "EXERCISE_IN_USE": "'{name}' egzersizi {users} kullanıcının {sets} setinde kullanılıyor; hiçbir şey silinmedi",
   "MUSCLE_DELETED": "'{name}' kas grubu silindi",
   "EXERCISE_DELETED": "'{name}' egzersizi silindi",
-  "DATABASE_CLEARED": "Veritabanı temizlendi",
   "SESSION_CLOSED": "Oturum kapatıldı",
   "HEALTH_DISCONNECTED": "Google Health bağlantısı kesildi",
   "CALENDAR_UPDATED": "Takvim güncellendi",

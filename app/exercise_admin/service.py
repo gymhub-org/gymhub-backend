@@ -85,29 +85,6 @@ def delete_unused_exercises(db: Session, dry_run: bool = True) -> dict:
     return {"dry_run": dry_run, "deleted": 0 if dry_run else len(found), "count": len(found), "exercises": found}
 
 
-def reset_all(db: Session, user: models.User) -> None:
-    """Wipe the catalog (and every set that uses it) plus ``user``'s own workouts; other users keep
-    their workouts but lose their sets. Resets ``user``'s Calendar sync token and calendar. Commits."""
-    user_workout_ids = db.query(models.Workout.id).filter(models.Workout.user_id == user.id).subquery()
-    # Every exercise is about to be deleted with a bulk statement that bypasses the ORM
-    # cascade, so remove ALL sets (any user's) explicitly. Otherwise other users keep
-    # orphan sets pointing at deleted exercises on databases that do not enforce FKs.
-    db.query(models.ExerciseSet).delete(synchronize_session=False)
-    db.query(models.HealthData).filter(models.HealthData.workout_id.in_(user_workout_ids)).delete(
-        synchronize_session=False
-    )
-    db.query(models.Workout).filter(models.Workout.user_id == user.id).delete(synchronize_session=False)
-    # Mirror the FK `ON DELETE SET NULL` of exercise requests for the same reason.
-    db.query(models.ExerciseRequest).update({"muscle_id": None, "exercise_id": None}, synchronize_session=False)
-    db.query(models.Exercise).delete(synchronize_session=False)
-    db.query(models.Muscle).delete(synchronize_session=False)
-    user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == user.id).first()
-    if user_tokens:
-        user_tokens.google_calendar_sync_token = None
-        user_tokens.selected_calendar_id = None
-    db.commit()
-
-
 def standardize(db: Session, standard_name: str, exercise_ids: list[str], muscle_id: str) -> catalog.MergeReport:
     """Merge ``exercise_ids`` into the exercise called ``standard_name`` of ``muscle_id`` (created when missing) and commit.
 
