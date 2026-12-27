@@ -175,6 +175,44 @@ def create_workout(
     return db_workout
 
 
+@router.post("/plans", response_model=schemas.PlanResult)
+def apply_workout_plan(
+    plan: schemas.PlanCreate,
+    current_user: models.User = Depends(auth.get_current_user),
+    locale: str = Depends(request_locale),
+    db: Session = Depends(database.get_db),
+):
+    """Create the planned workouts of a chat plan card: atomic, and once per ``card_id``.
+
+    Calendar is not needed. When connected, each new workout is written to it; a failure keeps the
+    workout and is counted in ``calendar.failed``. A repeated card returns the same workouts.
+    """
+    try:
+        workouts, replayed = workout_domain.apply_plan(db, current_user.id, plan)
+    except WorkoutRequestError as error:
+        raise _http(error)
+
+    user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
+    connected = bool(user_tokens and user_tokens.selected_calendar_id and user_tokens.google_access_token)
+    if connected and not replayed:
+        for workout in workouts:
+            workout.calendar_sync = update_google_calendar_event(db, user_tokens, workout)
+        db.commit()
+
+    states = [getattr(workout, "calendar_sync", None) for workout in workouts]
+    synced = sum(bool(workout.google_event_id) for workout in workouts)
+    for workout, state in zip(workouts, states):
+        db.refresh(workout)
+        workout.calendar_sync = state
+    catalog.annotate_workouts(db, workouts, locale)
+    return {
+        "card_id": str(plan.card_id),
+        "replayed": replayed,
+        "workouts": workouts,
+        "calendar": {"synced": synced, "failed": len(workouts) - synced if connected else 0, "connected": connected},
+    }
+
+
 @router.post("/reformat-all", response_model=schemas.ReformatAllResult)
 def reformat_all_events(
     current_user: models.User = Depends(auth.get_current_root_user),

@@ -84,6 +84,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("DELETE", "/weight/{entry_id}"): ("test_weight", "test_crud_lifecycle"),
     ("GET", "/workouts"): ("test_auth", "test_workouts",),
     ("POST", "/workouts"): ("test_workouts", "test_crud_lifecycle"),
+    ("POST", "/workouts/plans"): ("test_workout_plans",),
     ("GET", "/workouts/calendars"): ("test_workouts", "test_workouts_calendar",),
     ("GET", "/workouts/cardio-pending"): ("test_workouts", "test_workouts_calendar",),
     ("POST", "/workouts/create-calendar"): ("test_workouts", "test_workouts_calendar",),

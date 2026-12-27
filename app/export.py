@@ -44,6 +44,7 @@ EXPORTED = {
 
 EXCLUDED = {
     "user_tokens": "Credentials and connection state of third-party services",
+    "plan_applications": "Idempotency record of applied chat plans; the workouts themselves are exported",
     "chat_usage": "Rate-limit bookkeeping of the assistant; the messages themselves are exported",
 }
 

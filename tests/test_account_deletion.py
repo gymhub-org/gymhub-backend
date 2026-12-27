@@ -35,6 +35,7 @@ def _seed(db, email):
         models.UserFeedback(user_id=user.id, message="hi"),
         models.ChatMessage(user_id=user.id, role="user", content="hi"),
         models.ChatUsage(user_id=user.id),
+        models.PlanApplication(user_id=user.id, card_id="card", workout_ids=[]),
         models.ChatMemory(user_id=user.id, key="k", value="v"),
         models.ExerciseRequest(type="exercise", exercise_name="x", requested_by_id=user.id,
                                exercise_id=exercise.id, muscle_id=muscle.id, status="approved"),

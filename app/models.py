@@ -258,6 +258,15 @@ class UserConsent(Base):
     __table_args__ = (Index("ix_user_consents_user_purpose", "user_id", "purpose"),)
 
 
+class PlanApplication(Base):
+    """The workouts a chat plan card created: the idempotency record of ``POST /workouts/plans``."""
+    __tablename__ = "plan_applications"
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    card_id = Column(String, primary_key=True)
+    workout_ids = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=clock.utcnow)
+
+
 class WeightLog(Base):
     """Manual daily weight and body fat % log for a user."""
     __tablename__ = "weight_logs"

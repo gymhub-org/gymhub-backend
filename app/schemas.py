@@ -3,6 +3,7 @@ import re
 from datetime import date as _date, datetime
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
+from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator, field_serializer
 
@@ -868,3 +869,23 @@ class HealthSyncStatus(BaseModel):
     last_sleep_date: Optional[str] = None
     last_daily_date: Optional[str] = None
     has_data: bool
+
+
+class PlanCreate(BaseModel):
+    """A proposed plan to turn into planned workouts; ``card_id`` makes repeating the request safe."""
+
+    card_id: UUID
+    workouts: List[WorkoutCreate] = Field(..., min_length=1, max_length=14)
+
+
+class PlanCalendar(BaseModel):
+    synced: int
+    failed: int
+    connected: bool
+
+
+class PlanResult(BaseModel):
+    card_id: str
+    replayed: bool
+    workouts: List[Workout]
+    calendar: PlanCalendar
