@@ -335,12 +335,6 @@ async def test_sync_all_no_tokens(client, auth_headers):
 
 
 @pytest.mark.anyio
-async def test_test_parse_no_tokens(client, auth_headers):
-    resp = await client.get("/workouts/test-parse", headers=auth_headers)
-    assert resp.status_code == 400
-
-
-@pytest.mark.anyio
 async def test_sync_cardio_to_calendar_no_tokens(client, auth_headers):
     resp = await client.post(
         "/workouts/sync-cardio-to-calendar",
@@ -418,3 +412,9 @@ async def test_list_workouts_multiple(client, auth_headers):
     resp = await client.get("/workouts", headers=auth_headers)
     assert resp.status_code == 200
     assert len(resp.json()) >= 3
+
+
+@pytest.mark.anyio
+async def test_the_removed_test_parse_route_answers_404(client, auth_headers):
+    resp = await client.get("/workouts/test-parse", headers=auth_headers)
+    assert resp.status_code == 404

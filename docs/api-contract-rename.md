@@ -12,7 +12,6 @@ bodies only accept the new names. **URL paths did not change.**
 | `fitbit_data.fitbit_log_id` | `health_data.health_log_id` | same objects; also the top-level body of `POST /workouts/{id}/sync-health` (a `HealthData`) |
 | `fitbit_log_id` (sleep) | `health_log_id` | each item of `GET /health/sleep` |
 | `fitbit_connected` | removed, use `health_connected` | `GET /auth/me` |
-| `parsed_fitbit` | `parsed_health` | each item of `GET /workouts/test-parse` |
 | `skipped: "fitbit_not_connected"` | `skipped: "health_not_connected"` | `POST /workouts/sync-health-bulk` |
 
 `health_connected` already existed. Its meaning differs from the removed `fitbit_connected`: it is

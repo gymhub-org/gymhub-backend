@@ -86,7 +86,6 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/workouts/sync-gps-flags"): ("test_workout_health_sync",),
     ("POST", "/workouts/sync-health-bulk"): ("test_workout_health_sync", "test_google_health_routers",),
     ("POST", "/workouts/sync-health-create-missing"): ("test_workout_health_sync", "test_google_health_routers",),
-    ("GET", "/workouts/test-parse"): ("test_workouts", "test_workouts_calendar",),
     ("PATCH", "/workouts/{workout_id}"): ("test_workout_time_patch",),
     ("DELETE", "/workouts/{workout_id}"): ("test_workouts", "test_workouts_calendar", "test_crud_lifecycle"),
     ("GET", "/workouts/{workout_id}"): ("test_google_health_routers", "test_crud_lifecycle"),
