@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from app.database import Base
 from app.db_migrations import __file__ as migrations_package
-from app.migrate import migrate
+from app.migrate import migrate, upgrade_schema
 from tests.schema_snapshot import differences, snapshot
 
 POSTGRES_URL = os.getenv("MIGRATION_TEST_DATABASE_URL")
@@ -103,6 +103,9 @@ def test_a_database_without_a_version_is_adopted_and_keeps_its_rows(new_database
     engine = new_database()
     migrate(engine)
     expected = snapshot(engine)
+    engine = new_database("legacy")
+    with engine.connect() as conn:
+        upgrade_schema(conn, "0001")  # what the startup code of v1.3.x had created
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE alembic_version"))
         conn.execute(text("DROP TABLE weight_logs"))

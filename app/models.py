@@ -236,6 +236,18 @@ class ExerciseRequest(Base):
     muscle = relationship("Muscle", foreign_keys=[muscle_id])
 
 
+class UserConsent(Base):
+    """One grant of consent to a purpose; withdrawing it dates the row instead of deleting it."""
+    __tablename__ = "user_consents"
+    id = Column(String, primary_key=True, default=generate_uuid)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    purpose = Column(String, nullable=False)
+    version = Column(String, nullable=False)  # version of the text the user accepted
+    granted_at = Column(DateTime, nullable=False, default=clock.utcnow)
+    withdrawn_at = Column(DateTime, nullable=True)
+    __table_args__ = (Index("ix_user_consents_user_purpose", "user_id", "purpose"),)
+
+
 class WeightLog(Base):
     """Manual daily weight and body fat % log for a user."""
     __tablename__ = "weight_logs"

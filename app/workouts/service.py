@@ -9,7 +9,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
-from .. import models, schemas
+from .. import consents, models, schemas
 from ..health import get_health_provider
 from ..health.storage import get_or_create_health_data, store_activity
 from ..health.workouts import is_weights_workout
@@ -156,7 +156,9 @@ def reschedule_workout(
 
 
 def _auto_sync_health(db: Session, workout: models.Workout, user_tokens: Optional[models.UserTokens]) -> None:
-    """Match the workout with a health activity when a provider is connected (best effort)."""
+    """Match the workout with a health activity when a provider is connected and the user consents (best effort)."""
+    if not consents.has_consent(db, workout.user_id, consents.HEALTH_SYNC):
+        return
     requires_weights_activity = is_weights_workout(workout)
     provider = get_health_provider(db, user_tokens) if user_tokens else None
     if provider is None or not provider.is_connected():

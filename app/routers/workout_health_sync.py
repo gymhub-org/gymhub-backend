@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
-from .. import clock
+from .. import consents, clock
 from .. import auth, database, messages, models, schemas
 from ..locale import stated_locale
 from ..health import (
@@ -156,7 +156,7 @@ def _health_sync_cutoff(db: Session, user_id: str, days: Optional[int]) -> datet
     return (latest[0] - timedelta(days=2)) if latest else clock.utcnow() - timedelta(days=30)
 
 
-@router.get("/health-pending", response_model=list)
+@router.get("/health-pending", dependencies=[consents.require(consents.HEALTH_SYNC)], response_model=list)
 def list_health_pending(
     days: int = 30,
     current_user: models.User = Depends(auth.get_current_user),
@@ -208,6 +208,7 @@ _SYNC_ERROR_RESPONSES = {
 
 @router.post(
     "/sync-health-bulk",
+    dependencies=[consents.require(consents.HEALTH_SYNC)],
     response_model=schemas.HealthBulkSyncResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
@@ -311,6 +312,7 @@ def sync_health_bulk(
 
 @router.post(
     "/sync-health-create-missing",
+    dependencies=[consents.require(consents.HEALTH_SYNC)],
     response_model=schemas.HealthCreateMissingResponse,
     responses=_SYNC_ERROR_RESPONSES,
 )
@@ -424,7 +426,7 @@ def sync_health_create_missing(
     return result
 
 
-@router.post("/{workout_id}/sync-health", response_model=schemas.HealthData)
+@router.post("/{workout_id}/sync-health", dependencies=[consents.require(consents.HEALTH_SYNC)], response_model=schemas.HealthData)
 def sync_health_to_workout(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),
@@ -493,7 +495,7 @@ def sync_health_to_workout(
     return health_data
 
 
-@router.post("/sync-gps-flags", response_model=schemas.GpsFlagsResult)
+@router.post("/sync-gps-flags", dependencies=[consents.require(consents.HEALTH_SYNC)], response_model=schemas.GpsFlagsResult)
 def sync_gps_flags(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -540,7 +542,7 @@ def sync_gps_flags(
     return {"updated": updated, "checked": checked}
 
 
-@router.get("/{workout_id}/route", response_model=list)
+@router.get("/{workout_id}/route", dependencies=[consents.require(consents.HEALTH_SYNC)], response_model=list)
 def get_workout_route(
     workout_id: str,
     current_user: models.User = Depends(auth.get_current_user),

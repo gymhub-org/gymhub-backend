@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import clock
+from .. import consents, clock
 from ..config import settings
 from .. import auth, database, models, schemas
 from ..health import HealthProvider, SleepSession, get_health_provider
@@ -180,7 +180,7 @@ def _sync_daily_range(
     return len(metrics)
 
 
-@router.post("/sync", response_model=schemas.HealthMetricsSyncResult, response_model_exclude_none=True)
+@router.post("/sync", dependencies=[consents.require(consents.HEALTH_SYNC)], response_model=schemas.HealthMetricsSyncResult, response_model_exclude_none=True)
 def sync_health_data(
     full: bool = Query(False, description="Force a full 365-day re-sync instead of incremental"),
     current_user: models.User = Depends(auth.get_current_user),

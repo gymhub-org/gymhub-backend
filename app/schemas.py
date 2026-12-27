@@ -4,7 +4,7 @@ from datetime import date as _date, datetime
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator, field_serializer
 
 from . import i18n
 from .set_model import FIELDS
@@ -424,6 +424,26 @@ class UserLocaleUpdate(BaseModel):
 
 class UserLocale(BaseModel):
     locale: Optional[str] = None
+
+class ConsentState(BaseModel):
+    """One purpose in ``GET /users/me/consents``; times are UTC."""
+    purpose: str
+    current_version: str
+    granted: bool = Field(..., description="True only for the current version of the text")
+    granted_version: Optional[str]
+    granted_at: Optional[datetime]
+    withdrawn_at: Optional[datetime]
+
+    @field_serializer("granted_at", "withdrawn_at")
+    def _utc(self, value: Optional[datetime]) -> Optional[str]:
+        return value.isoformat() + "Z" if value else None
+
+class ConsentList(BaseModel):
+    consents: list[ConsentState]
+
+class ConsentGrant(BaseModel):
+    """Body of ``PUT /users/me/consents/{purpose}``."""
+    version: str = Field(..., max_length=32, description="Version of the text the user accepted")
 
 # Auth Schemas
 class Token(BaseModel):
