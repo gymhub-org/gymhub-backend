@@ -138,7 +138,7 @@ def google_auth(
     email_verified = id_info.get("email_verified") is True
     user = _find_or_link_user(db, google_id, email, email_verified)
     if not user:
-        is_root = 1 if email in settings.root_emails() else 0
+        is_root = 1 if settings.is_root_email(email) else 0
         # Root routes also trust the address itself, so an unproven root address gets no account at all.
         if is_root and not email_verified:
             raise messages.CodedHTTPException(403, "GOOGLE_EMAIL_NOT_VERIFIED")
