@@ -47,6 +47,18 @@ def export_data(
     )
 
 
+@router.put("/me/calendar-health-metrics", response_model=schemas.CalendarHealthSetting)
+def set_calendar_health_metrics(
+    update: schemas.CalendarHealthSetting,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Allow or forbid health values in Calendar events; off by default."""
+    current_user.calendar_health_metrics = update.calendar_health_metrics
+    db.commit()
+    return {"calendar_health_metrics": current_user.calendar_health_metrics}
+
+
 @router.put("/me/locale", response_model=schemas.UserLocale)
 def set_locale(
     update: schemas.UserLocaleUpdate,

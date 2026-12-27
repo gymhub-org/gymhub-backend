@@ -401,6 +401,8 @@ class User(UserBase):
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
     locale: Optional[str] = Field(None, description="Chosen language (code of a supported locale, see GET /locales); null = not chosen yet")
 
+    calendar_health_metrics: bool = Field(False, description="Whether health values are written into Calendar events")
+
     model_config = ConfigDict(from_attributes=True)
 
 class LocaleInfo(BaseModel):
@@ -745,6 +747,25 @@ class DeletedCalendarEvents(BaseModel):
 
 class AccountDeleted(MessageOut):
     calendar_events: DeletedCalendarEvents
+
+
+class CalendarHealthSetting(BaseModel):
+    calendar_health_metrics: bool
+
+
+class CalendarHealthCleanupRequest(BaseModel):
+    dry_run: bool = True
+    limit: int = Field(50, ge=1, le=100, description="Events checked in this call")
+    after: Optional[str] = Field(None, description="next_cursor of the previous call")
+
+
+class CalendarHealthCleanup(BaseModel):
+    dry_run: bool
+    checked: int
+    found: int = Field(..., description="Events with a health block")
+    cleaned: int
+    failed: int
+    next_cursor: Optional[str] = None
 
 
 class CalendarCreated(BaseModel):

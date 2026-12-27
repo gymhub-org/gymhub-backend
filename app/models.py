@@ -23,6 +23,8 @@ class User(Base):
     is_root = Column(Integer, default=0) # 0 for regular user, 1 for root/admin
     height_cm = Column(Float, nullable=True)
     locale = Column(String, nullable=True)  # 'es' | 'en' | ...; NULL = not chosen yet
+    # Whether health values may be written into Calendar events, which are often shared. Off by default.
+    calendar_health_metrics = Column(Boolean, nullable=False, default=False, server_default=false())
 
     tokens = relationship("UserTokens", back_populates="user", uselist=False, cascade="all, delete-orphan")
     workouts = relationship("Workout", back_populates="user", cascade="all, delete-orphan")

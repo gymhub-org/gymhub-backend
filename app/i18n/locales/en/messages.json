@@ -67,5 +67,6 @@
   "GOOGLE_ACCOUNT_MISMATCH": "That is not the Google account you signed in with",
   "CALENDAR_SCOPE_MISSING": "Google Calendar access was not fully granted",
   "CALENDAR_DISCONNECTED": "Google Calendar disconnected",
-  "ACCOUNT_DELETED": "Account deleted"
+  "ACCOUNT_DELETED": "Account deleted",
+  "CALENDAR_HEALTH_METRICS_ON": "Turn off health metrics in Calendar first"
 }

@@ -57,6 +57,17 @@ removes every grant of that project. So `DELETE /auth/health` revokes only witho
 and `DELETE /auth/calendar` only without a connected Health. Both answer `revoked_at_google`; when it is
 false the user can remove the access in their Google account permissions.
 
+## Health values in Calendar events
+
+`users.calendar_health_metrics` (`PUT /users/me/calendar-health-metrics`, default **false**) controls the
+`[Health]` block. Off, no calories, heart rate, duration, zones or health distance is written; importing an
+event without the block keeps what GymHub stores. A cardio set keeps its distance and duration in its set
+line: it is part of the training log.
+
+`POST /workouts/calendar-health-cleanup` `{"dry_run": true, "limit": 50, "after": null}` removes the block
+from events already written, one batch per call (repeat with `next_cursor`). It only edits the block;
+values found only in the event are stored first. 409 while the setting is on.
+
 ## Behaviour worth knowing
 
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports

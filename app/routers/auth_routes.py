@@ -57,6 +57,7 @@ def _build_user_schema(
         ),
         height_cm=user.height_cm,
         locale=user.locale,
+        calendar_health_metrics=user.calendar_health_metrics,
     )
 
 

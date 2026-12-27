@@ -13,7 +13,7 @@ from .. import messages
 from ..locale import request_locale, stated_locale
 from .. import workouts as workout_domain
 from ..workouts import WorkoutRequestError
-from ..services import calendar_rewrite
+from ..services import calendar_health, calendar_rewrite
 from ..services.google_calendar import (
     delete_event,
     get_google_credentials,
@@ -433,6 +433,22 @@ def list_cardio_pending(
     ]
 
 
+@router.post("/calendar-health-cleanup", response_model=schemas.CalendarHealthCleanup)
+def clean_health_from_calendar(
+    body: schemas.CalendarHealthCleanupRequest,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Remove health values already written into events, one batch per call; a dry run unless asked."""
+    if current_user.calendar_health_metrics:
+        raise messages.CodedHTTPException(409, "CALENDAR_HEALTH_METRICS_ON")
+    result = calendar_health.clean_events(
+        db, current_user, dry_run=body.dry_run, limit=body.limit, after=body.after)
+    if result is None:
+        raise messages.CodedHTTPException(400, "CALENDAR_NOT_CONNECTED")
+    return result
+
+
 @router.post("/sync-cardio-to-calendar", response_model=schemas.CardioCalendarSyncResult)
 def sync_cardio_to_calendar(
     body: schemas.SyncCardioRequest,
@@ -477,16 +493,17 @@ def sync_cardio_to_calendar(
 
         f = workout.health_data
         duration_min = f.duration_ms // 60_000
-        description = (
-            "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n\n"
-            "[Health]\n"
-            f"Calorias: {f.calories} kcal\n"
-            f"FC Media: {f.heart_rate_avg} bpm\n"
-            f"Duracion: {duration_min} min\n"
-            f"Actividad: {f.activity_name}\n"
-        )
-        if f.distance_km:
-            description += f"Distancia: {f.distance_km:.2f} km\n"
+        description = "[GymHub]\nActividad sincronizada automáticamente desde Fitbit\n\n"
+        if current_user.calendar_health_metrics:
+            description += (
+                "[Health]\n"
+                f"Calorias: {f.calories} kcal\n"
+                f"FC Media: {f.heart_rate_avg} bpm\n"
+                f"Duracion: {duration_min} min\n"
+                f"Actividad: {f.activity_name}\n"
+            )
+            if f.distance_km:
+                description += f"Distancia: {f.distance_km:.2f} km\n"
 
         event_body = {
             "summary": f.activity_name,

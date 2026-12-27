@@ -69,6 +69,10 @@ def build_workout_description(
     Shared by the write-back (``update_google_calendar_event``) and the rewrite tool
     (``app/services/calendar_rewrite.py``), so both always print the same text.
     """
+    if health_data and not db.query(models.User.calendar_health_metrics).filter(
+        models.User.id == workout.user_id
+    ).scalar():
+        health_data = None
     active_exercise_ids = [es.exercise_id for es in workout.exercise_sets if es.exercise_id]
     if active_exercise_ids:
         ex_map = {
