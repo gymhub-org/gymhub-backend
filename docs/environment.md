@@ -25,7 +25,15 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Connections kept open / extra under load, per worker (default `10` / `10`); `WEB_CONCURRENCY x (size + overflow)` must stay under the database's `max_connections` |
 | `CHAT_RATE_LIMIT_MINUTES` | Length of the fixed rate-limit window in minutes (default `120`) |
 | `CHAT_HISTORY_LIMIT` | Number of recent chat messages returned as history (default `10`) |
-| `CHAT_RETENTION_DAYS` | Chat messages older than this are deleted by `python -m app.retention`. Unset (default): nothing is deleted |
+| `CHAT_RETENTION_DAYS` | Chat messages older than this are deleted by `python -m app.retention`. Unset (default): nothing is deleted. Recommended: `365` |
+
+## Data retention
+
+| Data | Period | Enforced by |
+|---|---|---|
+| Chat messages and chat rate-limit rows | 365 days | `python -m app.retention`, once `CHAT_RETENTION_DAYS=365` is set **and** a scheduler runs it |
+| Inactive accounts | 24 months | **Not enforced.** No last activity is recorded and there is no channel to warn the user, so nothing deletes inactive accounts |
+| Logs | 30 days | **Not enforced by this backend.** Set it where the logs are kept (hosting) |
 
 ## Production (Dokploy)
 
