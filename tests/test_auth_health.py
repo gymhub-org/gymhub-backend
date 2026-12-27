@@ -1,8 +1,9 @@
 """/auth/health: authorize, signed-state callback, status and disconnect."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from jose import jwt
 
 from app import auth, models
 from app.health.google_health import SCOPES
@@ -122,6 +123,32 @@ async def test_callback_rejects_untrusted_state(client, db, auth_headers, google
     resp = await client.get(
         "/auth/health/callback",
         params={"code": "c", "state": user.id if state == "raw-user-id" else state},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 400
+    assert db.query(models.UserTokens).count() == 0
+
+
+def _signed_state(user_id, *, key=None, token_type="oauth_state", expires_in=timedelta(minutes=5)):
+    claims = {"sub": user_id, "type": token_type, "exp": datetime.now(timezone.utc) + expires_in}
+    return jwt.encode(claims, key or auth.SECRET_KEY, algorithm=auth.ALGORITHM)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "forgery",
+    [
+        {"expires_in": timedelta(minutes=-1)},
+        {"key": "a-different-signing-key"},
+        {"token_type": "access"},
+    ],
+    ids=["expired", "wrong-key", "wrong-type"],
+)
+async def test_callback_rejects_expired_or_forged_state(client, db, auth_headers, google, forgery):
+    user = _user(db)
+    resp = await client.get(
+        "/auth/health/callback",
+        params={"code": "c", "state": _signed_state(user.id, **forgery)},
         follow_redirects=False,
     )
     assert resp.status_code == 400

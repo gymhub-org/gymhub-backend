@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock, models
 from ..config import settings
+from ..log_safety import describe_error
 from . import google_http as http
 from .dto import (
     DailyMetrics,
@@ -508,7 +509,7 @@ class GoogleHealthProvider(HealthProvider):
                         body = {**body, "pageToken": payload["nextPageToken"]}
                 except (HealthProviderError, KeyError, TypeError, ValueError) as error:
                     logger.warning(
-                        "Google Health %s roll-up from %s failed: %s", data_type, window_start, error
+                        "Google Health %s roll-up from %s failed: %s", data_type, window_start, describe_error(error)
                     )
 
         rollup("steps", lambda p, d: put(d, "steps", _to_int(p["steps"]["countSum"])))
@@ -553,7 +554,7 @@ class GoogleHealthProvider(HealthProvider):
                 value = point["dailyRestingHeartRate"]
                 put(_civil_date(value), "resting_heart_rate", _to_int(value["beatsPerMinute"]))
         except (HealthProviderError, KeyError, TypeError) as error:
-            logger.warning("Google Health resting heart rate failed: %s", error)
+            logger.warning("Google Health resting heart rate failed: %s", describe_error(error))
 
 
 def _default_redirect_uri() -> str:

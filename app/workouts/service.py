@@ -15,6 +15,7 @@ from ..health.storage import get_or_create_health_data, store_activity
 from ..health.workouts import is_weights_workout
 from ..services.cardio import record_cardio_set
 from ..set_model import set_rows
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -184,4 +185,4 @@ def _auto_sync_health(db: Session, workout: models.Workout, user_tokens: Optiona
 
             record_cardio_set(db, workout, health_data)
     except Exception as e:  # deliberate: a failed health lookup must not fail saving the workout
-        logger.warning("Auto-sync health error: %s", e)
+        logger.warning("Auto-sync health error: %s", describe_error(e))

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -7,10 +7,10 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
 
-from .. import clock
-from .. import auth, calendar_sync, calendar_utils, catalog, database, models, schemas
+from .. import auth, calendar_sync, catalog, database, models, schemas
 from .. import messages
 from ..locale import request_locale, stated_locale
+from ..log_safety import describe_error
 from .. import workouts as workout_domain
 from ..workouts import WorkoutRequestError
 from ..services import calendar_health, calendar_rewrite
@@ -50,7 +50,7 @@ def create_calendar(
         new_cal = service.calendars().insert(body={"summary": name.strip()}).execute()
         return {"id": new_cal["id"], "summary": new_cal["summary"]}
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Could not create the Google Calendar: %s", e)
+        logger.error("Could not create the Google Calendar: %s", describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to create calendar")
 
 
@@ -79,7 +79,7 @@ def list_calendars(
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     try:
         calendars = service.calendarList().list().execute().get("items", [])
-        logger.debug("Found %d calendars for user %s", len(calendars), current_user.email)
+        logger.debug("Found %d calendars for user %s", len(calendars), current_user.id)
         return [
             {
                 "id": c["id"],
@@ -91,14 +91,14 @@ def list_calendars(
         ]
     except HttpError as e:
         if e.status_code in (401, 403):
-            logger.warning("Google API auth error for %s: %s", current_user.email, e)
+            logger.warning("Google API auth error for user %s: %s", current_user.id, describe_error(e))
             raise HTTPException(
                 status_code=401, detail="Google Calendar access denied — please re-authenticate"
             )
-        logger.error("Google Calendar API error for %s: %s", current_user.email, e)
+        logger.error("Google Calendar API error for user %s: %s", current_user.id, describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to fetch calendars")
     except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Error fetching calendars from Google API: %s", e)
+        logger.error("Error fetching calendars from Google API: %s", describe_error(e))
         raise HTTPException(status_code=500, detail="Failed to fetch calendars")
 
 
@@ -315,74 +315,6 @@ def delete_workout(
     return messages.message_fields("WORKOUT_DELETED", locale, "Workout deleted")
 
 
-@router.get("/test-parse", response_model=List[dict])
-def test_parse_calendar_events(
-    current_user: models.User = Depends(auth.get_current_user),
-    db: Session = Depends(database.get_db),
-):
-    """Fetch raw calendar events and return their parsed results for debugging."""
-    user_tokens = (
-        db.query(models.UserTokens)
-        .filter(models.UserTokens.user_id == current_user.id)
-        .first()
-    )
-    if not user_tokens or not user_tokens.google_access_token:
-        raise HTTPException(status_code=400, detail="Google Calendar not connected.")
-
-    creds = get_google_credentials(user_tokens, db)
-    if not creds:
-        raise HTTPException(status_code=400, detail="Could not refresh Google credentials.")
-
-    service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    calendar_id = user_tokens.selected_calendar_id or "primary"
-    time_min = (clock.utcnow() - timedelta(days=90)).isoformat() + "Z"
-
-    try:
-        events = (
-            service.events()
-            .list(
-                calendarId=calendar_id,
-                timeMin=time_min,
-                singleEvents=True,
-                orderBy="startTime",
-                maxResults=100,
-            )
-            .execute()
-            .get("items", [])
-        )
-    except Exception as e:  # deliberate: mapped to an HTTP error that carries the message
-        logger.error("Error fetching calendar events: %s", e)
-        raise HTTPException(status_code=500, detail="Failed to fetch calendar events")
-
-    results = []
-    for event in events:
-        desc = event.get("description", "")
-        summary = event.get("summary", "Workout")
-
-        is_gymhub_tagged = "[GymHub]" in desc or "[gymhub]" in desc.lower()
-        has_workout_format = calendar_utils.has_workout_format(db, desc)
-        is_leg_day = calendar_utils.is_leg_day(summary)
-
-        if not (is_gymhub_tagged or has_workout_format or is_leg_day):
-            continue
-
-        sync_result = calendar_utils.parse_calendar_description(desc, db, title=summary)
-        results.append(
-            {
-                "id": event.get("id"),
-                "start": event.get("start", {}).get(
-                    "dateTime", event.get("start", {}).get("date")
-                ),
-                "summary": summary,
-                "raw_description": desc,
-                "parsed_sets": sync_result["sets"],
-                "parsed_health": sync_result["health"],
-            }
-        )
-
-    return results
-
-
 @router.post("/sync-all", response_model=schemas.CalendarSyncResult)
 def sync_all_from_calendar(
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
@@ -519,7 +451,7 @@ def sync_cardio_to_calendar(
             db.commit()
             synced += 1
         except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-            logger.error("Failed to create calendar event for workout %s: %s", workout_id, e)
+            logger.error("Failed to create calendar event for workout %s: %s", workout_id, describe_error(e))
             failed += 1
 
     return {"synced": synced, "failed": failed, "already_synced": already_synced}
