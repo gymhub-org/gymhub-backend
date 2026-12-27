@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -19,6 +20,7 @@ from slowapi.util import get_remote_address  # noqa: E402
 from .config import settings  # noqa: E402
 from . import crypto  # noqa: E402
 from . import messages  # noqa: E402
+from . import retention  # noqa: E402
 from . import catalog  # noqa: E402, F401  (registers the catalog tables and insert hooks)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
 from .log_safety import RedactExceptionMessages  # noqa: E402
@@ -76,7 +78,13 @@ def api_docs_config(is_production: bool) -> dict:
     return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
-app = FastAPI(title="GymHub Backend v2", **api_docs_config(settings.IS_PRODUCTION))
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    async with retention.scheduled():  # the daily chat retention; never delays the start
+        yield
+
+
+app = FastAPI(title="GymHub Backend v2", lifespan=lifespan, **api_docs_config(settings.IS_PRODUCTION))
 app.state.limiter = limiter
 
 
