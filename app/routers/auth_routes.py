@@ -59,10 +59,9 @@ def google_auth(
     google_response = requests.post(token_url, data=data)
     if google_response.status_code != 200:
         logger.warning(
-            "Google OAuth failed — client_id set: %s, status: %s, response: %s",
+            "Google OAuth failed — client_id set: %s, status: %s",
             bool(GOOGLE_CLIENT_ID),
             google_response.status_code,
-            google_response.text,
         )
         raise HTTPException(
             status_code=400,

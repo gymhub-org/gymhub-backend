@@ -26,9 +26,13 @@ from . import indexes  # noqa: E402
 from . import startup_lock  # noqa: E402
 from . import catalog  # noqa: E402  (registers the catalog tables and insert hooks before create_all)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
+from .log_safety import RedactExceptionMessages  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+# Unhandled errors are logged here and again by uvicorn; neither may repeat an exception message.
+for _name in (__name__, "uvicorn.error"):
+    logging.getLogger(_name).addFilter(RedactExceptionMessages())
 
 # Several workers run this module's startup sequence: one at a time (PostgreSQL advisory lock).
 _startup_lock = startup_lock.acquire(engine)
