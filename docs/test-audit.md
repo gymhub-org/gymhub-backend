@@ -248,7 +248,6 @@ Pattern of the gaps (before phase 2): 401 without/with bad token is tested on fe
 | POST | `/workouts/sync-gps-flags` | user | y | n/n | N/A | N/A | N/A | fitbit_sync | partial |
 | POST | `/workouts/sync-health-bulk` | user | y | n/n | N/A | N/A | n | fitbit_sync, google_health_routers | partial |
 | POST | `/workouts/sync-health-create-missing` | user | y | n/n | N/A | N/A | n | fitbit_sync, google_health_routers | partial |
-| GET | `/workouts/test-parse` | user | y | n/n | N/A | N/A | N/A | workouts, workouts_calendar | partial |
 | DELETE | `/workouts/{workout_id}` | user | y | n/n | N/A | y | n | workouts, workouts_calendar | partial |
 | GET | `/workouts/{workout_id}` | user | n | n/n | N/A | y | n | google_health_routers | partial |
 | PUT | `/workouts/{workout_id}` | user | y | n/n | N/A | y | n | workouts, workouts_calendar | partial |
