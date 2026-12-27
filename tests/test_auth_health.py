@@ -83,7 +83,7 @@ async def test_callback_stores_encrypted_tokens_and_clears_legacy(client, db, au
     user = _user(db)
     db.add(
         models.UserTokens(
-            user_id=user.id, fitbit_id="OLD", fitbit_access_token="a", fitbit_refresh_token="r"
+            user_id=user.id, fitbit_id="OLD"
         )
     )
     db.commit()
@@ -102,7 +102,6 @@ async def test_callback_stores_encrypted_tokens_and_clears_legacy(client, db, au
     assert tokens.health_scopes == ALL_SCOPES
     assert tokens.health_token_expires_at > datetime.utcnow() + timedelta(minutes=30)
     assert tokens.fitbit_id is None
-    assert tokens.fitbit_access_token is None and tokens.fitbit_refresh_token is None
 
 
 @pytest.mark.anyio

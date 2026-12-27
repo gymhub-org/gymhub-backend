@@ -1,6 +1,6 @@
 
 from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, false, text
-from sqlalchemy.orm import column_property, relationship
+from sqlalchemy.orm import column_property, relationship, deferred
 import uuid
 from . import clock
 from .crypto import EncryptedString
@@ -48,8 +48,9 @@ class UserTokens(Base):
     google_refresh_token = Column(EncryptedString, nullable=True)
     
     fitbit_id = Column(String, nullable=True)
-    fitbit_access_token = Column(String, nullable=True)
-    fitbit_refresh_token = Column(String, nullable=True)
+    # Unused and cleared (revision 0007). Deferred, so no query selects them; drop them in a later release.
+    fitbit_access_token = deferred(Column(String, nullable=True))
+    fitbit_refresh_token = deferred(Column(String, nullable=True))
 
     # Provider-neutral health credentials (Google Health). Tokens are encrypted at rest.
     health_user_id = Column(String, nullable=True)

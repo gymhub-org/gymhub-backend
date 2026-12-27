@@ -81,10 +81,8 @@ def health_callback(
     tokens.health_refresh_token = result.refresh_token
     tokens.health_scopes = result.scopes
     tokens.health_token_expires_at = clock.utcnow() + timedelta(seconds=result.expires_in or 3600)
-    # Legacy Fitbit tokens cannot be migrated and the legacy API is off: drop them.
+    # Forget the Fitbit account: the reconnection notice is no longer needed.
     tokens.fitbit_id = None
-    tokens.fitbit_access_token = None
-    tokens.fitbit_refresh_token = None
     db.commit()
     return RedirectResponse(url=f"{FRONTEND_URL}/health-success")
 
