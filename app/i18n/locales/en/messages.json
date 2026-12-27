@@ -69,5 +69,6 @@
   "CALENDAR_DISCONNECTED": "Google Calendar disconnected",
   "ACCOUNT_DELETED": "Account deleted",
   "CALENDAR_HEALTH_METRICS_ON": "Turn off health metrics in Calendar first",
-  "GOOGLE_ACCOUNT_CONFLICT": "This email belongs to another GymHub account"
+  "GOOGLE_ACCOUNT_CONFLICT": "This email belongs to another GymHub account",
+  "GOOGLE_EMAIL_NOT_VERIFIED": "Verify your email in Google before signing in"
 }
