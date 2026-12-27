@@ -163,3 +163,70 @@ async def test_cleanup_refuses_while_the_setting_is_on_and_validates(client, db,
 
     assert resp.status_code == 409 and resp.json()["code"] == "CALENDAR_HEALTH_METRICS_ON"
     google.get.assert_not_called()
+
+
+class _Calendar:
+    """A calendar that keeps what is patched, so a later sync reads the cleaned events."""
+
+    def __init__(self, description):
+        self.event = {"id": "evt", "summary": "Pecho", "description": description,
+                      "start": {"dateTime": "2026-01-01T10:00:00Z"}, "end": {"dateTime": "2026-01-01T11:00:00Z"}}
+        self.service = MagicMock()
+        events = self.service.events.return_value
+        events.get.return_value.execute.side_effect = lambda: dict(self.event)
+        events.list.return_value.execute.side_effect = lambda: {"items": [dict(self.event)], "nextSyncToken": "next"}
+        events.patch.side_effect = self._patch
+
+    def _patch(self, calendarId, eventId, body):
+        self.event.update(body)
+        return MagicMock()
+
+
+HEALTH_FIELDS = ("calories", "heart_rate_avg", "duration_ms", "distance_km", "azm_peak", "activity_name")
+FULL_BLOCK = ("\n\n[Health]\nCalorias: 300 kcal\nFC Media: 120 bpm\nDuracion: 60 min\nActividad: Running\n"
+              "AZM Fat Burn: 1\nAZM Cardio: 2\nAZM Peak: 3\nDistancia: 5.00 km")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("head", [
+    "[GymHub]\nPecho - Press 50kg",
+    "[GymHub]\nActividad sincronizada automáticamente desde Fitbit",
+])
+@pytest.mark.parametrize("already_stored", ["all", "nothing", "all but the distance"])
+async def test_cleanup_then_incremental_and_full_sync_keep_the_health_data(
+    client, db, auth_headers, head, already_stored
+):
+    workout = _workout(db, health=False)
+    if already_stored != "nothing":
+        workout.health_data = models.HealthData(
+            calories=300, heart_rate_avg=120, duration_ms=3_600_000, azm_peak=3, activity_name="Running",
+            distance_km=5.0 if already_stored == "all" else 0.0)
+        db.commit()
+    calendar = _Calendar(head + FULL_BLOCK)
+    expected = (300, 120, 3_600_000, 5.0, 3, "Running")
+
+    def stored():
+        db.expire_all()
+        health = db.query(models.HealthData).one()
+        return tuple(getattr(health, name) for name in HEALTH_FIELDS)
+
+    with (
+        patch("app.services.calendar_health.build", return_value=calendar.service),
+        patch("app.services.calendar_health.get_google_credentials", return_value=MagicMock()),
+        patch("app.calendar_sync.service.build", return_value=calendar.service),
+        patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
+    ):
+        cleaned = await client.post(CLEANUP, json={"dry_run": False}, headers=auth_headers)
+        assert cleaned.json()["cleaned"] == 1 and "Calorias" not in calendar.event["description"]
+        assert stored() == expected
+
+        db.query(models.UserTokens).one().google_calendar_sync_token = "token"
+        db.commit()
+        incremental = await client.post("/workouts/sync-all", headers=auth_headers)
+        assert incremental.json()["sync_type"] == "incremental" and stored() == expected
+
+        db.query(models.UserTokens).one().google_calendar_sync_token = None
+        db.commit()
+        full = await client.post("/workouts/sync-all", headers=auth_headers)
+        assert full.json()["sync_type"] == "full" and full.json()["deleted"] == 0
+        assert stored() == expected
