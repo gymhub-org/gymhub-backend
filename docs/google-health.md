@@ -61,8 +61,8 @@ false the user can remove the access in their Google account permissions.
 
 `users.calendar_health_metrics` (`PUT /users/me/calendar-health-metrics`, default **false**) controls the
 `[Health]` block. Off, no calories, heart rate, duration, zones or health distance is written; importing an
-event without the block keeps what GymHub stores. A cardio set keeps its distance and duration in its set
-line: it is part of the training log.
+event without the block keeps what GymHub stores. The distance and duration in a cardio set line stay: like
+weight and reps, they are training data, even when a health activity provided them.
 
 `POST /workouts/calendar-health-cleanup` `{"dry_run": true, "limit": 50, "after": null}` removes the block
 from events already written, one batch per call (repeat with `next_cursor`). It only edits the block;
