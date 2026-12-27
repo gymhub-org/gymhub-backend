@@ -3,6 +3,8 @@
 These endpoints own the chat_messages, chat_usage and chat_memories tables so
 the AI server never touches the database directly — it reaches them through the
 backend REST API like any other client, authenticated with the user's JWT.
+
+Reading and writing need the ``ai_chat`` consent; deleting never does, so withdrawing it does not trap data.
 """
 
 import logging
@@ -12,7 +14,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from .. import clock
+from .. import consents, clock
 from .. import auth, database, models, schemas
 from ..config import settings
 
@@ -29,7 +31,7 @@ def _is_root(user: models.User) -> bool:
 # Chat history
 # ---------------------------------------------------------------------------
 
-@router.get("/history", response_model=List[schemas.ChatMessageItem], response_model_exclude_none=True)
+@router.get("/history", dependencies=[consents.require(consents.AI_CHAT)], response_model=List[schemas.ChatMessageItem], response_model_exclude_none=True)
 def get_history(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -50,7 +52,7 @@ def get_history(
     ]
 
 
-@router.post("/history", response_model=dict)
+@router.post("/history", dependencies=[consents.require(consents.AI_CHAT)], response_model=dict)
 def save_message(
     message: schemas.ChatMessageCreate,
     current_user: models.User = Depends(auth.get_current_user),
@@ -112,7 +114,7 @@ def clear_history(
 # Rate-limit usage
 # ---------------------------------------------------------------------------
 
-@router.get("/usage", response_model=schemas.ChatUsageInfo)
+@router.get("/usage", dependencies=[consents.require(consents.AI_CHAT)], response_model=schemas.ChatUsageInfo)
 def get_usage(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -156,7 +158,7 @@ def get_usage(
 # Memory
 # ---------------------------------------------------------------------------
 
-@router.get("/memory", response_model=List[schemas.ChatMemoryItem])
+@router.get("/memory", dependencies=[consents.require(consents.AI_CHAT)], response_model=List[schemas.ChatMemoryItem])
 def get_memories(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
@@ -174,7 +176,7 @@ def get_memories(
     ]
 
 
-@router.post("/memory", response_model=schemas.ChatMemoryItem)
+@router.post("/memory", dependencies=[consents.require(consents.AI_CHAT)], response_model=schemas.ChatMemoryItem)
 def save_memory(
     memory: schemas.ChatMemoryCreate,
     current_user: models.User = Depends(auth.get_current_user),

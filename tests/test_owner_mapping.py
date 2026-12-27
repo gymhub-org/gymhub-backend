@@ -229,7 +229,7 @@ async def test_frequency_and_max_lifts_are_equal_after_folding_the_renames(clien
     from app import auth
 
     user = owner_db.query(models.User).filter_by(email="u1@t.com").one()
-    headers = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': user.email})}"}
+    headers = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': user.id})}"}
     fold = {e["legacy"]: e["name_en"] for e in MAPPING["exercises"]}
     changes_metric = {e["name_en"] for e in MAPPING["exercises"] if e["tracking_type"] != "weight_reps"}
     freq_before = {r["exercise_name"]: r["count"] for r in (await client.get("/analytics/frequency?days=3650", headers=headers)).json()}

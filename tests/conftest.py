@@ -6,12 +6,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-# Must be set before app.main is imported — main.py calls Base.metadata.create_all at module level
+# Must be set before app.main is imported: modules read the settings at import time
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing")
 os.environ.setdefault("TESTING", "true")
 os.environ.setdefault("HEALTH_TOKEN_ENCRYPTION_KEY", "kKfOPiVnQwK6Jqa2Z0jUq2uQ1vOe1m8m3mQ0tq2s5xk=")
 
+from app import consents  # noqa: E402
 from app.main import app  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app import auth, models  # noqa: E402
@@ -85,13 +86,20 @@ async def client(db):
     app.dependency_overrides.clear()
 
 
+def _accept_all(db, user):
+    """Consent to every purpose, so tests of the features do not repeat it (see test_consents.py)."""
+    for purpose in consents.CURRENT_VERSIONS:
+        consents.grant(db, user.id, purpose)
+
+
 @pytest.fixture
 async def auth_headers(client, db):
     # Authentication is Google-only; create the user directly and mint a JWT.
     user = models.User(email="user@test.com", name="Test User")
     db.add(user)
     db.commit()
-    token = auth.create_access_token(data={"sub": user.email})
+    _accept_all(db, user)
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -101,7 +109,8 @@ async def user_b_headers(client, db):
     user = models.User(email="user-b@test.com", name="Second User")
     db.add(user)
     db.commit()
-    token = auth.create_access_token(data={"sub": user.email})
+    _accept_all(db, user)
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -110,7 +119,8 @@ async def root_headers(client, db):
     user = models.User(email="root@test.com", name="Root User", is_root=1)
     db.add(user)
     db.commit()
-    token = auth.create_access_token(data={"sub": user.email})
+    _accept_all(db, user)
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 

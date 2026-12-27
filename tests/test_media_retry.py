@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app import main, models
+from app import migrate, models
 import app.exercise_media as exercise_media
 
 NOW = datetime(2026, 12, 23, 12, 0, 0)
@@ -31,7 +31,7 @@ def test_retry_window_is_14_days():
 
 
 def test_media_fetched_at_is_a_startup_migration():
-    assert ("exercises", "media_fetched_at", "TIMESTAMP") in main._COLUMN_MIGRATIONS
+    assert ("exercises", "media_fetched_at", "TIMESTAMP") in migrate._COLUMN_MIGRATIONS
 
 
 @pytest.mark.anyio

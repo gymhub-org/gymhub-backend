@@ -18,7 +18,10 @@ def test_reads_current_and_legacy_health_blocks(db, marker):
 
 
 def test_writes_the_health_block(db):
-    workout = models.Workout(title="Run", start_time=datetime(2026, 1, 1, 10), end_time=datetime(2026, 1, 1, 11))
+    user = models.User(email="run@test.com", calendar_health_metrics=True)
+    db.add(user)
+    db.commit()
+    workout = models.Workout(user_id=user.id, title="Run", start_time=datetime(2026, 1, 1, 10), end_time=datetime(2026, 1, 1, 11))
     health = models.HealthData(
         provider_log_id="log-1", calories=250, heart_rate_avg=130, duration_ms=2_400_000,
         activity_name="Running", azm_fat_burn=0, azm_cardio=0, azm_peak=0,

@@ -3,6 +3,7 @@ from typing import Optional
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
+import requests
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
@@ -12,6 +13,23 @@ from ..config import settings
 from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
+
+
+def revoke_grant(token: Optional[str]) -> bool:
+    """Revoke a Calendar token at Google, best effort: the caller forgets it whatever happens.
+
+    True when Google accepted it. It removes every grant of the Cloud project, Google Health included.
+    """
+    if not token:
+        return False
+    try:
+        response = requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
+        if not response.ok:
+            logger.warning("Google Calendar token revocation refused: HTTP %s", response.status_code)
+        return bool(response.ok)
+    except Exception as error:  # deliberate: never blocks disconnecting or deleting the account
+        logger.warning("Google Calendar token revocation failed: %s", type(error).__name__)
+        return False
 
 
 def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optional[Credentials]:
@@ -52,6 +70,10 @@ def build_workout_description(
     Shared by the write-back (``update_google_calendar_event``) and the rewrite tool
     (``app/services/calendar_rewrite.py``), so both always print the same text.
     """
+    if health_data and not db.query(models.User.calendar_health_metrics).filter(
+        models.User.id == workout.user_id
+    ).scalar():
+        health_data = None
     active_exercise_ids = [es.exercise_id for es in workout.exercise_sets if es.exercise_id]
     if active_exercise_ids:
         ex_map = {
@@ -157,6 +179,7 @@ def update_google_calendar_event(
                 calendarId=calendar_id, body=event_body
             ).execute()
             workout.google_event_id = event["id"]
+            workout.google_event_created = True
         return event["id"]
     except Exception as e:  # deliberate: the caller treats None as 'not synced'
         logger.error("Calendar sync error: %s", describe_error(e))

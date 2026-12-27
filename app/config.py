@@ -60,6 +60,19 @@ class Settings:
         # Emails always treated as root (exempt from the chat rate limit).
         self.ROOT_EMAILS: list[str] = _env_list("ROOT_EMAILS")
 
+    def chat_retention_days(self) -> Optional[int]:
+        """``CHAT_RETENTION_DAYS``, or None (keep everything) when unset.
+
+        Anything but a positive number raises: a typo must not delete data.
+        """
+        raw = os.getenv("CHAT_RETENTION_DAYS", "").strip()
+        if not raw:
+            return None
+        days = int(raw)
+        if days <= 0:
+            raise ValueError("CHAT_RETENTION_DAYS must be a positive number of days")
+        return days
+
     def health_config_problems(self) -> list[str]:
         """Return the env vars missing for the Google Health provider (empty when ready)."""
         if (os.getenv("HEALTH_PROVIDER") or "google").strip().lower() != "google":
@@ -83,7 +96,7 @@ class Settings:
 
     @property
     def HEALTH_TOKEN_ENCRYPTION_KEY(self) -> str:
-        """Fernet key encrypting health provider tokens at rest (empty when unset)."""
+        """Fernet key encrypting the Google Calendar and health tokens at rest (empty when unset)."""
         return os.getenv("HEALTH_TOKEN_ENCRYPTION_KEY", "").strip()
 
     @property

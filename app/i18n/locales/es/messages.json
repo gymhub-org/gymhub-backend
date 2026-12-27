@@ -63,5 +63,13 @@
   "HEALTH_CREATE_NONE": "No se encontraron actividades de salud nuevas.",
   "HEALTH_CREATE_PARTS": "Sincronización de actividades de salud: {parts}.",
   "HEALTH_CREATE_ADDED": "{n} actividad(es) añadida(s) al calendario",
-  "EXERCISES_MERGED": "Se unificaron {merged} ejercicios en '{standard_name}'. Se actualizaron {workouts} entrenamientos."
+  "EXERCISES_MERGED": "Se unificaron {merged} ejercicios en '{standard_name}'. Se actualizaron {workouts} entrenamientos.",
+  "GOOGLE_ACCOUNT_MISMATCH": "Esa no es la cuenta de Google con la que iniciaste sesión",
+  "CALENDAR_SCOPE_MISSING": "No se concedió todo el acceso a Google Calendar",
+  "CALENDAR_DISCONNECTED": "Google Calendar desconectado",
+  "ACCOUNT_DELETED": "Cuenta eliminada",
+  "CALENDAR_HEALTH_METRICS_ON": "Primero desactiva las métricas de salud en Calendar",
+  "GOOGLE_ACCOUNT_CONFLICT": "Ese correo pertenece a otra cuenta de GymHub",
+  "ALL_SESSIONS_CLOSED": "Sesión cerrada en todos los dispositivos",
+  "GOOGLE_EMAIL_NOT_VERIFIED": "Verifica tu correo en Google antes de iniciar sesión"
 }

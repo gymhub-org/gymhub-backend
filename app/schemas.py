@@ -4,7 +4,7 @@ from datetime import date as _date, datetime
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator, field_serializer
 
 from . import i18n
 from .set_model import FIELDS
@@ -401,6 +401,8 @@ class User(UserBase):
     height_cm: Optional[float] = Field(None, description="User's height in centimetres")
     locale: Optional[str] = Field(None, description="Chosen language (code of a supported locale, see GET /locales); null = not chosen yet")
 
+    calendar_health_metrics: bool = Field(False, description="Whether health values are written into Calendar events")
+
     model_config = ConfigDict(from_attributes=True)
 
 class LocaleInfo(BaseModel):
@@ -424,6 +426,26 @@ class UserLocaleUpdate(BaseModel):
 
 class UserLocale(BaseModel):
     locale: Optional[str] = None
+
+class ConsentState(BaseModel):
+    """One purpose in ``GET /users/me/consents``; times are UTC."""
+    purpose: str
+    current_version: str
+    granted: bool = Field(..., description="True only for the current version of the text")
+    granted_version: Optional[str]
+    granted_at: Optional[datetime]
+    withdrawn_at: Optional[datetime]
+
+    @field_serializer("granted_at", "withdrawn_at")
+    def _utc(self, value: Optional[datetime]) -> Optional[str]:
+        return value.isoformat() + "Z" if value else None
+
+class ConsentList(BaseModel):
+    consents: list[ConsentState]
+
+class ConsentGrant(BaseModel):
+    """Body of ``PUT /users/me/consents/{purpose}``."""
+    version: str = Field(..., max_length=32, description="Version of the text the user accepted")
 
 # Auth Schemas
 class Token(BaseModel):
@@ -697,6 +719,53 @@ class MessageOut(BaseModel):
     message: str
     code: Optional[str] = None
     params: Optional[Dict[str, Any]] = None
+
+
+class Disconnected(MessageOut):
+    revoked_at_google: bool = Field(..., description="False: the access still shows in the Google account")
+
+
+class DeletedHealthData(BaseModel):
+    sleep_logs: int
+    daily_health: int
+    workout_health_data: int
+
+
+class HealthDisconnected(Disconnected):
+    deleted: DeletedHealthData = Field(..., description="Rows removed; all zero when the data was kept")
+
+
+class AccountDeletion(BaseModel):
+    confirm: Literal["DELETE"] = Field(..., description="Has to be exactly DELETE")
+    delete_calendar_events: bool = Field(False, description="Also delete the Calendar events GymHub created")
+
+
+class DeletedCalendarEvents(BaseModel):
+    deleted: int
+    not_deleted: int = Field(..., description="Asked for but not done; they stay in the calendar")
+
+
+class AccountDeleted(MessageOut):
+    calendar_events: DeletedCalendarEvents
+
+
+class CalendarHealthSetting(BaseModel):
+    calendar_health_metrics: bool
+
+
+class CalendarHealthCleanupRequest(BaseModel):
+    dry_run: bool = True
+    limit: int = Field(50, ge=1, le=100, description="Events checked in this call")
+    after: Optional[str] = Field(None, description="next_cursor of the previous call")
+
+
+class CalendarHealthCleanup(BaseModel):
+    dry_run: bool
+    checked: int
+    found: int = Field(..., description="Events with a health block")
+    cleaned: int
+    failed: int
+    next_cursor: Optional[str] = None
 
 
 class CalendarCreated(BaseModel):

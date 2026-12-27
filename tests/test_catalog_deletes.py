@@ -19,7 +19,7 @@ def _make_user(db, email):
 
 
 def _headers(user):
-    token = auth.create_access_token(data={"sub": user.email})
+    token = auth.create_access_token(data={"sub": user.id})
     return {"Authorization": f"Bearer {token}"}
 
 

@@ -37,7 +37,7 @@ Still open:
 - [ ] DB-level rename in a migration (the API already maps them): table `fitbit_data`
       and model `HealthData` (table `fitbit_data`), relationship `Workout.fitbit_data`, columns
       `fitbit_data.fitbit_log_id` and `sleep_logs.fitbit_log_id`, `user_tokens.fitbit_id` /
-      `fitbit_access_token` / `fitbit_refresh_token`, and the `fitbit_legacy` provider value.
+      `fitbit_access_token` / `fitbit_refresh_token` (cleared and unread since revision 0007: drop them in a later release), and the `fitbit_legacy` provider value.
 
 ## Open decisions
 

@@ -299,7 +299,8 @@ async def test_golden_analytics_and_sets_are_identical_before_and_after_the_impo
     async def snapshot():
         out = {}
         for email in ("u1@t.com", "u2@t.com"):
-            headers = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': email})}"}
+            user_id = owner.query(models.User.id).filter(models.User.email == email).scalar()
+            headers = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': user_id})}"}
             for path in ("summary", "muscle-balance", "max-lifts", "frequency", "volume-trend"):
                 response = await client.get(f"/analytics/{path}", headers=headers)
                 assert response.status_code == 200, path

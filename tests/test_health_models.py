@@ -4,7 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import create_engine, text
 
-from app import main, models
+from app import migrate, models
 from app import crypto
 
 
@@ -96,8 +96,8 @@ def test_migration_adds_columns_and_backfills_legacy_rows():
         conn.execute(text("INSERT INTO daily_health VALUES ('h1')"))
         conn.commit()
 
-        main.apply_health_migrations(conn)
-        main.apply_health_migrations(conn)  # idempotent
+        migrate.apply_health_migrations(conn)
+        migrate.apply_health_migrations(conn)  # idempotent
 
         assert conn.execute(text("SELECT provider, external_id FROM sleep_logs")).one() == (
             "fitbit_legacy",

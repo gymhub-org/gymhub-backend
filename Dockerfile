@@ -17,6 +17,7 @@ RUN pip install -r requirements.txt && pip uninstall -y pip
 
 # Application code stays owned by root: the runtime user can read it, not modify it.
 COPY app/ app/
+COPY alembic.ini .
 
 # Build info reported by GET /health (set by release.yml).
 ARG APP_VERSION=dev
@@ -31,6 +32,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
 
-# Two worker processes by default (WEB_CONCURRENCY overrides): handlers are sync and run in a thread pool,
-# so a second process also uses a second core. The startup migrations are serialized by an advisory lock.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips=*"]
+# The database is migrated once, before any worker starts (the container does not start if that fails).
+# Then two worker processes by default (WEB_CONCURRENCY overrides): handlers are sync and run in a thread
+# pool, so a second process also uses a second core.
+CMD ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips=*"]

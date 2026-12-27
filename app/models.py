@@ -1,6 +1,6 @@
 
-from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, text
-from sqlalchemy.orm import column_property, relationship
+from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, false, text
+from sqlalchemy.orm import column_property, relationship, deferred
 import uuid
 from . import clock
 from .crypto import EncryptedString
@@ -18,11 +18,17 @@ class User(Base):
     __tablename__ = "users"
     id = Column(String, primary_key=True, default=generate_uuid) # UUID as primary key
     email = Column(String, unique=True, index=True, nullable=False)
+    # Google's stable account id (``sub``): the email can change or be reassigned. NULL until linked.
+    google_sub = Column(String, unique=True, index=True, nullable=True)
     name = Column(String, nullable=True)
     picture_url = Column(String, nullable=True)
     is_root = Column(Integer, default=0) # 0 for regular user, 1 for root/admin
     height_cm = Column(Float, nullable=True)
     locale = Column(String, nullable=True)  # 'es' | 'en' | ...; NULL = not chosen yet
+    # Carried by the tokens; raising it ends every session of the user.
+    session_version = Column(Integer, nullable=False, default=0, server_default="0")
+    # Whether health values may be written into Calendar events, which are often shared. Off by default.
+    calendar_health_metrics = Column(Boolean, nullable=False, default=False, server_default=false())
 
     tokens = relationship("UserTokens", back_populates="user", uselist=False, cascade="all, delete-orphan")
     workouts = relationship("Workout", back_populates="user", cascade="all, delete-orphan")
@@ -37,12 +43,14 @@ class UserTokens(Base):
     selected_calendar_id = Column(String, nullable=True) # Google Calendar ID for syncing
 
     google_id = Column(String, nullable=True)
-    google_access_token = Column(String, nullable=True)
-    google_refresh_token = Column(String, nullable=True)
+    # Google Calendar tokens, encrypted at rest (older plain rows: ``app/token_migration.py``).
+    google_access_token = Column(EncryptedString, nullable=True)
+    google_refresh_token = Column(EncryptedString, nullable=True)
     
     fitbit_id = Column(String, nullable=True)
-    fitbit_access_token = Column(String, nullable=True)
-    fitbit_refresh_token = Column(String, nullable=True)
+    # Unused and cleared (revision 0007). Deferred, so no query selects them; drop them in a later release.
+    fitbit_access_token = deferred(Column(String, nullable=True))
+    fitbit_refresh_token = deferred(Column(String, nullable=True))
 
     # Provider-neutral health credentials (Google Health). Tokens are encrypted at rest.
     health_user_id = Column(String, nullable=True)
@@ -67,6 +75,8 @@ class Workout(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=False)
     google_event_id = Column(String, nullable=True) # ID of the corresponding Google Calendar event
+    # True only when GymHub inserted that event: only those may be deleted with the account.
+    google_event_created = Column(Boolean, nullable=False, default=False, server_default=false())
     title = Column(String, nullable=False)
 
     user = relationship("User", back_populates="workouts")
@@ -234,6 +244,18 @@ class ExerciseRequest(Base):
     requested_by = relationship("User", foreign_keys=[requested_by_id])
     reviewed_by = relationship("User", foreign_keys=[reviewed_by_id])
     muscle = relationship("Muscle", foreign_keys=[muscle_id])
+
+
+class UserConsent(Base):
+    """One grant of consent to a purpose; withdrawing it dates the row instead of deleting it."""
+    __tablename__ = "user_consents"
+    id = Column(String, primary_key=True, default=generate_uuid)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    purpose = Column(String, nullable=False)
+    version = Column(String, nullable=False)  # version of the text the user accepted
+    granted_at = Column(DateTime, nullable=False, default=clock.utcnow)
+    withdrawn_at = Column(DateTime, nullable=True)
+    __table_args__ = (Index("ix_user_consents_user_purpose", "user_id", "purpose"),)
 
 
 class WeightLog(Base):

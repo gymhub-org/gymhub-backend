@@ -63,5 +63,13 @@
   "HEALTH_CREATE_NONE": "No new health activities found.",
   "HEALTH_CREATE_PARTS": "Health activity sync: {parts}.",
   "HEALTH_CREATE_ADDED": "{n} activity(ies) added to the calendar",
-  "EXERCISES_MERGED": "Successfully merged {merged} exercises into '{standard_name}'. Updated {workouts} workouts."
+  "EXERCISES_MERGED": "Successfully merged {merged} exercises into '{standard_name}'. Updated {workouts} workouts.",
+  "GOOGLE_ACCOUNT_MISMATCH": "That is not the Google account you signed in with",
+  "CALENDAR_SCOPE_MISSING": "Google Calendar access was not fully granted",
+  "CALENDAR_DISCONNECTED": "Google Calendar disconnected",
+  "ACCOUNT_DELETED": "Account deleted",
+  "CALENDAR_HEALTH_METRICS_ON": "Turn off health metrics in Calendar first",
+  "GOOGLE_ACCOUNT_CONFLICT": "This email belongs to another GymHub account",
+  "ALL_SESSIONS_CLOSED": "Signed out of every device",
+  "GOOGLE_EMAIL_NOT_VERIFIED": "Verify your email in Google before signing in"
 }

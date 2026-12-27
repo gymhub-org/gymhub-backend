@@ -304,7 +304,7 @@ async def test_first_login_stores_the_supported_google_locale(client, db, claims
 async def test_a_later_login_never_overwrites_the_chosen_locale(client, db):
     await _google_login(client, "again@test.com", locale="es")
     user = db.query(models.User).filter(models.User.email == "again@test.com").one()
-    token = {"Authorization": "Bearer " + auth.create_access_token(data={"sub": user.email})}
+    token = {"Authorization": "Bearer " + auth.create_access_token(data={"sub": user.id})}
     await client.put("/users/me/locale", json={"locale": "en"}, headers=token)
 
     await _google_login(client, "again@test.com", locale="es")

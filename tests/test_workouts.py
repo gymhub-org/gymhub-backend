@@ -240,7 +240,7 @@ async def test_update_workout_wrong_user(client, auth_headers, db):
     user2 = models.User(email="user2@test.com", name="User 2")
     db.add(user2)
     db.commit()
-    headers2 = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': user2.email})}"}
+    headers2 = {"Authorization": f"Bearer {auth.create_access_token(data={'sub': user2.id})}"}
 
     resp = await client.put(
         f"/workouts/{workout_id}",
