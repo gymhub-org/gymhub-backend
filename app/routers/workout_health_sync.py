@@ -317,13 +317,18 @@ def sync_health_bulk(
     responses=_SYNC_ERROR_RESPONSES,
 )
 def sync_health_create_missing(
+    selection: Optional[schemas.HealthCreateMissingRequest] = None,
     days: Optional[int] = None,
     x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
     locale: Optional[str] = Depends(stated_locale),
 ):
-    """Fetch recent health provider activities and create workouts for any without a DB match."""
+    """Fetch recent health provider activities and create workouts for any without a DB match.
+
+    With ``external_ids`` only those are created, looked for in the window ``health-pending`` lists.
+    """
+    chosen = selection.external_ids if selection else None
     correlation_id = canonical_correlation_id(x_correlation_id)
     route = "sync_health_create_missing"
     started_at = time.monotonic()
@@ -338,6 +343,7 @@ def sync_health_create_missing(
         result = schemas.HealthCreateMissingResponse(
             outcome=schemas.SyncOutcome.SKIPPED,
             correlation_id=correlation_id,
+            skipped_ids=list(dict.fromkeys(chosen or [])),
         )
         _sync_log(
             "health_sync.completed",
@@ -351,8 +357,8 @@ def sync_health_create_missing(
         return result
 
     processing_failures = []
-    cutoff = _health_sync_cutoff(db, current_user.id, days)
     effective_days = days if days is not None else 30
+    cutoff = _health_sync_cutoff(db, current_user.id, days if chosen is None else effective_days)
     try:
         pending = _collect_pending_health_activities(
             db,
@@ -376,6 +382,12 @@ def sync_health_create_missing(
             started_at,
             type(error).__name__,
         )
+
+    skipped_ids: list[str] = []
+    if chosen is not None:
+        pending_ids = {activity.external_id for activity in pending}
+        skipped_ids = [external_id for external_id in dict.fromkeys(chosen) if external_id not in pending_ids]
+        pending = [activity for activity in pending if activity.external_id in set(chosen)]
 
     try:
         created_activities = create_missing_workouts(db, current_user.id, provider, pending)
@@ -412,6 +424,7 @@ def sync_health_create_missing(
         outcome=outcome,
         correlation_id=correlation_id,
         issues=issues,
+        skipped_ids=skipped_ids,
         **messages.health_create_summary(locale, len(prepared), failed),
     )
     _sync_log(
