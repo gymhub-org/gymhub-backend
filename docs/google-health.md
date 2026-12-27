@@ -50,6 +50,13 @@ must reconnect (details in [environment.md](environment.md#token-encryption-key)
 and `external_id` is backfilled from `fitbit_log_id`. The old `fitbit_*` token columns are kept
 until the deploy window is over; dropping them is a later change.
 
+## Disconnecting
+
+The Health client and the login/Calendar client share one Google Cloud project, and revoking any token
+removes every grant of that project. So `DELETE /auth/health` revokes only without a connected Calendar,
+and `DELETE /auth/calendar` only without a connected Health. Both answer `revoked_at_google`; when it is
+false the user can remove the access in their Google account permissions.
+
 ## Behaviour worth knowing
 
 - **Reconnect.** Legacy tokens cannot be migrated. `GET /auth/health/status` reports

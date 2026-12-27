@@ -719,6 +719,10 @@ class MessageOut(BaseModel):
     params: Optional[Dict[str, Any]] = None
 
 
+class Disconnected(MessageOut):
+    revoked_at_google: bool = Field(..., description="False: the access still shows in the Google account")
+
+
 class CalendarCreated(BaseModel):
     id: str
     summary: str
