@@ -33,6 +33,7 @@ tests/      pytest suite
 - **Analytics** count no future workout (planned ones are not history); the estimate for legacy sets lives in `set_metrics.legacy_volume`.
 - **Empty workouts** (decided) — a workout without a title or without sets is accepted, kept and shown; nothing deletes or rejects it for being empty. It adds nothing to volume, and one with neither sets nor a health activity is left out of the duration average and chart (`analytics/content.py`). A sync does not give an untitled workout a title.
 - **Duplicate kickback** (revision `0010`, data only) — "Patada de gluteos" is folded into the library's "Glute Kickback", keeping its names as aliases; it changes nothing if the duplicate has any set.
+- **Turkish i** — `catalog.normalize` folds `ı` and `İ` to `i`; revision `0011` recomputes the stored names that had `ı`. The Turkish texts are machine translated and still unreviewed.
 - **`consents.py`** — consent per purpose (`user_consents`, revision `0002`), `require(purpose)` route dependency; endpoints under `/users/me/consents` (see `docs/consents.md`).
 - **`log_safety.py`** — `describe_error` (type, stage, code and status of an exception, never its message) and `RedactExceptionMessages`, the filter `main.py` installs so unhandled-error tracebacks carry no messages. No log line carries emails, titles, exercise names or health values.
 - **`sync_diagnostics.py`** — `canonical_correlation_id`, used by the health sync routes and the Calendar sync route.
