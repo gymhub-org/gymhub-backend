@@ -69,11 +69,6 @@ def muscles_from_title(db: Session, title: str) -> Optional[Set[str]]:
     return muscles or None
 
 
-def is_leg_day(title: str) -> bool:
-    """Whether the event title names the legs group (such events are imported without a tag)."""
-    return any(is_leg_group(word) for word in catalog.normalize(title or "").split())
-
-
 def has_workout_format(db: Session, description: str) -> bool:
     """Whether an untagged event description looks like a workout: it has a `` - `` and names a muscle.
 
