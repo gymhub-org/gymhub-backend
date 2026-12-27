@@ -117,3 +117,41 @@ def test_the_migration_links_the_accounts_that_recorded_a_google_id(tmp_path):
     with engine.connect() as conn:
         linked = dict(conn.execute(text("SELECT id, google_sub FROM users")).all())
     assert linked == {"a": "g-a", "b": None, "c": None, "d": None}
+
+
+@pytest.mark.anyio
+async def test_an_unverified_new_email_is_not_copied(client, db):
+    _user(db, google_sub="g-1")
+
+    resp = await _sign_in(client, email="someone-else@test.com", verified=False)
+
+    assert resp.status_code == 200 and resp.json()["user"]["email"] == "user@test.com"
+    db.expire_all()
+    assert db.query(models.User).one().email == "user@test.com"
+
+
+@pytest.mark.anyio
+async def test_a_new_account_is_root_only_with_a_verified_email(client, db, monkeypatch):
+    monkeypatch.setenv("ROOT_EMAILS", "boss@test.com")
+
+    resp = await _sign_in(client, email="boss@test.com", sub="g-boss")
+
+    assert resp.status_code == 200 and resp.json()["user"]["is_root"] == 1
+
+
+@pytest.mark.anyio
+async def test_an_unverified_root_email_gets_no_account(client, db, monkeypatch):
+    # Root routes also trust the address itself (ROOT_EMAILS), so is_root=0 alone would not be enough.
+    monkeypatch.setenv("ROOT_EMAILS", "boss@test.com")
+
+    resp = await _sign_in(client, email="boss@test.com", sub="g-fake", verified=False)
+
+    assert resp.status_code == 403 and resp.json()["code"] == "GOOGLE_EMAIL_NOT_VERIFIED"
+    assert db.query(models.User).count() == 0
+
+
+@pytest.mark.anyio
+async def test_an_unverified_new_account_is_not_root(client, db):
+    resp = await _sign_in(client, verified=False)
+
+    assert resp.status_code == 200 and resp.json()["user"]["is_root"] == 0

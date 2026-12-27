@@ -112,7 +112,10 @@ def _find_or_link_user(db: Session, google_sub: str, email: str, email_verified:
 
 
 def _refresh_profile(db: Session, user: models.User, email: str, name: str, picture: str) -> None:
-    """Bring over what changed in Google; an email another user holds is left as it was."""
+    """Bring over what changed in Google; an email another user holds is left as it was.
+
+    The caller passes a new email only when Google verified it.
+    """
     if email != user.email and not db.query(models.User.id).filter(models.User.email == email).first():
         user.email = email
     user.name = name or user.name
@@ -133,10 +136,13 @@ def google_auth(
     picture = id_info.get("picture", "")
     google_id = id_info["sub"]
 
-    user = _find_or_link_user(db, google_id, email, id_info.get("email_verified") is True)
+    email_verified = id_info.get("email_verified") is True
+    user = _find_or_link_user(db, google_id, email, email_verified)
     if not user:
-        root_emails = settings.root_emails()
-        is_root = 1 if email in root_emails else 0
+        is_root = 1 if email in settings.root_emails() else 0
+        # Root routes also trust the address itself, so an unproven root address gets no account at all.
+        if is_root and not email_verified:
+            raise messages.CodedHTTPException(403, "GOOGLE_EMAIL_NOT_VERIFIED")
         user = models.User(
             email=email,
             google_sub=google_id,
@@ -149,7 +155,7 @@ def google_auth(
         db.add(user)
         db.flush()
     else:
-        _refresh_profile(db, user, email, name, picture)
+        _refresh_profile(db, user, email if email_verified else user.email, name, picture)
 
     user_tokens = (
         db.query(models.UserTokens).filter(models.UserTokens.user_id == user.id).first()
