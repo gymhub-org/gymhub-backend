@@ -176,22 +176,31 @@ def connect_calendar(
     return _build_user_schema(current_user, user_tokens)
 
 
-@router.delete("/calendar", response_model=schemas.MessageOut)
+@router.delete("/calendar", response_model=schemas.Disconnected)
 def disconnect_calendar(
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(database.get_db),
     locale: Optional[str] = Depends(stated_locale),
 ):
-    """Revoke and forget the Calendar tokens, calendar choice and sync position. Events are left alone."""
+    """Forget the Calendar tokens, calendar choice and sync position. Events are left alone.
+
+    The grant is revoked at Google only without a connected Google Health: revoking any token removes
+    every grant of the Google Cloud project, which both OAuth clients belong to.
+    """
     user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
+    revoked = False
     if user_tokens:
-        google_calendar.revoke_grant(user_tokens.google_refresh_token or user_tokens.google_access_token)
+        token = user_tokens.google_refresh_token or user_tokens.google_access_token
+        health_connected = user_tokens.health_refresh_token or user_tokens.health_access_token
+        if not health_connected:
+            revoked = google_calendar.revoke_grant(token)
         user_tokens.google_access_token = None
         user_tokens.google_refresh_token = None
         user_tokens.selected_calendar_id = None
         user_tokens.google_calendar_sync_token = None
         db.commit()
-    return messages.message_fields("CALENDAR_DISCONNECTED", locale, "Google Calendar disconnected")
+    message = messages.message_fields("CALENDAR_DISCONNECTED", locale, "Google Calendar disconnected")
+    return {**message, "revoked_at_google": revoked}
 
 
 @router.post("/refresh", response_model=schemas.Token)
