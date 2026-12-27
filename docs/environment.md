@@ -11,7 +11,7 @@ Copy `.env.example` to `.env`. All env access is centralized in `app/config.py`:
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth + Calendar |
 | `HEALTH_PROVIDER` | Optional. Health data backend; `google` is the default and the only registered provider. Read on every request by `app.health.get_health_provider`; an unknown value raises `UnknownHealthProviderError` |
 | `GOOGLE_HEALTH_CLIENT_ID` / `GOOGLE_HEALTH_CLIENT_SECRET` | OAuth client "GymHub Health" (same Google Cloud project, separate from the login/Calendar client). Used by the `google` health provider. Redirect URI: `{BACKEND_URL}/auth/health/callback` |
-| `HEALTH_TOKEN_ENCRYPTION_KEY` | Fernet key that encrypts health provider tokens at rest (`user_tokens.health_access_token` / `health_refresh_token`). Required once a health provider stores tokens; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Losing it forces users to reconnect |
+| `HEALTH_TOKEN_ENCRYPTION_KEY` | **Required: the app refuses to start without a valid Fernet key** (like `SECRET_KEY`). Encrypts the Google Calendar tokens (`user_tokens.google_access_token` / `google_refresh_token`) and the Google Health tokens (`health_access_token` / `health_refresh_token`) at rest. See [Token encryption key](#token-encryption-key) |
 | `ENVIRONMENT` | `production` turns on `Secure` refresh cookies (`SameSite=None`) and **hides** `/docs`, `/redoc` and `/openapi.json` (they return 404). Any other value (default `development`) keeps them |
 | `FRONTEND_URL` | CORS origin (default `http://localhost:5173`) |
 | `BACKEND_URL` | Public URL of this backend, used to build the Google Health OAuth callback (default `http://localhost:8000`). `BACKEND_HOST` is **deprecated**: it is still read as a fallback when `BACKEND_URL` is unset |
@@ -34,3 +34,26 @@ them — no error, just a placeholder message in the UI).
 
 Related variables of the other services are documented in their own repositories
 (`gymhub-ai`, `gymhub-frontend`).
+
+## Token encryption key
+
+Generate `HEALTH_TOKEN_ENCRYPTION_KEY` once and keep it stable:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+- **Name.** It dates from when only the health tokens were encrypted. It is kept on purpose: the
+  variable already exists where Google Health is configured, and renaming a live secret risks losing
+  the tokens for no functional gain.
+- **Missing or invalid key.** Every sign-in stores a Google token and tokens are never written in plain
+  text, so the app and `python -m app.migrate` stop at startup, before they touch the database.
+- **Lost or changed key.** The app starts and logs how many Calendar tokens it cannot decrypt. Those
+  tokens read as missing, so sign-in keeps working and the user has to reconnect. The stored values are
+  left alone: restoring the old key recovers every token that was not replaced meanwhile.
+- **Rows from older versions.** Plain Calendar tokens are encrypted by `python -m app.migrate`
+  (`app/token_migration.py`). A token stored by an old container after that reads as missing until the
+  next start encrypts it.
+- **Rolling back** to a version without Calendar encryption: that version cannot read the encrypted
+  tokens. First run `python -m app.token_migration decrypt` in the new container, then switch images. A
+  restart of the new version encrypts them again.

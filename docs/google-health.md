@@ -36,12 +36,15 @@ Generate the key with:
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-The backend logs an error at startup when `HEALTH_PROVIDER=google` and any of the three secrets is
-missing. Changing the key makes stored tokens unreadable: users must reconnect.
+The backend logs an error at startup when `HEALTH_PROVIDER=google` and the client id or secret is
+missing. Without a valid encryption key it does not start at all, whatever the provider, because the
+key also protects the Google Calendar tokens. Changing the key makes stored tokens unreadable: users
+must reconnect (details in [environment.md](environment.md#token-encryption-key)).
 
 ## Database
 
-The additive migration in `app/main.py` (`apply_health_migrations`) runs on every start. It adds the
+`python -m app.migrate` runs the additive migration (`apply_health_migrations`, see
+[migrations.md](migrations.md)). It adds the
 `health_*` columns to `user_tokens`, and `provider` / `external_id` to `sleep_logs`,
 `daily_health` (provider only) and `fitbit_data`. Existing rows become `provider='fitbit_legacy'`
 and `external_id` is backfilled from `fitbit_log_id`. The old `fitbit_*` token columns are kept

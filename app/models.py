@@ -37,8 +37,9 @@ class UserTokens(Base):
     selected_calendar_id = Column(String, nullable=True) # Google Calendar ID for syncing
 
     google_id = Column(String, nullable=True)
-    google_access_token = Column(String, nullable=True)
-    google_refresh_token = Column(String, nullable=True)
+    # Google Calendar tokens, encrypted at rest (older plain rows: ``app/token_migration.py``).
+    google_access_token = Column(EncryptedString, nullable=True)
+    google_refresh_token = Column(EncryptedString, nullable=True)
     
     fitbit_id = Column(String, nullable=True)
     fitbit_access_token = Column(String, nullable=True)

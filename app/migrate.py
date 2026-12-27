@@ -22,7 +22,7 @@ from sqlalchemy import inspect, text  # noqa: E402
 from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from . import catalog, startup_lock  # noqa: E402
+from . import catalog, crypto, startup_lock, token_migration  # noqa: E402
 from .database import engine  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -162,6 +162,7 @@ def _backfill_approved_requests(conn) -> None:
 
 def migrate(target=engine) -> None:
     """Adopt an existing database, apply the revisions and run the idempotent data steps."""
+    crypto.require_key()  # before touching the database
     lock = startup_lock.acquire(target)  # two containers of a rolling deploy never overlap
     try:
         with target.connect() as conn:
@@ -171,6 +172,7 @@ def migrate(target=engine) -> None:
                 logger.info("Existing database without a version: adding its missing columns")
                 _adopt_legacy_columns(conn)
             upgrade_schema(conn)
+            token_migration.encrypt_calendar_tokens(conn)
             _backfill_approved_requests(conn)
         with Session(target) as db:
             catalog.seed_muscles(db)

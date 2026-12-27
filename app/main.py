@@ -17,12 +17,16 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 from slowapi.middleware import SlowAPIMiddleware  # noqa: E402
 from slowapi.util import get_remote_address  # noqa: E402
 from .config import settings  # noqa: E402
+from . import crypto  # noqa: E402
 from . import messages  # noqa: E402
 from . import catalog  # noqa: E402, F401  (registers the catalog tables and insert hooks)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Every sign-in stores OAuth tokens, and they are never stored in plain text: without a usable key, stop here.
+crypto.require_key()
 
 if _missing_health_env := settings.health_config_problems():
     logger.error("Google Health is the health provider but these variables are not set: %s", ", ".join(_missing_health_env))
