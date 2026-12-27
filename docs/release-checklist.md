@@ -58,17 +58,11 @@ stored Fitbit tokens (107) and they cannot be restored.
 7. **Rewrite past Calendar events (113).** Follow [`calendar-rewrite.md`](calendar-rewrite.md). It protects
    the events with a backup, a dry run and checks on every write.
 
-The neck exercises of the library (issue 116) also need a run of `scripts/import_catalog.py` after
-deploying: dry run first, review, then `--apply`. The image has no `scripts/` folder, so copy it in:
+The neck exercises of the library (issue 116) need no manual step: revision `0012` adds them when the new
+version starts. Check they arrived; expect `5`:
 
 ```bash
-docker cp scripts "$CONTAINER":/tmp/gymhub-scripts
+psql "$PRODUCTION_URL" -Atc "SELECT COUNT(*) FROM exercises e JOIN muscles m ON m.id = e.muscle_id WHERE m.slug = 'neck' AND e.source = 'free-exercise-db'"
 ```
 
-```bash
-docker exec -e PYTHONPATH=/app "$CONTAINER" python /tmp/gymhub-scripts/import_catalog.py --report /tmp/import-dry-run.json
-```
-
-```bash
-docker exec -e PYTHONPATH=/app "$CONTAINER" python /tmp/gymhub-scripts/import_catalog.py --apply --report /tmp/import-applied.json
-```
+A lower number means an exercise of that name already existed; the start-up log names the library entry.
