@@ -21,9 +21,13 @@ from . import crypto  # noqa: E402
 from . import messages  # noqa: E402
 from . import catalog  # noqa: E402, F401  (registers the catalog tables and insert hooks)
 from .routers import analytics, assistant, auth_health, auth_routes, exercise_requests, exercises, feedback, health_metrics, locales, users, weight, workout_health_sync, workouts  # noqa: E402
+from .log_safety import RedactExceptionMessages  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+# Unhandled errors are logged here and again by uvicorn; neither may repeat an exception message.
+for _name in (__name__, "uvicorn.error"):
+    logging.getLogger(_name).addFilter(RedactExceptionMessages())
 
 # Every sign-in stores OAuth tokens, and they are never stored in plain text: without a usable key, stop here.
 crypto.require_key()

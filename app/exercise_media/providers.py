@@ -5,6 +5,7 @@ from typing import List, Optional, Tuple
 import httpx
 
 from ..config import settings
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ async def fetch_youtube_videos(name: str, muscle: Optional[str] = None) -> Tuple
                 if len(ids) >= 2:
                     break
         except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-            logger.warning("YouTube fetch failed for '%s': %s", query, e)
+            logger.warning("YouTube fetch failed: %s", describe_error(e))
     return (base + ids[0] if ids else None, base + ids[1] if len(ids) > 1 else None)
 
 
@@ -60,12 +61,12 @@ async def fetch_pexels_image(name: str, muscle: Optional[str] = None) -> Optiona
                 )
             data = r.json()
             if r.status_code != 200:
-                logger.warning("Pexels API error %d: %s", r.status_code, data)
+                logger.warning("Pexels API error %d", r.status_code)
                 continue
             photos = data.get("photos", [])
-            logger.info("Pexels query=%r → %d results", query, len(photos))
+            logger.info("Pexels search returned %d results", len(photos))
             if photos:
                 return photos[0]["src"]["medium"]
         except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request
-            logger.warning("Pexels fetch failed for '%s': %s", query, e)
+            logger.warning("Pexels fetch failed: %s", describe_error(e))
     return None

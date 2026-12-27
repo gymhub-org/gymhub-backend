@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import catalog, models, set_notation
 from ..set_values import normalize_set_value_piece
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -49,16 +50,14 @@ def resolve_set_rows(
                 resolution = catalog.Resolution(catalog.MATCHED, within[0], tuple(within))
         if resolution.status == catalog.UNKNOWN and muscle_obj is None:
             logger.warning(
-                "Sync: exercise '%s' is unknown and its muscle '%s' is ambiguous, skipping the line",
-                ps["exercise_name"],
+                "Sync: unknown exercise and ambiguous muscle (%s), skipping the line",
                 ", ".join(ps["muscle_candidates"]),
             )
             result.skipped += 1
             continue
         if resolution.status == catalog.AMBIGUOUS:
             logger.warning(
-                "Sync: exercise '%s' matches %s exercises, skipping the line",
-                ps["exercise_name"],
+                "Sync: an exercise name matches %s exercises, skipping the line",
                 len(resolution.candidates),
             )
             result.skipped += 1
@@ -68,7 +67,7 @@ def resolve_set_rows(
             # Unknown name: never an active exercise. The sets go to the shared pending
             # exercise of that text, so none is lost and root can approve or merge it.
             exercise_obj = catalog.get_or_create_pending(db, ps["exercise_name"], muscle_obj.id)
-            logger.info("Sync: '%s' is pending under muscle '%s'", exercise_obj.name, muscle_obj.name)
+            logger.info("Sync: exercise %s is pending under muscle %s", exercise_obj.id, muscle_obj.id)
 
         if ps.get("tokens"):
             # New notation: the exercise is known now, so its tracking type gives the tokens
@@ -77,10 +76,10 @@ def resolve_set_rows(
                 interpreted = set_notation.interpret(ps["tokens"], exercise_obj.tracking_type)
             except ValueError as err:
                 logger.warning(
-                    "Calendar sync: %s for exercise '%s' (%s)",
-                    err,
-                    ps["exercise_name"],
+                    "Calendar sync: a token does not fit exercise %s (%s), skipping the line: %s",
+                    exercise_obj.id,
                     exercise_obj.tracking_type,
+                    describe_error(err),
                 )
                 result.skipped += 1
                 continue
@@ -99,9 +98,8 @@ def resolve_set_rows(
         single_value = normalize_set_value_piece(ps["value"])
         if single_value is None:
             logger.warning(
-                "Calendar sync: ignoring non-numeric value %r for exercise '%s'",
-                ps["value"],
-                ps["exercise_name"],
+                "Calendar sync: ignoring non-numeric value for exercise %s",
+                exercise_obj.id,
             )
             result.skipped += 1
             continue

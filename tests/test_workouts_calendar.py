@@ -439,64 +439,6 @@ async def test_list_calendars_creds_fail(client, auth_headers, db):
 
 
 # ---------------------------------------------------------------------------
-# test-parse route (lines 464-516)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_test_parse_with_gymhub_events(client, auth_headers, db, sample_exercise):
-    user = _get_user(db)
-    _add_tokens(db, user.id)
-
-    mock_svc = MagicMock()
-    mock_svc.events().list().execute.return_value = {
-        "items": [
-            {
-                "id": "ev-001",
-                "summary": "Pecho",
-                "start": {"dateTime": "2026-05-01T10:00:00Z"},
-                "description": "[GymHub]\nPecho - Press banca 80kg",
-            },
-            {
-                "id": "ev-002",
-                "summary": "Random note",
-                "start": {"dateTime": "2026-05-02T10:00:00Z"},
-                "description": "Just a note without gym format",
-            },
-        ]
-    }
-
-    with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
-    ):
-        resp = await client.get("/workouts/test-parse", headers=auth_headers)
-
-    assert resp.status_code == 200
-    data = resp.json()
-    assert len(data) == 1  # only the GymHub-tagged event is returned
-    assert data[0]["id"] == "ev-001"
-
-
-@pytest.mark.anyio
-async def test_test_parse_no_gymhub_events(client, auth_headers, db):
-    user = _get_user(db)
-    _add_tokens(db, user.id)
-
-    mock_svc = MagicMock()
-    mock_svc.events().list().execute.return_value = {"items": []}
-
-    with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
-    ):
-        resp = await client.get("/workouts/test-parse", headers=auth_headers)
-
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-
-# ---------------------------------------------------------------------------
 # update_workout — run activity with pre-existing cardio exercise (lines 369-392)
 # ---------------------------------------------------------------------------
 
@@ -847,7 +789,7 @@ async def test_sync_all_gymhub_event_creates_workout(client, auth_headers, db):
     with (
         patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
         patch("app.calendar_sync.service.build", return_value=mock_svc),
-        patch("app.routers.workouts.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
+        patch("app.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
     ):
         resp = await client.post("/workouts/sync-all", headers=auth_headers)
 
@@ -894,7 +836,7 @@ async def test_sync_all_root_no_longer_creates_muscles_or_exercises(client, root
     with (
         patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
         patch("app.calendar_sync.service.build", return_value=mock_svc),
-        patch("app.routers.workouts.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
+        patch("app.calendar_utils.parse_calendar_description", return_value=mock_parse_result),
     ):
         resp = await client.post("/workouts/sync-all", headers=root_headers)
 
@@ -1150,34 +1092,6 @@ async def test_list_calendars_generic_exception(client, auth_headers, db):
 
 
 # ---------------------------------------------------------------------------
-# test-parse — creds fail + API exception (lines 466, 485-486)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_test_parse_no_credentials(client, auth_headers, db):
-    user = _get_user(db)
-    _add_tokens(db, user.id)
-    with patch("app.routers.workouts.get_google_credentials", return_value=None):
-        resp = await client.get("/workouts/test-parse", headers=auth_headers)
-    assert resp.status_code == 400
-
-
-@pytest.mark.anyio
-async def test_test_parse_api_exception(client, auth_headers, db):
-    user = _get_user(db)
-    _add_tokens(db, user.id)
-    mock_svc = MagicMock()
-    mock_svc.events.return_value.list.return_value.execute.side_effect = Exception("Timeout")
-    with (
-        patch("app.routers.workouts.get_google_credentials", return_value=MagicMock()),
-        patch("app.routers.workouts.build", return_value=mock_svc),
-    ):
-        resp = await client.get("/workouts/test-parse", headers=auth_headers)
-    assert resp.status_code == 500
-
-
-# ---------------------------------------------------------------------------
 # sync_all — HttpError 410 falls back to full sync (lines 574-578)
 # ---------------------------------------------------------------------------
 
@@ -1250,7 +1164,7 @@ async def test_sync_all_updates_existing_workout(client, auth_headers, db):
         patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
         patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch(
-            "app.routers.workouts.calendar_utils.parse_calendar_description",
+            "app.calendar_utils.parse_calendar_description",
             return_value={"sets": [], "health": None},
         ),
     ):
@@ -1323,7 +1237,7 @@ async def test_sync_all_updates_existing_fitbit_data(client, auth_headers, db):
         patch("app.calendar_sync.service.get_google_credentials", return_value=MagicMock()),
         patch("app.calendar_sync.service.build", return_value=mock_svc),
         patch(
-            "app.routers.workouts.calendar_utils.parse_calendar_description",
+            "app.calendar_utils.parse_calendar_description",
             return_value=mock_parse,
         ),
     ):

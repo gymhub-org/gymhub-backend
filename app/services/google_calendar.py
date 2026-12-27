@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import calendar_utils, catalog, models
 from ..config import settings
+from ..log_safety import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optio
             user_tokens.google_access_token = creds.token
             db.commit()
         except Exception as e:  # deliberate: fall back to the stored access token
-            logger.warning("Failed to refresh Google token: %s", e)
+            logger.warning("Failed to refresh Google token: %s", describe_error(e))
             # Fall back to the stored access token — it may still be within its 1h window
     elif not creds.token:
         logger.warning("No Google access token and no refresh token available.")
@@ -181,7 +182,7 @@ def update_google_calendar_event(
             workout.google_event_created = True
         return event["id"]
     except Exception as e:  # deliberate: the caller treats None as 'not synced'
-        logger.error("Calendar sync error: %s", e)
+        logger.error("Calendar sync error: %s", describe_error(e))
         return None
 
 
@@ -201,9 +202,9 @@ def delete_event(db: Session, user_tokens: models.UserTokens, event_id: str) -> 
     except HttpError as e:
         if getattr(e.resp, "status", None) in (404, 410):
             return True
-        logger.error("Failed to delete Google Calendar event %s: %s", event_id, e)
+        logger.error("Failed to delete Google Calendar event %s: %s", event_id, describe_error(e))
         return False
     except Exception as e:  # deliberate: any other failure also leaves the event in doubt
-        logger.error("Failed to delete Google Calendar event %s: %s", event_id, e)
+        logger.error("Failed to delete Google Calendar event %s: %s", event_id, describe_error(e))
         return False
     return True
