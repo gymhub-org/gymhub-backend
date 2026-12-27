@@ -10,6 +10,7 @@ from .. import calendar_utils, models
 from .health import apply_parsed_health
 from .sets import resolve_set_rows
 from ..log_safety import describe_error
+from ..services.google_calendar import CalendarWrite
 
 logger = logging.getLogger(__name__)
 
@@ -131,11 +132,11 @@ def import_event(
     # corrected description back to Google Calendar.
     if stale_walk_detected and workout.health_data and workout.health_data.provider_log_id:
         try:
-            correct_description(workout)
-            logger.info(
-                "Calendar sync: corrected stale Calendar description for workout %s",
-                workout.id,
-            )
+            if correct_description(workout) == CalendarWrite.WRITTEN:
+                logger.info(
+                    "Calendar sync: corrected stale Calendar description for workout %s",
+                    workout.id,
+                )
         except Exception as cal_err:  # deliberate: best effort: an external failure is logged and must not fail the request
             logger.warning(
                 "Calendar sync: failed to correct description for workout %s: %s",

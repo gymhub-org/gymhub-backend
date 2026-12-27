@@ -67,7 +67,7 @@ async def test_patch_writes_the_new_times_back_to_calendar(client, auth_headers,
     db.add(models.UserTokens(user_id=user.id, google_access_token="t", selected_calendar_id="cal"))
     db.commit()
 
-    with patch("app.routers.workouts.update_google_calendar_event") as write_back:
+    with patch("app.routers.workouts.update_google_calendar_event", return_value="written") as write_back:
         resp = await client.patch(f"/workouts/{created['id']}", headers=auth_headers, json=NEW_TIMES)
 
     assert resp.status_code == 200

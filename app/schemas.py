@@ -370,6 +370,12 @@ class Workout(WorkoutBase):
         description="Health provider activity data associated with the workout",
     )
 
+    calendar_sync: Optional[Literal["written", "skipped", "failed"]] = Field(
+        None,
+        description="Set by create, update and reschedule only. 'failed': the workout is saved but its "
+        "Calendar event was not written; saving it again retries",
+    )
+
     model_config = ConfigDict(from_attributes=True)
 
     @computed_field(description="How to render the workout: 'planned', 'strength' or 'cardio'")

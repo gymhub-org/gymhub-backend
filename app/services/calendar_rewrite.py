@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, joinedload
 from .. import clock
 from .. import calendar_utils, catalog, models, set_notation
 from ..set_values import normalize_set_value_piece
-from .google_calendar import build_workout_description, update_google_calendar_event
+from .google_calendar import CalendarWrite, build_workout_description, update_google_calendar_event
 
 logger = logging.getLogger(__name__)
 
@@ -345,7 +345,7 @@ def reformat_events(
 
     updated, failed = [], []
     for workout in query.all():
-        event_id = update_google_calendar_event(db, user_tokens, workout, workout.health_data)
+        written = update_google_calendar_event(db, user_tokens, workout, workout.health_data)
         label = workout.title or str(workout.start_time.date())
-        (updated if event_id else failed).append(label)
+        (updated if written == CalendarWrite.WRITTEN else failed).append(label)
     return updated, failed

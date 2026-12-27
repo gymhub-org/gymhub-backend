@@ -17,6 +17,7 @@ from ..services import calendar_health, calendar_rewrite
 from ..services.google_calendar import (
     delete_event,
     get_google_credentials,
+    CalendarWrite,
     update_google_calendar_event,
 )
 
@@ -160,11 +161,13 @@ def create_workout(
         .filter(models.UserTokens.user_id == current_user.id)
         .first()
     )
+    calendar_sync = CalendarWrite.SKIPPED
     if user_tokens and user_tokens.selected_calendar_id:
-        update_google_calendar_event(db, user_tokens, db_workout)
+        calendar_sync = update_google_calendar_event(db, user_tokens, db_workout)
         db.commit()
 
     db.refresh(db_workout)
+    db_workout.calendar_sync = calendar_sync
     catalog.annotate_workouts(db, [db_workout], locale)
     return db_workout
 
@@ -238,11 +241,13 @@ def update_workout(
     db.commit()
     db.refresh(db_workout)
 
+    calendar_sync = CalendarWrite.SKIPPED
     if user_tokens and user_tokens.selected_calendar_id:
-        update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
+        calendar_sync = update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
         db.commit()
 
     db.refresh(db_workout)
+    db_workout.calendar_sync = calendar_sync
     catalog.annotate_workouts(db, [db_workout], locale)
     return db_workout
 
@@ -270,11 +275,13 @@ def reschedule_workout(
     db.commit()
     db.refresh(db_workout)
 
+    calendar_sync = CalendarWrite.SKIPPED
     if user_tokens and user_tokens.selected_calendar_id:
-        update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
+        calendar_sync = update_google_calendar_event(db, user_tokens, db_workout, db_workout.health_data)
         db.commit()
 
     db.refresh(db_workout)
+    db_workout.calendar_sync = calendar_sync
     catalog.annotate_workouts(db, [db_workout], locale)
     return db_workout
 

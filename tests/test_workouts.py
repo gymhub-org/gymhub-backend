@@ -4,6 +4,7 @@ import pytest
 
 from app import auth, models
 from app.set_values import expand_set_value as _expand_set_values
+from app.services.google_calendar import CalendarWrite
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +369,7 @@ async def test_create_workout_triggers_calendar_sync(client, auth_headers, db, s
     db.commit()
 
     with patch(
-        "app.routers.workouts.update_google_calendar_event", return_value="fake-event-id"
+        "app.routers.workouts.update_google_calendar_event", return_value=CalendarWrite.WRITTEN
     ) as mock_sync:
         resp = await client.post(
             "/workouts",
