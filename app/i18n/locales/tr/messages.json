@@ -69,5 +69,6 @@
   "CALENDAR_DISCONNECTED": "Google Takvim bağlantısı kesildi",
   "ACCOUNT_DELETED": "Hesap silindi",
   "CALENDAR_HEALTH_METRICS_ON": "Önce Takvim'deki sağlık ölçümlerini kapatın",
-  "GOOGLE_ACCOUNT_CONFLICT": "Bu e-posta başka bir GymHub hesabına ait"
+  "GOOGLE_ACCOUNT_CONFLICT": "Bu e-posta başka bir GymHub hesabına ait",
+  "ALL_SESSIONS_CLOSED": "Tüm cihazlardaki oturumlar kapatıldı"
 }

@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from alembic import command
+from jose import jwt
 from sqlalchemy import create_engine, text
 
 from app import auth, models
@@ -81,7 +82,7 @@ async def test_the_token_subject_is_the_user_id(client, db):
     refreshed = await client.post("/auth/refresh", cookies={"refresh_token": resp.cookies["refresh_token"]})
 
     assert me.status_code == 200 and refreshed.status_code == 200
-    assert auth.decode_refresh_token(resp.cookies["refresh_token"]) == me.json()["id"]
+    assert jwt.get_unverified_claims(resp.cookies["refresh_token"])["sub"] == me.json()["id"]
 
 
 @pytest.mark.anyio

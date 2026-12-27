@@ -36,6 +36,16 @@ _COOKIE_SAMESITE = "none" if _PRODUCTION else "lax"
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def session_claims(user: models.User) -> dict:
+    """What identifies a session in the tokens: the user and the session version at sign-in."""
+    return {"sub": user.id, "sv": user.session_version}
+
+
+def _is_current(user: models.User, payload: dict) -> bool:
+    """False for a token issued before the last "sign out everywhere". No claim counts as version 0."""
+    return payload.get("sv", 0) == user.session_version
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
     expire = clock.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
@@ -52,8 +62,8 @@ def create_refresh_token(data: dict) -> str:
     return jwt.encode(to_encode, REFRESH_SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_refresh_token(token: str) -> str:
-    """Validate a refresh token and return the user id."""
+def user_of_refresh_token(db: Session, token: str) -> models.User:
+    """Validate a refresh token and return its user; 401 when the session was ended."""
     try:
         payload = jwt.decode(token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
         if payload.get("type") != "refresh":
@@ -61,9 +71,14 @@ def decode_refresh_token(token: str) -> str:
         user_id: str = payload.get("sub")
         if not user_id:
             raise HTTPException(status_code=401, detail="Token inválido")
-        return user_id
     except JWTError:
         raise HTTPException(status_code=401, detail="Token inválido")
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Usuario no encontrado")
+    if not _is_current(user, payload):
+        raise HTTPException(status_code=401, detail="Token inválido")
+    return user
 
 
 def create_oauth_state(user_id: str) -> str:
@@ -138,7 +153,7 @@ async def get_current_user(
         raise credentials_exception
 
     user = db.query(models.User).filter(models.User.id == user_id).first()
-    if user is None:
+    if user is None or not _is_current(user, payload):
         raise credentials_exception
     # Read by the error handler, so errors answer in the user's language.
     request.state.user_locale = user.locale

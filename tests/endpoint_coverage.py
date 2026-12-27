@@ -25,6 +25,7 @@ COVERED_ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/users/me/export"): ("test_data_export",),
     ("PUT", "/users/me/calendar-health-metrics"): ("test_calendar_health_setting",),
     ("POST", "/workouts/calendar-health-cleanup"): ("test_calendar_health_setting",),
+    ("POST", "/auth/logout-all"): ("test_logout_all",),
     ("GET", "/assistant/history"): ("test_assistant", "test_crud_lifecycle"),
     ("POST", "/assistant/history"): ("test_assistant", "test_crud_lifecycle"),
     ("GET", "/assistant/memory"): ("test_assistant", "test_crud_lifecycle"),

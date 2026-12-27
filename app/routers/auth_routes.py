@@ -165,8 +165,8 @@ def google_auth(
 
     db.commit()
 
-    access_token = auth.create_access_token(data={"sub": user.id})
-    refresh_token = auth.create_refresh_token(data={"sub": user.id})
+    access_token = auth.create_access_token(data=auth.session_claims(user))
+    refresh_token = auth.create_refresh_token(data=auth.session_claims(user))
     auth.set_refresh_cookie(response, refresh_token)
 
     return {
@@ -242,15 +242,12 @@ def refresh_access_token(
     if not refresh_token:
         raise HTTPException(status_code=401, detail="No hay sesión activa")
 
-    user_id = auth.decode_refresh_token(refresh_token)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=401, detail="Usuario no encontrado")
+    user = auth.user_of_refresh_token(db, refresh_token)
 
     user_tokens = (
         db.query(models.UserTokens).filter(models.UserTokens.user_id == user.id).first()
     )
-    access_token = auth.create_access_token(data={"sub": user.id})
+    access_token = auth.create_access_token(data=auth.session_claims(user))
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -265,6 +262,20 @@ def logout(request: Request, response: Response):
     return messages.message_fields(
         "SESSION_CLOSED", messages.request_locale(request), "Sesión cerrada"
     )
+
+
+@router.post("/logout-all", response_model=schemas.MessageOut)
+def logout_everywhere(
+    response: Response,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
+):
+    """End every session of the user, this one included."""
+    current_user.session_version = models.User.session_version + 1
+    db.commit()
+    auth.clear_refresh_cookie(response)
+    return messages.message_fields("ALL_SESSIONS_CLOSED", locale, "Signed out of every device")
 
 
 @router.get("/me", response_model=schemas.User)
