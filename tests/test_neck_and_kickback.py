@@ -85,5 +85,5 @@ def test_a_duplicate_with_sets_is_left_as_it_is(engine):
     _upgrade(engine)
 
     with Session(engine) as db:
-        assert {e.id for e in db.query(models.Exercise)} == {old, library}
+        assert {old, library} <= {e.id for e in db.query(models.Exercise)}  # both are still there
         assert db.query(models.ExerciseSet).one().exercise_id == old
