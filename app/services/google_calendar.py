@@ -14,16 +14,21 @@ from ..config import settings
 logger = logging.getLogger(__name__)
 
 
-def revoke_grant(token: Optional[str]) -> None:
-    """Revoke a Calendar token at Google, best effort: the caller forgets it whatever happens."""
+def revoke_grant(token: Optional[str]) -> bool:
+    """Revoke a Calendar token at Google, best effort: the caller forgets it whatever happens.
+
+    True when Google accepted it. It removes every grant of the Cloud project, Google Health included.
+    """
     if not token:
-        return
+        return False
     try:
         response = requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
         if not response.ok:
             logger.warning("Google Calendar token revocation refused: HTTP %s", response.status_code)
+        return bool(response.ok)
     except Exception as error:  # deliberate: never blocks disconnecting or deleting the account
         logger.warning("Google Calendar token revocation failed: %s", type(error).__name__)
+        return False
 
 
 def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optional[Credentials]:

@@ -125,15 +125,19 @@ def health_disconnect(
     db: Session = Depends(database.get_db),
     locale: Optional[str] = Depends(stated_locale),
 ):
-    """Revoke and forget the Google Health tokens.
+    """Forget the Google Health tokens.
 
     Synced data is kept unless ``delete_data`` is true. Workouts, their sets and weight logs always stay.
+    The grant is revoked at Google only without a connected Calendar: revoking any token removes every
+    grant of the Google Cloud project, which both OAuth clients belong to.
     """
     tokens = _get_tokens(db, current_user.id)
-    if tokens and (tokens.health_refresh_token or tokens.health_access_token):
+    revoked = False
+    calendar_connected = tokens and (tokens.google_refresh_token or tokens.google_access_token)
+    if tokens and (tokens.health_refresh_token or tokens.health_access_token) and not calendar_connected:
         provider = get_health_provider(db, tokens, PROVIDER)
         try:
-            provider.revoke(tokens.health_refresh_token or tokens.health_access_token)
+            revoked = bool(provider.revoke(tokens.health_refresh_token or tokens.health_access_token))
         except Exception:  # deliberate: tokens are forgotten locally even if Google cannot be reached
             # Forget the tokens locally even if Google cannot be reached.
             logger.warning("Google Health token revocation failed", exc_info=True)
@@ -151,4 +155,4 @@ def health_disconnect(
             tokens.health_last_synced_at = None
     db.commit()
     message = messages.message_fields("HEALTH_DISCONNECTED", locale, "Google Health disconnected")
-    return {**message, "deleted": deleted}
+    return {**message, "revoked_at_google": revoked, "deleted": deleted}
