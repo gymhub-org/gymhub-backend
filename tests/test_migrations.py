@@ -12,11 +12,14 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.orm import Session
 
+from app import account, models
 from app.database import Base
 from app.db_migrations import __file__ as migrations_package
 from app.migrate import migrate, upgrade_schema
 from tests.schema_snapshot import differences, snapshot
+from tests.test_account_deletion import _rows_per_table, _seed
 
 POSTGRES_URL = os.getenv("MIGRATION_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,6 +88,22 @@ def test_a_new_database_gets_the_schema_of_the_models(new_database):
     names = {i["name"] for t in inspect(engine).get_table_names() for i in inspect(engine).get_indexes(t)}
     assert QUERY_INDEXES | {"ix_muscles_slug", "ix_exercises_slug"} <= names
     assert _version(engine) == _head()
+
+
+def test_deleting_an_account_leaves_no_row_of_it(new_database):
+    """On PostgreSQL the foreign keys are enforced, so the order of the deletes matters."""
+    engine = new_database()
+    migrate(engine)
+    with Session(engine) as db:
+        db.add_all([models.User(email="a@test.com"), models.User(email="b@test.com")])
+        db.commit()
+        mine, other = _seed(db, "a@test.com"), _seed(db, "b@test.com")
+        others = _rows_per_table(db, other)
+
+        account.delete_rows(db, mine)
+
+        assert not any(_rows_per_table(db, mine).values())
+        assert _rows_per_table(db, other) == others
 
 
 def test_running_it_again_changes_nothing(new_database):

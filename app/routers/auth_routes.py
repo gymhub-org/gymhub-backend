@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .. import auth, catalog, database, messages, models, schemas
 from ..config import settings
 from ..locale import stated_locale
+from ..services import google_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -184,14 +185,7 @@ def disconnect_calendar(
     """Revoke and forget the Calendar tokens, calendar choice and sync position. Events are left alone."""
     user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
     if user_tokens:
-        token = user_tokens.google_refresh_token or user_tokens.google_access_token
-        if token:
-            try:
-                response = requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
-                if not response.ok:
-                    logger.warning("Google Calendar token revocation refused: HTTP %s", response.status_code)
-            except Exception as error:  # deliberate: forgotten locally even if Google cannot be reached
-                logger.warning("Google Calendar token revocation failed: %s", type(error).__name__)
+        google_calendar.revoke_grant(user_tokens.google_refresh_token or user_tokens.google_access_token)
         user_tokens.google_access_token = None
         user_tokens.google_refresh_token = None
         user_tokens.selected_calendar_id = None

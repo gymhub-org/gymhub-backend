@@ -66,5 +66,6 @@
   "EXERCISES_MERGED": "Se unificaron {merged} ejercicios en '{standard_name}'. Se actualizaron {workouts} entrenamientos.",
   "GOOGLE_ACCOUNT_MISMATCH": "Esa no es la cuenta de Google con la que iniciaste sesión",
   "CALENDAR_SCOPE_MISSING": "No se concedió todo el acceso a Google Calendar",
-  "CALENDAR_DISCONNECTED": "Google Calendar desconectado"
+  "CALENDAR_DISCONNECTED": "Google Calendar desconectado",
+  "ACCOUNT_DELETED": "Cuenta eliminada"
 }

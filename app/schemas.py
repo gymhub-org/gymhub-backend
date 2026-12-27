@@ -729,6 +729,20 @@ class HealthDisconnected(MessageOut):
     deleted: DeletedHealthData = Field(..., description="Rows removed; all zero when the data was kept")
 
 
+class AccountDeletion(BaseModel):
+    confirm: Literal["DELETE"] = Field(..., description="Has to be exactly DELETE")
+    delete_calendar_events: bool = Field(False, description="Also delete the Calendar events GymHub created")
+
+
+class DeletedCalendarEvents(BaseModel):
+    deleted: int
+    not_deleted: int = Field(..., description="Asked for but not done; they stay in the calendar")
+
+
+class AccountDeleted(MessageOut):
+    calendar_events: DeletedCalendarEvents
+
+
 class CalendarCreated(BaseModel):
     id: str
     summary: str

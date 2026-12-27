@@ -498,6 +498,7 @@ def sync_cardio_to_calendar(
         try:
             event = service.events().insert(calendarId=calendar_id, body=event_body).execute()
             workout.google_event_id = event["id"]
+            workout.google_event_created = True
             db.commit()
             synced += 1
         except Exception as e:  # deliberate: best effort: an external failure is logged and must not fail the request

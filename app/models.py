@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, text
+from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Boolean, Text, UniqueConstraint, Index, JSON, false, text
 from sqlalchemy.orm import column_property, relationship
 import uuid
 from . import clock
@@ -68,6 +68,8 @@ class Workout(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=False)
     google_event_id = Column(String, nullable=True) # ID of the corresponding Google Calendar event
+    # True only when GymHub inserted that event: only those may be deleted with the account.
+    google_event_created = Column(Boolean, nullable=False, default=False, server_default=false())
     title = Column(String, nullable=False)
 
     user = relationship("User", back_populates="workouts")

@@ -1,11 +1,36 @@
-from typing import get_args
+from typing import Optional, get_args
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
-from .. import auth, consents, database, models, schemas
+from .. import account, auth, consents, database, messages, models, schemas
+from ..locale import stated_locale
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.delete("/me", response_model=schemas.AccountDeleted)
+def delete_account(
+    body: schemas.AccountDeletion,
+    response: Response,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
+):
+    """Delete the account and everything that belongs to it; it cannot be undone.
+
+    Google being unreachable does not stop it. The shared catalog stays.
+    """
+    events = {"deleted": 0, "not_deleted": 0}
+    # Events first: revoking the tokens would leave no way to delete them.
+    if body.delete_calendar_events:
+        events = account.delete_calendar_events(db, current_user)
+    account.revoke_google_grants(db, current_user)
+    locale = locale or current_user.locale
+    account.delete_rows(db, current_user.id)
+    auth.clear_refresh_cookie(response)
+    message = messages.message_fields("ACCOUNT_DELETED", locale, "Account deleted")
+    return {**message, "calendar_events": events}
 
 
 @router.put("/me/locale", response_model=schemas.UserLocale)

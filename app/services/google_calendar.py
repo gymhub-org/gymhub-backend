@@ -3,6 +3,7 @@ from typing import Optional
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
+import requests
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session, joinedload
@@ -11,6 +12,18 @@ from .. import calendar_utils, catalog, models
 from ..config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def revoke_grant(token: Optional[str]) -> None:
+    """Revoke a Calendar token at Google, best effort: the caller forgets it whatever happens."""
+    if not token:
+        return
+    try:
+        response = requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
+        if not response.ok:
+            logger.warning("Google Calendar token revocation refused: HTTP %s", response.status_code)
+    except Exception as error:  # deliberate: never blocks disconnecting or deleting the account
+        logger.warning("Google Calendar token revocation failed: %s", type(error).__name__)
 
 
 def get_google_credentials(user_tokens: models.UserTokens, db: Session) -> Optional[Credentials]:
@@ -156,6 +169,7 @@ def update_google_calendar_event(
                 calendarId=calendar_id, body=event_body
             ).execute()
             workout.google_event_id = event["id"]
+            workout.google_event_created = True
         return event["id"]
     except Exception as e:  # deliberate: the caller treats None as 'not synced'
         logger.error("Calendar sync error: %s", e)
