@@ -63,5 +63,8 @@
   "HEALTH_CREATE_NONE": "Yeni sağlık etkinliği bulunamadı.",
   "HEALTH_CREATE_PARTS": "Sağlık etkinliği senkronizasyonu: {parts}.",
   "HEALTH_CREATE_ADDED": "{n} etkinlik takvime eklendi",
-  "EXERCISES_MERGED": "{merged} egzersiz '{standard_name}' altında birleştirildi. {workouts} antrenman güncellendi."
+  "EXERCISES_MERGED": "{merged} egzersiz '{standard_name}' altında birleştirildi. {workouts} antrenman güncellendi.",
+  "GOOGLE_ACCOUNT_MISMATCH": "Bu, oturum açtığınız Google hesabı değil",
+  "CALENDAR_SCOPE_MISSING": "Google Takvim erişiminin tamamı verilmedi",
+  "CALENDAR_DISCONNECTED": "Google Takvim bağlantısı kesildi"
 }

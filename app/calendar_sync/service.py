@@ -191,7 +191,9 @@ def sync_from_calendar(
         kept_unchanged_count += outcome.kept_unchanged
 
     deleted_count = 0
-    if not is_incremental and time_min_dt:
+    # Only against a calendar the user chose: with none, "primary" is read, and the events of the calendar
+    # used before a disconnect are not in it.
+    if not is_incremental and time_min_dt and user_tokens.selected_calendar_id:
         deleted_count = prune_missing(
             db, service, calendar_id, user.id, time_min_dt, calendar_event_ids
         )

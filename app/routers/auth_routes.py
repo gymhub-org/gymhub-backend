@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import auth, catalog, database, messages, models, schemas
 from ..config import settings
+from ..locale import stated_locale
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,24 @@ GOOGLE_CLIENT_SECRET = settings.GOOGLE_CLIENT_SECRET
 FRONTEND_URL = settings.FRONTEND_URL
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+_CALENDAR = "https://www.googleapis.com/auth/calendar"
+# What the app asks for instead of the full scope; together they cover every Calendar call made here.
+_CALENDAR_SCOPES = {f"{_CALENDAR}.events", f"{_CALENDAR}.calendarlist.readonly", f"{_CALENDAR}.app.created"}
+
+
+def _grants_calendar(tokens: dict) -> bool:
+    """Whether a token response covers Calendar. Google always names the scopes; assume so if it did not."""
+    if "scope" not in tokens:
+        return True
+    granted = set(tokens["scope"].split())
+    return _CALENDAR in granted or _CALENDAR_SCOPES <= granted
+
+
+def _store_calendar_tokens(user_tokens: models.UserTokens, tokens: dict) -> None:
+    user_tokens.google_access_token = tokens["access_token"]
+    if "refresh_token" in tokens:
+        user_tokens.google_refresh_token = tokens["refresh_token"]
 
 
 def _build_user_schema(
@@ -40,16 +59,11 @@ def _build_user_schema(
     )
 
 
-@router.post("/google", response_model=schemas.Token)
-def google_auth(
-    req: schemas.GoogleAuthRequest,
-    response: Response,
-    db: Session = Depends(database.get_db),
-):
-    """Exchange a Google authorization code for JWT tokens. Sets an HttpOnly refresh-token cookie."""
+def _exchange_code(code: str) -> tuple[dict, dict]:
+    """Exchange an authorization code; return Google's token response and the verified id token."""
     token_url = "https://oauth2.googleapis.com/token"
     data = {
-        "code": req.code,
+        "code": code,
         "client_id": GOOGLE_CLIENT_ID,
         "client_secret": GOOGLE_CLIENT_SECRET,
         "redirect_uri": "postmessage",
@@ -76,6 +90,17 @@ def google_auth(
         GOOGLE_CLIENT_ID,
         clock_skew_in_seconds=10,
     )
+    return tokens, id_info
+
+
+@router.post("/google", response_model=schemas.Token)
+def google_auth(
+    req: schemas.GoogleAuthRequest,
+    response: Response,
+    db: Session = Depends(database.get_db),
+):
+    """Exchange a Google authorization code for JWT tokens. Sets an HttpOnly refresh-token cookie."""
+    tokens, id_info = _exchange_code(req.code)
 
     email = id_info["email"]
     name = id_info.get("name", "")
@@ -105,9 +130,9 @@ def google_auth(
         db.add(user_tokens)
 
     user_tokens.google_id = google_id
-    user_tokens.google_access_token = tokens["access_token"]
-    if "refresh_token" in tokens:
-        user_tokens.google_refresh_token = tokens["refresh_token"]
+    # A sign-in that did not ask for Calendar must not replace, or bring back, the Calendar tokens.
+    if _grants_calendar(tokens):
+        _store_calendar_tokens(user_tokens, tokens)
 
     db.commit()
 
@@ -120,6 +145,59 @@ def google_auth(
         "token_type": "bearer",
         "user": _build_user_schema(user, user_tokens),
     }
+
+
+@router.post("/calendar", response_model=schemas.User)
+def connect_calendar(
+    req: schemas.GoogleAuthRequest,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Grant Calendar access to the signed-in user. Another Google account is refused: nothing is stored."""
+    tokens, id_info = _exchange_code(req.code)
+    user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
+    if user_tokens and user_tokens.google_id:
+        same_account = id_info["sub"] == user_tokens.google_id
+    else:
+        same_account = id_info["email"] == current_user.email
+    if not same_account:
+        # Not revoked: revoking would also end the grant of that account if it is a GymHub user.
+        raise messages.CodedHTTPException(409, "GOOGLE_ACCOUNT_MISMATCH")
+    if not _grants_calendar(tokens):
+        raise messages.CodedHTTPException(400, "CALENDAR_SCOPE_MISSING")
+
+    if user_tokens is None:
+        user_tokens = models.UserTokens(user_id=current_user.id)
+        db.add(user_tokens)
+    user_tokens.google_id = id_info["sub"]
+    _store_calendar_tokens(user_tokens, tokens)
+    db.commit()
+    return _build_user_schema(current_user, user_tokens)
+
+
+@router.delete("/calendar", response_model=schemas.MessageOut)
+def disconnect_calendar(
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(database.get_db),
+    locale: Optional[str] = Depends(stated_locale),
+):
+    """Revoke and forget the Calendar tokens, calendar choice and sync position. Events are left alone."""
+    user_tokens = db.query(models.UserTokens).filter(models.UserTokens.user_id == current_user.id).first()
+    if user_tokens:
+        token = user_tokens.google_refresh_token or user_tokens.google_access_token
+        if token:
+            try:
+                response = requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
+                if not response.ok:
+                    logger.warning("Google Calendar token revocation refused: HTTP %s", response.status_code)
+            except Exception as error:  # deliberate: forgotten locally even if Google cannot be reached
+                logger.warning("Google Calendar token revocation failed: %s", type(error).__name__)
+        user_tokens.google_access_token = None
+        user_tokens.google_refresh_token = None
+        user_tokens.selected_calendar_id = None
+        user_tokens.google_calendar_sync_token = None
+        db.commit()
+    return messages.message_fields("CALENDAR_DISCONNECTED", locale, "Google Calendar disconnected")
 
 
 @router.post("/refresh", response_model=schemas.Token)
